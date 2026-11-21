@@ -2,6 +2,13 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v0.2.1
+
+- Fix: the computer keys keep playing notes while you turn knobs or use menus. Controls never
+  take keyboard focus; in the standalone app the keyboard reclaims focus automatically. In Cubase
+  focus is left alone so its shortcuts keep working.
+- Z / X shift the computer keyboard's octave; the playable range is tinted on the piano.
+
 ## v0.2.0 (phase 2, engine)
 
 - The real sound engine replaces the v0.1 placeholder voice:
