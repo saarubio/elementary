@@ -1,15 +1,17 @@
 #pragma once
 
 #include "plugin/PluginProcessor.h"
+#include "ui/DevPanel.h"
+#include "ui/Theme.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
 
 namespace elementary
 {
 
-// v0.1 foundation editor: version, build flavour and the parameters that exist so far.
-// The real interface (Factors, Shape strip, Advanced) arrives from v0.3.
-class PluginEditor final : public juce::AudioProcessorEditor
+// v0.2 engine build: header, the full synth as colour-coded rows, keyboard.
+// The Factors, Shape strip and play strip arrive from v0.3.
+class PluginEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
     explicit PluginEditor(PluginProcessor& processor);
@@ -19,19 +21,14 @@ public:
     void resized() override;
 
 private:
-    struct Knob
-    {
-        juce::Slider slider;
-        juce::Label label;
-        std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
-    };
-
-    void addKnob(const char* parameterId, const juce::String& labelText);
+    void timerCallback() override;
 
     PluginProcessor& processor;
-    juce::LookAndFeel_V4 lookAndFeel;
-    std::vector<std::unique_ptr<Knob>> knobs;
+    ui::Theme theme;
+    ui::DevPanel panel;
+    juce::Viewport viewport;
     juce::MidiKeyboardComponent keyboard;
+    juce::String bpmText;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginEditor)
 };
