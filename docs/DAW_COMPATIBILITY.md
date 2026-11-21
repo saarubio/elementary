@@ -1,0 +1,60 @@
+# DAW compatibility rules
+
+Elementary is always Cubase (and any VST3/AU host) compatible. Every change is
+checked against this list before it is merged. Rules marked **frozen** apply to
+the stable flavour from v1.0 on; before v1.0 they are still followed so we
+practise them.
+
+## 1. Identity (frozen)
+
+The stable plugin's manufacturer code (`Saar`), plugin code (`Elm1`), bundle id
+(`com.saarubio.elementary`) and product name (`Elementary`) never change. Cubase
+stores them in every project; changing any of them makes saved tracks lose the
+plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable one.
+
+## 2. Parameters (frozen)
+
+- All IDs live in `source/core/ParameterIds.h`.
+- Never rename or remove an ID. Never change its range, skew or default.
+- New parameters are only appended, with the `introducedIn_x_y` version hint of
+  the release that adds them.
+- A parameter the plugin moves on its own (for example a Shape knob driven by a
+  Factor) is **display-only**: the derived value is never sent back to the host.
+  Only the user's own gestures and the host's automation change parameters.
+- Every UI control uses a parameter attachment, so begin/end gestures reach the
+  host and Touch and Latch automation work.
+
+## 3. State
+
+- State is saved by `getStateInformation` as XML wrapped with a schema number
+  and the plugin version (`source/core/StateSerializer.*`).
+- Bump `currentSchemaVersion` whenever the saved layout changes, and add a
+  migration step. Migration steps are never edited once released.
+- A project saved by a newer Elementary still loads in an older one: unknown
+  parts are ignored.
+
+## 4. Audio thread
+
+- No memory allocation, locks, file or network access, or logging in
+  `processBlock`.
+- Works at every sample rate (44.1 to 192 kHz) and every block size, including
+  0 and odd sizes. Nothing assumes the block size from `prepareToPlay`.
+- `reset()` silences everything: hosts call it on transport jumps and before
+  offline renders.
+- Parameter changes are smoothed so automation never clicks.
+- Output only: mono or stereo. Zero latency. The tail length is reported.
+
+## 5. Tempo and transport
+
+- Tempo and position come from the host playhead when it is playing; the
+  standalone app uses its own BPM.
+- Anything rhythmic (arp, sequencer, gate, LFOs) locks to the host's beat
+  position, so bouncing and real-time playback sound identical.
+
+## 6. Manual check before each version is tagged
+
+1. Load in Cubase, play, save, close, reopen: the sound is identical.
+2. Automate a knob in Write, play back in Read: it follows.
+3. Change sample rate and buffer size while loaded: no crash, no glitch.
+4. Export audio (offline render): matches real-time playback.
+5. Two instances side by side: independent.
