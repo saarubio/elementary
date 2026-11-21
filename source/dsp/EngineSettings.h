@@ -1,0 +1,86 @@
+#pragma once
+
+#include "core/Choices.h"
+
+#include <array>
+
+namespace elementary::dsp
+{
+
+// A plain copy of every parameter, taken once per audio block. The audio code
+// reads only this, never the host parameters directly.
+struct OscillatorSettings
+{
+    choices::OscWave wave = choices::OscWave::saw;
+    int octave = 0;
+    int semitones = 0;
+    float fineCents = 0.0f;
+    float level = 0.0f;
+};
+
+struct LfoSettings
+{
+    choices::LfoShape shape = choices::LfoShape::sine;
+    double beats = 4.0;
+    float depth = 0.0f;
+    choices::LfoTarget target = choices::LfoTarget::cutoff;
+};
+
+struct EngineSettings
+{
+    float gainDb = -6.0f;
+
+    // Shape strip
+    float cutoffHz = 2000.0f;
+    float resonance = 0.2f;
+    float envAmount = 0.3f;
+    float ampAttackMs = 2.0f, ampDecayMs = 300.0f, ampSustain = 0.7f, ampReleaseMs = 200.0f;
+
+    // Oscillators
+    OscillatorSettings osc1, osc2;
+    int unison = 1;
+    float detuneCents = 15.0f;
+    float width = 0.6f;
+    choices::SubWave subWave = choices::SubWave::sine;
+    int subOctaveIndex = 0; // 0 = -1 octave, 1 = -2 octaves
+    float subLevel = 0.0f;
+    choices::NoiseType noiseType = choices::NoiseType::white;
+    float noiseLevel = 0.0f;
+    float noiseHighPassHz = 20.0f;
+
+    // Filter
+    choices::FilterType filterType = choices::FilterType::ladder24;
+    float filterDrive = 0.0f, keyTrack = 0.5f, accent = 0.3f;
+    float filterAttackMs = 1.0f, filterDecayMs = 300.0f, filterSustain = 0.3f, filterReleaseMs = 200.0f;
+
+    // Mod envelope
+    float modAttackMs = 1.0f, modDecayMs = 300.0f, modAmount = 0.0f;
+    choices::ModEnvTarget modTarget = choices::ModEnvTarget::pitch;
+
+    // Voice
+    choices::VoiceMode voiceMode = choices::VoiceMode::poly;
+    float glideMs = 0.0f;
+    int polyphony = 8;
+    int bendRangeSemitones = 2;
+
+    std::array<LfoSettings, 3> lfos{};
+
+    // Effects
+    choices::DriveType driveType = choices::DriveType::tube;
+    float driveAmount = 0.0f;
+    float chorusRateHz = 0.6f, chorusDepth = 0.4f, chorusMix = 0.0f;
+    double delayBeats = 0.75;
+    float delayFeedback = 0.35f, delayMix = 0.0f;
+    float reverbSize = 0.6f, reverbDamping = 0.4f, reverbPreDelayMs = 20.0f, reverbMix = 0.0f;
+    float eqLowDb = 0.0f, eqMidDb = 0.0f, eqHighDb = 0.0f;
+    float mobileAmount = 0.0f;
+};
+
+// Where we are in musical time at the start of a block.
+struct Transport
+{
+    double bpm = 120.0;
+    double ppqAtStart = 0.0; // position in quarter notes
+};
+
+} // namespace elementary::dsp

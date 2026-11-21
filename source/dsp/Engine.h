@@ -1,0 +1,55 @@
+#pragma once
+
+#include "dsp/Effects.h"
+#include "dsp/EngineSettings.h"
+#include "dsp/Lfo.h"
+#include "dsp/VoiceManager.h"
+
+#include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_dsp/juce_dsp.h>
+
+#include <array>
+#include <vector>
+
+namespace elementary::dsp
+{
+
+// The whole sound engine. Works in chunks of up to chunkSize samples so it is
+// independent of the host's block size, and allocates nothing after prepare().
+class Engine
+{
+public:
+    static constexpr int chunkSize = 256;
+
+    void prepare(double sampleRate);
+    void reset() noexcept;
+
+    // Renders into buffer (mono or stereo), consuming the MIDI in it.
+    void process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi,
+                 const EngineSettings& settings, const Transport& transport) noexcept;
+
+    // How long the sound can keep ringing after the last note (for the host).
+    double tailSeconds(const EngineSettings& settings) const noexcept;
+
+private:
+    void computeModulation(int length, double ppqAtChunk, double ppqPerSample,
+                           const EngineSettings& settings) noexcept;
+    void applyEffects(int length, double bpm, const EngineSettings& settings) noexcept;
+
+    double sampleRate = 44100.0;
+    VoiceManager voices;
+    std::array<Lfo, 3> lfos;
+
+    Drive drive;
+    Mobile mobile;
+    juce::dsp::Chorus<float> chorus;
+    StereoDelay delay;
+    ReverbSend reverb;
+    Equaliser equaliser;
+    juce::SmoothedValue<float> masterGain;
+
+    std::vector<float> left, right;
+    std::vector<float> modCutoff, modPitch, modOscMix, modWidth, modVolume;
+};
+
+} // namespace elementary::dsp
