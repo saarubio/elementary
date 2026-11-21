@@ -35,3 +35,4 @@ Both install side by side, so experiments never touch your projects.
 - [DAW compatibility rules](docs/DAW_COMPATIBILITY.md)
 - [Code standards](docs/CODE_STANDARDS.md)
 - [Changelog](CHANGELOG.md)
+# elementary
