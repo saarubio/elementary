@@ -134,6 +134,8 @@ public:
         label.setJustificationType(juce::Justification::centred);
         label.setFont(juce::FontOptions(11.0f, juce::Font::bold));
         label.setInterceptsMouseClicks(false, false);
+        neverTakeFocus(*this);
+        neverTakeFocus(label);
         addAndMakeVisible(label);
 
         auto* parameter = parameters.getParameter(spec.id);
@@ -145,6 +147,7 @@ public:
             menu->addItemList(choice->choices, 1);
             menuAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
                 parameters, spec.id, *menu);
+            neverTakeFocus(*menu);
             addAndMakeVisible(*menu);
             return;
         }
@@ -158,6 +161,7 @@ public:
         knobAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
             parameters, spec.id, *knob);
         knob->setDoubleClickReturnValue(true, parameter->convertFrom0to1(parameter->getDefaultValue()));
+        neverTakeFocus(*knob);
         addAndMakeVisible(*knob);
     }
 
@@ -203,6 +207,7 @@ public:
     Group(juce::AudioProcessorValueTreeState& parameters, const GroupSpec& spec)
         : name(spec.name)
     {
+        neverTakeFocus(*this);
         for (const auto& controlSpec : spec.controls)
         {
             controls.push_back(std::make_unique<Control>(parameters, controlSpec));
@@ -255,6 +260,7 @@ struct DevPanel::Row
 
 DevPanel::DevPanel(juce::AudioProcessorValueTreeState& parameters)
 {
+    neverTakeFocus(*this);
     for (const auto& rowSpec : rowTable())
     {
         auto row = std::make_unique<Row>();

@@ -2,6 +2,7 @@
 
 #include "plugin/PluginProcessor.h"
 #include "ui/DevPanel.h"
+#include "ui/PianoKeyboard.h"
 #include "ui/Theme.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -27,7 +28,7 @@ private:
     ui::Theme theme;
     ui::DevPanel panel;
     juce::Viewport viewport;
-    juce::MidiKeyboardComponent keyboard;
+    ui::PianoKeyboard keyboard;
     juce::String bpmText;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginEditor)

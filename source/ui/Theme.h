@@ -21,6 +21,14 @@ const juce::Colour lfos{0xffc3adf5};
 const juce::Colour effects{0xfff6ad73};
 } // namespace colours
 
+// Controls never take keyboard focus: it stays on the piano keyboard, so the
+// computer keys keep playing notes while you turn knobs.
+inline void neverTakeFocus(juce::Component& component)
+{
+    component.setWantsKeyboardFocus(false);
+    component.setMouseClickGrabsKeyboardFocus(false);
+}
+
 // Knobs and menus drawn to sit on the coloured rows: dark ink on colour.
 class Theme final : public juce::LookAndFeel_V4
 {
