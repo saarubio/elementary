@@ -1,0 +1,13 @@
+# Build output
+build/
+build-*/
+.deps/
+
+# IDEs
+.vscode/
+.idea/
+*.xcworkspace
+xcuserdata/
+
+# macOS
+.DS_Store

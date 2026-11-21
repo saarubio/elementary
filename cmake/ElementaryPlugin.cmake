@@ -1,0 +1,54 @@
+# Adds one Elementary plugin flavour (stable or dev) built from the same sources.
+#
+# The two flavours differ ONLY in identity (name, plugin code, bundle id) and the
+# ELEMENTARY_IS_DEV flag, so Cubase sees them as two separate instruments and a
+# dev build can never replace the stable one used in real projects.
+#
+# IDENTITY IS FROZEN: never change PLUGIN_MANUFACTURER_CODE, PLUGIN_CODE,
+# BUNDLE_ID or PRODUCT_NAME of the stable flavour. Cubase stores them in every
+# project; changing them makes saved tracks lose the plugin. See docs/DAW_COMPATIBILITY.md.
+
+set(ELEMENTARY_SOURCES
+    ${CMAKE_CURRENT_LIST_DIR}/../source/core/ParameterLayout.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../source/core/StateSerializer.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../source/plugin/PluginProcessor.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../source/plugin/PluginEditor.cpp)
+
+function(elementary_add_plugin)
+    cmake_parse_arguments(EP "" "TARGET;PRODUCT_NAME;PLUGIN_CODE;BUNDLE_ID;IS_DEV" "" ${ARGN})
+
+    juce_add_plugin(${EP_TARGET}
+        COMPANY_NAME                "Saar"
+        PRODUCT_NAME                "${EP_PRODUCT_NAME}"
+        BUNDLE_ID                   ${EP_BUNDLE_ID}
+        PLUGIN_MANUFACTURER_CODE    Saar
+        PLUGIN_CODE                 ${EP_PLUGIN_CODE}
+        IS_SYNTH                    TRUE
+        NEEDS_MIDI_INPUT            TRUE
+        NEEDS_MIDI_OUTPUT           FALSE
+        IS_MIDI_EFFECT              FALSE
+        EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+        COPY_PLUGIN_AFTER_BUILD     TRUE
+        VST3_CATEGORIES             Instrument Synth
+        AU_MAIN_TYPE                kAudioUnitType_MusicDevice
+        FORMATS                     VST3 AU Standalone)
+
+    target_sources(${EP_TARGET} PRIVATE ${ELEMENTARY_SOURCES})
+    target_include_directories(${EP_TARGET} PRIVATE ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../source)
+
+    target_compile_definitions(${EP_TARGET}
+        PUBLIC
+            ELEMENTARY_IS_DEV=${EP_IS_DEV}
+            JUCE_WEB_BROWSER=0
+            JUCE_USE_CURL=0
+            JUCE_VST3_CAN_REPLACE_VST2=0)
+
+    target_link_libraries(${EP_TARGET}
+        PRIVATE
+            juce::juce_audio_utils
+            juce::juce_dsp
+        PUBLIC
+            juce::juce_recommended_config_flags
+            juce::juce_recommended_lto_flags
+            juce::juce_recommended_warning_flags)
+endfunction()
