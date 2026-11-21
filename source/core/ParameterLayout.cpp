@@ -1,5 +1,6 @@
 #include "core/ParameterLayout.h"
 
+#include "core/Choices.h"
 #include "core/ParameterIds.h"
 
 namespace elementary
@@ -8,6 +9,7 @@ namespace
 {
 
 using Range = juce::NormalisableRange<float>;
+using ToText = std::function<juce::String(float, int)>;
 
 juce::String formatMilliseconds(float ms, int)
 {
@@ -19,7 +21,7 @@ juce::String formatMilliseconds(float ms, int)
 juce::String formatHertz(float hz, int)
 {
     if (hz < 1000.0f)
-        return juce::String(juce::roundToInt(hz)) + " Hz";
+        return juce::String(hz, hz < 10.0f ? 2 : 0) + " Hz";
     return juce::String(hz / 1000.0f, 2) + " kHz";
 }
 
@@ -28,12 +30,22 @@ juce::String formatPercent(float value, int)
     return juce::String(juce::roundToInt(value * 100.0f)) + "%";
 }
 
+juce::String formatBipolarPercent(float value, int)
+{
+    const int percent = juce::roundToInt(value * 100.0f);
+    return (percent > 0 ? "+" : "") + juce::String(percent) + "%";
+}
+
 juce::String formatDecibels(float db, int)
 {
     return juce::String(db, 1) + " dB";
 }
 
-// A range whose default sits at a natural-feeling knob position.
+juce::String formatCents(float cents, int)
+{
+    return juce::String(juce::roundToInt(cents)) + " ct";
+}
+
 Range skewedRange(float min, float max, float centre)
 {
     Range range(min, max);
@@ -41,36 +53,152 @@ Range skewedRange(float min, float max, float centre)
     return range;
 }
 
-std::unique_ptr<juce::AudioParameterFloat> makeFloat(const char* id, const char* name, Range range,
-                                                     float defaultValue,
-                                                     std::function<juce::String(float, int)> toText)
+Range envelopeAttackRange()
 {
-    return std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID{id, ids::introducedIn_0_1}, name, range, defaultValue,
-        juce::AudioParameterFloatAttributes().withStringFromValueFunction(std::move(toText)));
+    return skewedRange(0.5f, 10000.0f, 200.0f);
 }
+
+Range envelopeDecayRange()
+{
+    return skewedRange(5.0f, 10000.0f, 400.0f);
+}
+
+Range envelopeReleaseRange()
+{
+    return skewedRange(5.0f, 20000.0f, 500.0f);
+}
+
+class LayoutBuilder
+{
+public:
+    explicit LayoutBuilder(int versionHintToUse)
+        : versionHint(versionHintToUse)
+    {
+    }
+
+    void setVersion(int newVersionHint) { versionHint = newVersionHint; }
+
+    void addFloat(const char* id, const juce::String& name, Range range, float defaultValue, ToText toText)
+    {
+        layout.add(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID{id, versionHint}, name, range, defaultValue,
+            juce::AudioParameterFloatAttributes().withStringFromValueFunction(std::move(toText))));
+    }
+
+    void addInt(const char* id, const juce::String& name, int min, int max, int defaultValue)
+    {
+        layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID{id, versionHint}, name, min,
+                                                             max, defaultValue));
+    }
+
+    void addChoice(const char* id, const juce::String& name, const juce::StringArray& items, int defaultIndex)
+    {
+        layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{id, versionHint}, name,
+                                                                items, defaultIndex));
+    }
+
+    juce::AudioProcessorValueTreeState::ParameterLayout take() { return std::move(layout); }
+
+private:
+    juce::AudioProcessorValueTreeState::ParameterLayout layout;
+    int versionHint;
+};
 
 } // namespace
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 {
-    juce::AudioProcessorValueTreeState::ParameterLayout layout;
+    using namespace choices;
+    LayoutBuilder b(ids::introducedIn_0_1);
 
-    layout.add(makeFloat(ids::masterGain, "Gain", Range(-48.0f, 6.0f, 0.1f), -6.0f, formatDecibels));
+    // ---- v0.1: unchanged, in their original order ----
+    b.addFloat(ids::masterGain, "Gain", Range(-48.0f, 6.0f, 0.1f), -6.0f, formatDecibels);
+    b.addFloat(ids::shapeCutoff, "Cutoff", skewedRange(20.0f, 20000.0f, 1000.0f), 2000.0f, formatHertz);
+    b.addFloat(ids::shapeResonance, "Resonance", Range(0.0f, 1.0f), 0.2f, formatPercent);
+    b.addFloat(ids::shapeAttack, "Attack", envelopeAttackRange(), 2.0f, formatMilliseconds);
+    b.addFloat(ids::shapeDecay, "Decay", envelopeDecayRange(), 300.0f, formatMilliseconds);
+    b.addFloat(ids::shapeSustain, "Sustain", Range(0.0f, 1.0f), 0.7f, formatPercent);
+    b.addFloat(ids::shapeRelease, "Release", envelopeReleaseRange(), 200.0f, formatMilliseconds);
 
-    layout.add(
-        makeFloat(ids::shapeCutoff, "Cutoff", skewedRange(20.0f, 20000.0f, 1000.0f), 2000.0f, formatHertz));
-    layout.add(makeFloat(ids::shapeResonance, "Resonance", Range(0.0f, 1.0f), 0.2f, formatPercent));
+    // ---- v0.2: the full engine ----
+    b.setVersion(ids::introducedIn_0_2);
 
-    layout.add(
-        makeFloat(ids::shapeAttack, "Attack", skewedRange(0.5f, 10000.0f, 200.0f), 2.0f, formatMilliseconds));
-    layout.add(
-        makeFloat(ids::shapeDecay, "Decay", skewedRange(5.0f, 10000.0f, 400.0f), 300.0f, formatMilliseconds));
-    layout.add(makeFloat(ids::shapeSustain, "Sustain", Range(0.0f, 1.0f), 0.7f, formatPercent));
-    layout.add(makeFloat(ids::shapeRelease, "Release", skewedRange(5.0f, 20000.0f, 500.0f), 200.0f,
-                         formatMilliseconds));
+    b.addFloat(ids::shapeEnvAmount, "Env Amount", Range(-1.0f, 1.0f), 0.3f, formatBipolarPercent);
 
-    return layout;
+    b.addChoice(ids::osc1Wave, "Osc 1 Wave", oscWaveNames, static_cast<int>(OscWave::saw));
+    b.addInt(ids::osc1Octave, "Osc 1 Octave", -3, 3, 0);
+    b.addInt(ids::osc1Semi, "Osc 1 Semi", -12, 12, 0);
+    b.addFloat(ids::osc1Fine, "Osc 1 Fine", Range(-100.0f, 100.0f), 0.0f, formatCents);
+    b.addFloat(ids::osc1Level, "Osc 1 Level", Range(0.0f, 1.0f), 0.8f, formatPercent);
+    b.addInt(ids::osc1Unison, "Osc 1 Unison", 1, 7, 1);
+    b.addFloat(ids::osc1Detune, "Osc 1 Detune", Range(0.0f, 100.0f), 15.0f, formatCents);
+    b.addFloat(ids::osc1Width, "Osc 1 Width", Range(0.0f, 1.0f), 0.6f, formatPercent);
+
+    b.addChoice(ids::osc2Wave, "Osc 2 Wave", oscWaveNames, static_cast<int>(OscWave::square));
+    b.addInt(ids::osc2Octave, "Osc 2 Octave", -3, 3, 0);
+    b.addInt(ids::osc2Semi, "Osc 2 Semi", -12, 12, 0);
+    b.addFloat(ids::osc2Fine, "Osc 2 Fine", Range(-100.0f, 100.0f), 0.0f, formatCents);
+    b.addFloat(ids::osc2Level, "Osc 2 Level", Range(0.0f, 1.0f), 0.0f, formatPercent);
+
+    b.addChoice(ids::subWave, "Sub Wave", subWaveNames, static_cast<int>(SubWave::sine));
+    b.addChoice(ids::subOctave, "Sub Octave", subOctaveNames, 0);
+    b.addFloat(ids::subLevel, "Sub Level", Range(0.0f, 1.0f), 0.0f, formatPercent);
+
+    b.addChoice(ids::noiseType, "Noise Type", noiseTypeNames, static_cast<int>(NoiseType::white));
+    b.addFloat(ids::noiseLevel, "Noise Level", Range(0.0f, 1.0f), 0.0f, formatPercent);
+    b.addFloat(ids::noiseHighPass, "Noise High-pass", skewedRange(20.0f, 10000.0f, 500.0f), 20.0f,
+               formatHertz);
+
+    b.addChoice(ids::filterType, "Filter Type", filterTypeNames, static_cast<int>(FilterType::ladder24));
+    b.addFloat(ids::filterDrive, "Filter Drive", Range(0.0f, 1.0f), 0.0f, formatPercent);
+    b.addFloat(ids::filterKeyTrack, "Key Track", Range(0.0f, 1.0f), 0.5f, formatPercent);
+    b.addFloat(ids::filterAccent, "Accent", Range(0.0f, 1.0f), 0.3f, formatPercent);
+    b.addFloat(ids::filterEnvAttack, "Filter Attack", envelopeAttackRange(), 1.0f, formatMilliseconds);
+    b.addFloat(ids::filterEnvDecay, "Filter Decay", envelopeDecayRange(), 300.0f, formatMilliseconds);
+    b.addFloat(ids::filterEnvSustain, "Filter Sustain", Range(0.0f, 1.0f), 0.3f, formatPercent);
+    b.addFloat(ids::filterEnvRelease, "Filter Release", envelopeReleaseRange(), 200.0f, formatMilliseconds);
+
+    b.addFloat(ids::modEnvAttack, "Mod Attack", envelopeAttackRange(), 1.0f, formatMilliseconds);
+    b.addFloat(ids::modEnvDecay, "Mod Decay", envelopeDecayRange(), 300.0f, formatMilliseconds);
+    b.addFloat(ids::modEnvAmount, "Mod Amount", Range(-1.0f, 1.0f), 0.0f, formatBipolarPercent);
+    b.addChoice(ids::modEnvTarget, "Mod Target", modEnvTargetNames, static_cast<int>(ModEnvTarget::pitch));
+
+    b.addChoice(ids::voiceMode, "Voice Mode", voiceModeNames, static_cast<int>(VoiceMode::poly));
+    b.addFloat(ids::voiceGlide, "Glide", skewedRange(0.0f, 2000.0f, 150.0f), 0.0f, formatMilliseconds);
+    b.addInt(ids::voicePolyphony, "Voices", 1, 16, 8);
+    b.addInt(ids::voiceBendRange, "Bend Range", 0, 24, 2);
+
+    const LfoShape defaultShapes[ids::numLfos] = {LfoShape::sine, LfoShape::sawDown, LfoShape::triangle};
+    const int defaultRates[ids::numLfos] = {2, 10, 0}; // 1 bar, 1/16, 4 bars
+    const LfoTarget defaultTargets[ids::numLfos] = {LfoTarget::cutoff, LfoTarget::volume, LfoTarget::width};
+    const char* lfoNames[ids::numLfos] = {"LFO 1", "LFO 2", "LFO 3"};
+    for (int i = 0; i < ids::numLfos; ++i)
+    {
+        const juce::String name(lfoNames[i]);
+        b.addChoice(ids::lfoShape[i], name + " Shape", lfoShapeNames, static_cast<int>(defaultShapes[i]));
+        b.addChoice(ids::lfoRate[i], name + " Rate", namesOf(choices::lfoRates), defaultRates[i]);
+        b.addFloat(ids::lfoDepth[i], name + " Depth", Range(0.0f, 1.0f), 0.0f, formatPercent);
+        b.addChoice(ids::lfoTarget[i], name + " Target", lfoTargetNames, static_cast<int>(defaultTargets[i]));
+    }
+
+    b.addChoice(ids::driveType, "Drive Type", driveTypeNames, static_cast<int>(DriveType::tube));
+    b.addFloat(ids::driveAmount, "Drive", Range(0.0f, 1.0f), 0.0f, formatPercent);
+    b.addFloat(ids::chorusRate, "Chorus Rate", skewedRange(0.05f, 5.0f, 0.8f), 0.6f, formatHertz);
+    b.addFloat(ids::chorusDepth, "Chorus Depth", Range(0.0f, 1.0f), 0.4f, formatPercent);
+    b.addFloat(ids::chorusMix, "Chorus Mix", Range(0.0f, 1.0f), 0.0f, formatPercent);
+    b.addChoice(ids::delayTime, "Delay Time", namesOf(delayTimes), 3); // 1/8.
+    b.addFloat(ids::delayFeedback, "Delay Feedback", Range(0.0f, 0.95f), 0.35f, formatPercent);
+    b.addFloat(ids::delayMix, "Delay Mix", Range(0.0f, 1.0f), 0.0f, formatPercent);
+    b.addFloat(ids::reverbSize, "Reverb Size", Range(0.0f, 1.0f), 0.6f, formatPercent);
+    b.addFloat(ids::reverbDamping, "Reverb Damping", Range(0.0f, 1.0f), 0.4f, formatPercent);
+    b.addFloat(ids::reverbPreDelay, "Reverb Pre-delay", Range(0.0f, 200.0f), 20.0f, formatMilliseconds);
+    b.addFloat(ids::reverbMix, "Reverb Mix", Range(0.0f, 1.0f), 0.0f, formatPercent);
+    b.addFloat(ids::eqLow, "EQ Low", Range(-12.0f, 12.0f, 0.1f), 0.0f, formatDecibels);
+    b.addFloat(ids::eqMid, "EQ Mid", Range(-12.0f, 12.0f, 0.1f), 0.0f, formatDecibels);
+    b.addFloat(ids::eqHigh, "EQ High", Range(-12.0f, 12.0f, 0.1f), 0.0f, formatDecibels);
+    b.addFloat(ids::mobileAmount, "Mobile", Range(0.0f, 1.0f), 0.0f, formatPercent);
+
+    return b.take();
 }
 
 } // namespace elementary
