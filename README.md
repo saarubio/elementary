@@ -4,9 +4,8 @@ A synth built around musical roles instead of presets. Pick an element
 (Bassline, Acid, Lead, Pad), shape it with five high-level Factors, and open
 the full synth only when you want to.
 
-Status: **v0.1, foundation**. Plays a placeholder sound with the real parameter
-set, so it can be tested in Cubase. The engine arrives in v0.2, the Bassline
-Factors in v0.3.
+Status: **v0.2, engine**. The full synth engine with a dev panel showing every
+control. The Bassline Factors and the Perform view arrive in v0.3.
 
 ## Build (macOS)
 
@@ -35,4 +34,3 @@ Both install side by side, so experiments never touch your projects.
 - [DAW compatibility rules](docs/DAW_COMPATIBILITY.md)
 - [Code standards](docs/CODE_STANDARDS.md)
 - [Changelog](CHANGELOG.md)
-# elementary
