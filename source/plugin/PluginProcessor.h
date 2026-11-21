@@ -1,9 +1,12 @@
 #pragma once
 
-#include "dsp/PlaceholderVoice.h"
+#include "dsp/Engine.h"
+#include "plugin/ParameterSnapshot.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_utils/juce_audio_utils.h>
+
+#include <atomic>
 
 namespace elementary
 {
@@ -46,19 +49,21 @@ public:
 
     juce::AudioProcessorValueTreeState& getParameters() noexcept { return parameters; }
     juce::MidiKeyboardState& getKeyboardState() noexcept { return keyboardState; }
+    double getCurrentBpm() const noexcept { return currentBpm.load(); }
 
     static constexpr bool isDevBuild = ELEMENTARY_IS_DEV != 0;
 
 private:
-    static constexpr int numVoices = 8;
+    static constexpr double fallbackBpm = 120.0;
 
     juce::AudioProcessorValueTreeState parameters;
+    ParameterSnapshot snapshot;
     juce::MidiKeyboardState keyboardState;
-    juce::Synthesiser synth;
-    dsp::PlaceholderVoiceParameters voiceParameters;
-    const std::atomic<float>* gainDb = nullptr;
-    const std::atomic<float>* releaseMs = nullptr;
-    juce::SmoothedValue<float> gain;
+    dsp::Engine engine;
+    dsp::EngineSettings settings;
+    double sampleRate = 44100.0;
+    double freeRunningPpq = 0.0;
+    std::atomic<double> currentBpm{fallbackBpm};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

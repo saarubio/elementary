@@ -1,6 +1,5 @@
 #include "plugin/PluginProcessor.h"
 
-#include "core/ParameterIds.h"
 #include "core/ParameterLayout.h"
 #include "core/StateSerializer.h"
 #include "plugin/PluginEditor.h"
@@ -17,43 +16,25 @@ const juce::Identifier parametersType{"Parameters"};
 PluginProcessor::PluginProcessor()
     : juce::AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true))
     , parameters(*this, nullptr, parametersType, createParameterLayout())
+    , snapshot(parameters)
 {
-    auto raw = [this](const char* id) { return parameters.getRawParameterValue(id); };
-
-    voiceParameters.cutoffHz = raw(ids::shapeCutoff);
-    voiceParameters.resonance = raw(ids::shapeResonance);
-    voiceParameters.attackMs = raw(ids::shapeAttack);
-    voiceParameters.decayMs = raw(ids::shapeDecay);
-    voiceParameters.sustain = raw(ids::shapeSustain);
-    voiceParameters.releaseMs = raw(ids::shapeRelease);
-    gainDb = raw(ids::masterGain);
-    releaseMs = voiceParameters.releaseMs;
-
-    synth.addSound(new dsp::PlaceholderSound());
-    for (int i = 0; i < numVoices; ++i)
-        synth.addVoice(new dsp::PlaceholderVoice(voiceParameters));
 }
 
-void PluginProcessor::prepareToPlay(double sampleRate, int maximumBlockSize)
+void PluginProcessor::prepareToPlay(double newSampleRate, int)
 {
-    synth.setCurrentPlaybackSampleRate(sampleRate);
-    for (int i = 0; i < synth.getNumVoices(); ++i)
-        if (auto* voice = dynamic_cast<dsp::PlaceholderVoice*>(synth.getVoice(i)))
-            voice->prepare(sampleRate, maximumBlockSize);
-
-    gain.reset(sampleRate, 0.05);
-    gain.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(gainDb->load(), -48.0f));
+    sampleRate = newSampleRate;
+    engine.prepare(sampleRate);
 }
 
 void PluginProcessor::releaseResources()
 {
-    synth.allNotesOff(0, false);
+    engine.reset();
 }
 
 void PluginProcessor::reset()
 {
-    // Hosts call this on transport jumps and offline renders: silence everything.
-    synth.allNotesOff(0, false);
+    // Hosts call this on transport jumps and before offline renders: silence everything.
+    engine.reset();
     keyboardState.reset();
 }
 
@@ -69,25 +50,41 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     const int numSamples = buffer.getNumSamples();
     buffer.clear();
-
     if (numSamples == 0) // Some hosts send empty blocks to flush parameter changes.
         return;
 
     keyboardState.processNextMidiBuffer(midi, 0, numSamples, true);
-    synth.renderNextBlock(buffer, midi, 0, numSamples);
+    snapshot.read(settings);
 
-    gain.setTargetValue(juce::Decibels::decibelsToGain(gainDb->load(), -48.0f));
-    for (int sample = 0; sample < numSamples; ++sample)
-    {
-        const float g = gain.getNextValue();
-        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-            buffer.getWritePointer(channel)[sample] *= g;
-    }
+    // Musical time: Cubase's position while it plays, our own running clock otherwise.
+    dsp::Transport transport;
+    transport.bpm = fallbackBpm;
+    bool hostPlaying = false;
+    if (auto* hostPlayHead = getPlayHead())
+        if (const auto position = hostPlayHead->getPosition())
+        {
+            if (const auto bpm = position->getBpm(); bpm && *bpm > 0.0)
+                transport.bpm = *bpm;
+            if (const auto ppq = position->getPpqPosition(); ppq && position->getIsPlaying())
+            {
+                transport.ppqAtStart = *ppq;
+                hostPlaying = true;
+            }
+        }
+    if (!hostPlaying)
+        transport.ppqAtStart = freeRunningPpq;
+
+    engine.process(buffer, midi, settings, transport);
+
+    freeRunningPpq = transport.ppqAtStart + numSamples * transport.bpm / 60.0 / sampleRate;
+    currentBpm.store(transport.bpm);
 }
 
 double PluginProcessor::getTailLengthSeconds() const
 {
-    return static_cast<double>(releaseMs->load()) / 1000.0;
+    dsp::EngineSettings current; // read fresh: this is called from the host's thread, not the audio thread
+    snapshot.read(current);
+    return engine.tailSeconds(current);
 }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination)
