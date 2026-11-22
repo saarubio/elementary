@@ -1,0 +1,197 @@
+#pragma once
+
+#include "core/Choices.h"
+
+#include <array>
+#include <cstdint>
+
+// The play strip's hand-made patterns: three SEQ and three ARP patterns per genre
+// (Bassline). Patterns follow the note you hold, so there is no key setting.
+//
+// Notation, one token per 16th note, separated by spaces:
+//   SEQ:  "."  rest     "0" "7" "-2" "12"  semitones from the held note
+//         suffix "!" accent (louder, brighter)   suffix "~" slide into the next note
+//   ARP:  "."  rest     "x"  play the next arp note     "X"  accented
+// Everything here is constexpr: tables are built at compile time, nothing allocates.
+
+namespace elementary::patterns
+{
+
+inline constexpr int numSteps = 16;
+
+struct SeqStep
+{
+    bool on = false;
+    std::int8_t semitones = 0;
+    bool accent = false;
+    bool slide = false;
+};
+
+enum class ArpOrder
+{
+    rootFifth,  // alternate between the first two notes
+    rootOctave, // the lowest note and its octave
+    up,
+    upDown,
+    asPlayed
+};
+
+struct SeqPattern
+{
+    const char* name;
+    const char* description;
+    std::array<SeqStep, numSteps> steps;
+};
+
+struct ArpStep
+{
+    bool on = false;
+    bool accent = false;
+};
+
+struct ArpPattern
+{
+    const char* name;
+    const char* description;
+    ArpOrder order;
+    std::array<ArpStep, numSteps> steps;
+};
+
+namespace detail
+{
+
+constexpr std::array<SeqStep, numSteps> parseSeq(const char* text)
+{
+    std::array<SeqStep, numSteps> steps{};
+    int index = 0;
+    const char* c = text;
+    while (*c != '\0' && index < numSteps)
+    {
+        while (*c == ' ')
+            ++c;
+        if (*c == '\0')
+            break;
+        SeqStep step;
+        if (*c == '.')
+        {
+            ++c;
+        }
+        else
+        {
+            bool negative = false;
+            if (*c == '-')
+            {
+                negative = true;
+                ++c;
+            }
+            int value = 0;
+            while (*c >= '0' && *c <= '9')
+                value = value * 10 + (*c++ - '0');
+            step.on = true;
+            step.semitones = static_cast<std::int8_t>(negative ? -value : value);
+            while (*c == '!' || *c == '~')
+            {
+                step.accent = step.accent || *c == '!';
+                step.slide = step.slide || *c == '~';
+                ++c;
+            }
+        }
+        steps[static_cast<size_t>(index++)] = step;
+    }
+    return steps;
+}
+
+constexpr std::array<ArpStep, numSteps> parseArp(const char* text)
+{
+    std::array<ArpStep, numSteps> steps{};
+    int index = 0;
+    for (const char* c = text; *c != '\0' && index < numSteps; ++c)
+    {
+        if (*c == ' ')
+            continue;
+        steps[static_cast<size_t>(index++)] = {*c == 'x' || *c == 'X', *c == 'X'};
+    }
+    return steps;
+}
+
+constexpr SeqPattern seq(const char* name, const char* description, const char* text)
+{
+    return {name, description, parseSeq(text)};
+}
+
+constexpr ArpPattern arp(const char* name, const char* description, ArpOrder order, const char* text)
+{
+    return {name, description, order, parseArp(text)};
+}
+
+// [genre][A, B, C]
+inline constexpr std::array<std::array<SeqPattern, 3>, 3> bassSeq{{
+    // Goa / retro psy: rolling 16ths that leave the kick's 16th empty.
+    {{seq("Rolling", "Three 16ths after every kick", ". 0! 0 0  . 0! 0 0  . 0! 0 0  . 0! 0 0"),
+      seq("Rolling octave", "Octave pops and a turnaround", ". 0! 0 12  . 0! 0 0  . 0! 12 0  . 0! 0 -2"),
+      seq("Rolling melody", "Walks up a minor third and fourth", ". 0! 0 0  . 0! 0 3  . 0! 0 0  . 5! 3 0")}},
+    // Melodic techno: sparser, under the sidechain, with slides.
+    {{seq("Driving", "Two 16ths after the kick", ". 0! 0 .  . 0! 0 .  . 0! 0 .  . 0! 0 ."),
+      seq("Slide groove", "Off-grid groove, slides into the third",
+          ". 0! . 0  . 0! . 12  . 0! . 0  . 0~ 3! 0"),
+      seq("Sparse", "Long notes with slides and a fifth", ". . 0!~ 0  . . . 7  . . 0!~ 0  . 3 . 5")}},
+    // Trance: the offbeat family.
+    {{seq("Offbeat", "The classic offbeat 8th", ". . 0! .  . . 0! .  . . 0! .  . . 0! ."),
+      seq("Offbeat roll", "Offbeat with a second 16th", ". . 0! 0  . . 0! 0  . . 0! 0  . . 0! 0"),
+      seq("Offbeat octave", "Offbeat that pops an octave", ". . 0! 12  . . 0! 0  . . 0! 12  . . 0! 7")}},
+}};
+
+inline constexpr std::array<std::array<ArpPattern, 3>, 3> bassArp{{
+    {{arp("Root and fifth", "Rolling, root and fifth", ArpOrder::rootFifth, ".Xxx .Xxx .Xxx .Xxx"),
+      arp("Rolling up", "Rolling, up through the chord", ArpOrder::up, ".Xxx .Xxx .Xxx .Xxx"),
+      arp("Rolling up-down", "Rolling, up and back down", ArpOrder::upDown, ".Xxx .Xxx .Xxx .Xxx")}},
+    {{arp("Root and fifth", "Two 16ths after the kick", ArpOrder::rootFifth, ".Xx. .Xx. .Xx. .Xx."),
+      arp("Up", "Offbeat 16ths, up", ArpOrder::up, ".X.x .X.x .X.x .X.x"),
+      arp("As played", "Rolling, in the order you played", ArpOrder::asPlayed, ".Xxx .Xxx .Xxx .Xxx")}},
+    {{arp("Octave offbeat", "Offbeat, root and octave", ArpOrder::rootOctave, "..X. ..X. ..X. ..X."),
+      arp("Offbeat up", "Offbeat pairs, up", ArpOrder::up, "..Xx ..Xx ..Xx ..Xx"),
+      arp("Rolling up", "Rolling, up through the chord", ArpOrder::up, ".Xxx .Xxx .Xxx .Xxx")}},
+}};
+
+} // namespace detail
+
+// Patterns for the element and genre; index 0..2 = A..C. Acid, Lead and Pad get their own sets later.
+constexpr const SeqPattern& seqPattern(choices::Element, choices::Genre genre, int index) noexcept
+{
+    return detail::bassSeq[static_cast<size_t>(genre)][static_cast<size_t>(index)];
+}
+
+constexpr const ArpPattern& arpPattern(choices::Element, choices::Genre genre, int index) noexcept
+{
+    return detail::bassArp[static_cast<size_t>(genre)][static_cast<size_t>(index)];
+}
+
+// Which note an ARP plays for its count-th note. tones: the held notes ascending,
+// or (one held note) the note, its fifth and its octave. played: in pressing order.
+inline int arpNote(ArpOrder order, const int* tones, const int* played, int count, int counter) noexcept
+{
+    if (count <= 0)
+        return -1;
+    switch (order)
+    {
+    case ArpOrder::rootFifth:
+        return tones[(counter % 2) % count];
+    case ArpOrder::rootOctave:
+        return tones[0] + (counter % 2 == 0 ? 0 : 12);
+    case ArpOrder::up:
+        return tones[counter % count];
+    case ArpOrder::upDown:
+    {
+        if (count == 1)
+            return tones[0];
+        const int period = 2 * count - 2;
+        const int position = counter % period;
+        return tones[position < count ? position : period - position];
+    }
+    case ArpOrder::asPlayed:
+        return played[counter % count];
+    }
+    return tones[0];
+}
+
+} // namespace elementary::patterns

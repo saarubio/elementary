@@ -2,6 +2,28 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v0.4.0 (phase 4, play strip)
+
+- **Play strip** under both views: SEQ A / B / C with a live preview of the pattern, ARP A / B / C,
+  Latch, note Length, Swing and Duck. Click the lit pattern again to switch it off.
+- **Hand-made Bassline patterns**, three SEQ and three ARP per Genre: rolling Goa 16ths, melodic
+  techno grooves with slides, trance offbeats. Hold a key and the pattern plays from that note;
+  play a new key to move the line. ARP uses the chord you hold, or root, fifth and octave from one key.
+- Locked to Cubase's 16th grid while it plays; when Cubase is stopped (or in the standalone app)
+  the pattern starts on the key you press.
+- **Latch** keeps the pattern going after you let go; the next key pressed after releasing
+  everything starts a new one.
+- **Trance gate** in the Synth view's MOD row: 16 or 32 steps (click: full, half, off), presets
+  (Classic, Offbeat, Stutter, Dotted, Random), rate, depth, attack, release, swing and mix.
+  It sits before the effects, so delay and reverb ring through the gaps.
+- **Duck**: a tempo-synced dip on every beat, like sidechaining to the kick.
+- **Tempo** in the standalone app: drag the BPM pill (double-click for 145). Cubase's tempo
+  always wins when it is there.
+- The LFOs move into compact rows next to the trance gate; the Synth view scrolls when needed
+  (the window becomes resizable in v1.0).
+- 46 new parameters with the v0.4 version hint, every one automatable. Projects from v0.3
+  load and sound exactly as before.
+
 ## v0.3.0 (phase 3, Bassline Perform view)
 
 - **Perform view.** Five Bassline Factors on coloured faders: Punch, Sub, Slide, Production, Mobile.

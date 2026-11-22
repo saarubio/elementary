@@ -2,6 +2,7 @@
 
 #include "dsp/Effects.h"
 #include "dsp/EngineSettings.h"
+#include "dsp/Groove.h"
 #include "dsp/Lfo.h"
 #include "dsp/VoiceManager.h"
 
@@ -31,6 +32,9 @@ public:
     // How long the sound can keep ringing after the last note (for the host).
     double tailSeconds(const EngineSettings& settings) const noexcept;
 
+    // The trance gate step playing now (0..31), or -1 when the gate is off. For the UI.
+    int gateStep() const noexcept { return gate.step(); }
+
 private:
     void computeModulation(int length, double ppqAtChunk, double ppqPerSample,
                            const EngineSettings& settings) noexcept;
@@ -39,6 +43,8 @@ private:
     double sampleRate = 44100.0;
     VoiceManager voices;
     std::array<Lfo, 3> lfos;
+    TranceGate gate;
+    Duck duck;
 
     Drive drive;
     Mobile mobile;

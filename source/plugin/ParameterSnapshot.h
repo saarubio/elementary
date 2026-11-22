@@ -51,6 +51,9 @@ private:
     Value element, genre;
     std::array<Value, factors::numFactors> factorValues;
     std::array<Value, factors::numLinkables> linkValues;
+    Value playPattern, playLatch, playLength, playSwing, duck;
+    Value gateOn, gateSteps, gateRate, gateDepth, gateAttack, gateRelease, gateSwing, gateMix;
+    std::array<Value, 32> gateLevels;
 };
 
 } // namespace elementary

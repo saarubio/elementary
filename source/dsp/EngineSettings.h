@@ -3,6 +3,7 @@
 #include "core/Choices.h"
 
 #include <array>
+#include <cstdint>
 
 namespace elementary::dsp
 {
@@ -27,6 +28,23 @@ struct LfoSettings
     double beats = 4.0;
     float depth = 0.0f;
     choices::LfoTarget target = choices::LfoTarget::cutoff;
+};
+
+struct GateSettings
+{
+    bool on = false;
+    int steps = 16;
+    double rateBeats = 0.25;
+    float depth = 1.0f, attack = 0.08f, release = 0.3f, swing = 0.0f, mix = 1.0f;
+    std::array<std::uint8_t, 32> levels{}; // 0 off, 1 half, 2 full
+};
+
+struct PlaySettings
+{
+    choices::PlayPattern pattern = choices::PlayPattern::off;
+    bool latch = false;
+    float length = 0.6f; // of a step
+    float swing = 0.0f;
 };
 
 struct EngineSettings
@@ -75,6 +93,13 @@ struct EngineSettings
     float eqLowDb = 0.0f, eqMidDb = 0.0f, eqHighDb = 0.0f;
     float mobileAmount = 0.0f;
 
+    // Play strip and trance gate
+    choices::Element element = choices::Element::bassline;
+    choices::Genre genre = choices::Genre::goa;
+    PlaySettings play;
+    float duckAmount = 0.0f;
+    GateSettings gate;
+
     // Set by the Factors (always applied, not linkable)
     float factorTrimDb = 0.0f;     // loudness compensation
     float driftCents = 0.0f;       // random pitch offset per note: classic production
@@ -86,6 +111,7 @@ struct Transport
 {
     double bpm = 120.0;
     double ppqAtStart = 0.0; // position in quarter notes
+    bool playing = false;    // host transport running (else our own free-running clock)
 };
 
 } // namespace elementary::dsp

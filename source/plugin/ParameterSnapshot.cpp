@@ -109,6 +109,22 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
         factorValues[i] = get(ids::factor[i]);
     for (int i = 0; i < factors::numLinkables; ++i)
         linkValues[static_cast<size_t>(i)] = get(factors::linkIdFor(factors::linkableAt(i)).toRawUTF8());
+
+    playPattern = get(ids::playPattern);
+    playLatch = get(ids::playLatch);
+    playLength = get(ids::playLength);
+    playSwing = get(ids::playSwing);
+    duck = get(ids::duckAmount);
+    gateOn = get(ids::gateOn);
+    gateSteps = get(ids::gateSteps);
+    gateRate = get(ids::gateRate);
+    gateDepth = get(ids::gateDepth);
+    gateAttack = get(ids::gateAttack);
+    gateRelease = get(ids::gateRelease);
+    gateSwing = get(ids::gateSwing);
+    gateMix = get(ids::gateMix);
+    for (size_t i = 0; i < gateLevels.size(); ++i)
+        gateLevels[i] = get(ids::gateStep[i]);
 }
 
 factors::Inputs ParameterSnapshot::factorInputs(double bpm) const noexcept
@@ -204,6 +220,24 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm) const noexcept
     s.eqMidDb = asFloat(eqMid);
     s.eqHighDb = asFloat(eqHigh);
     s.mobileAmount = asFloat(mobile);
+
+    s.element = asEnum<Element>(element);
+    s.genre = asEnum<Genre>(genre);
+    s.play.pattern = asEnum<PlayPattern>(playPattern);
+    s.play.latch = asFloat(playLatch) >= 0.5f;
+    s.play.length = asFloat(playLength);
+    s.play.swing = asFloat(playSwing);
+    s.duckAmount = asFloat(duck);
+    s.gate.on = asFloat(gateOn) >= 0.5f;
+    s.gate.steps = asInt(gateSteps) == 1 ? 32 : 16;
+    s.gate.rateBeats = beatsFor(gateRates, gateRate);
+    s.gate.depth = asFloat(gateDepth);
+    s.gate.attack = asFloat(gateAttack);
+    s.gate.release = asFloat(gateRelease);
+    s.gate.swing = asFloat(gateSwing);
+    s.gate.mix = asFloat(gateMix);
+    for (size_t i = 0; i < gateLevels.size(); ++i)
+        s.gate.levels[i] = static_cast<std::uint8_t>(juce::jlimit(0, 2, asInt(gateLevels[i])));
 
     applyFactors(s, bpm);
 }

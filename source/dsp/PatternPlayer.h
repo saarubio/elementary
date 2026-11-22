@@ -1,0 +1,101 @@
+#pragma once
+
+#include "core/Patterns.h"
+#include "dsp/EngineSettings.h"
+#include "dsp/Groove.h"
+
+#include <juce_audio_basics/juce_audio_basics.h>
+
+#include <array>
+#include <cstdint>
+
+namespace elementary::dsp
+{
+
+// Turns the notes you hold into the selected SEQ or ARP pattern.
+//
+// - Locked to the host's 16th-note grid while Cubase plays; when it is stopped the
+//   pattern starts on the first key you press and runs on our own clock.
+// - Hold a key to play, release to stop. Latch keeps the notes after release; the
+//   next key pressed after letting go of everything starts a new chord.
+// - Sample-accurate and allocation-free: out must have been given capacity in prepare.
+// - With the pattern Off every message passes straight through.
+class PatternPlayer
+{
+public:
+    void prepare(double newSampleRate) noexcept;
+    void reset() noexcept;
+
+    void process(const juce::MidiBuffer& in, juce::MidiBuffer& out, int numSamples,
+                 const Transport& transport, const EngineSettings& settings) noexcept;
+
+    // The pattern step that last played (0..15), or -1 when idle. For the UI.
+    int currentStep() const noexcept { return running ? lastPlayedStep : -1; }
+
+private:
+    struct Held
+    {
+        int note = 0;
+        int velocity = 100;
+        std::uint32_t order = 0;
+        bool physical = false; // key down now (otherwise kept by Latch)
+    };
+
+    struct Sounding
+    {
+        int note = -1;
+        double offBeats = 0.0;
+    };
+
+    // Everything for one block, so helpers do not need long argument lists.
+    struct Block
+    {
+        juce::MidiBuffer* out = nullptr;
+        const EngineSettings* settings = nullptr;
+        double ppqStart = 0.0;
+        double ppqPerSample = 0.0;
+        bool hostPlaying = false;
+        int position = 0; // samples already handled
+        int lastSample = 0;
+    };
+
+    void advanceTo(Block& block, int endSample) noexcept;
+    void triggerStep(Block& block, std::int64_t index, int sample) noexcept;
+    void handleNoteOn(Block& block, int note, int velocity, int sample) noexcept;
+    void handleNoteOff(Block& block, int note, int sample) noexcept;
+    void start(Block& block, int sample) noexcept;
+    void stop(Block& block, int sample) noexcept;
+    void releaseAll(Block& block, int sample) noexcept;
+    void noteOff(Block& block, int note, int sample) noexcept;
+    int collectTones(int* tones, int* played) const noexcept;
+    int rootNote(int& velocity) const noexcept;
+    StepGrid grid(const EngineSettings& settings) const noexcept { return {0.25, settings.play.swing}; }
+    double beatsAt(const Block& block, int sample) const noexcept
+    {
+        return block.ppqStart + sample * block.ppqPerSample;
+    }
+
+    static constexpr int maxHeld = 16;
+    static constexpr int maxSounding = 8;
+
+    double sampleRate = 44100.0;
+    std::array<Held, maxHeld> held{};
+    int numHeld = 0;
+    std::array<Sounding, maxSounding> sounding{};
+    std::array<bool, 128> directNotes{}; // notes passed through while the pattern was off
+
+    bool running = false;
+    double anchor = 0.0; // grid origin in beats: 0 with the host, the first key when free-running
+    std::int64_t lastStep = -1;
+    int lastPlayedStep = -1;
+    int arpCounter = 0;
+    std::uint32_t pressCounter = 0;
+
+    bool hasHistory = false;
+    double expectedPpq = 0.0;
+    bool wasHostPlaying = false;
+    choices::PlayPattern lastPattern = choices::PlayPattern::off;
+    bool lastLatch = false;
+};
+
+} // namespace elementary::dsp

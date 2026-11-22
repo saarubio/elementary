@@ -1,0 +1,439 @@
+#include "dsp/PatternPlayer.h"
+
+#include <algorithm>
+
+namespace elementary::dsp
+{
+namespace
+{
+
+constexpr int channel = 1;
+constexpr double lateStartWindow = 0.33; // a key pressed this early into a step still plays that step
+constexpr double slideOverlap = 0.03;    // a slide holds into the next step for legato
+
+bool isSeq(choices::PlayPattern pattern) noexcept
+{
+    return pattern == choices::PlayPattern::seqA || pattern == choices::PlayPattern::seqB ||
+           pattern == choices::PlayPattern::seqC;
+}
+
+int patternIndex(choices::PlayPattern pattern) noexcept
+{
+    switch (pattern)
+    {
+    case choices::PlayPattern::seqA:
+    case choices::PlayPattern::arpA:
+        return 0;
+    case choices::PlayPattern::seqB:
+    case choices::PlayPattern::arpB:
+        return 1;
+    case choices::PlayPattern::seqC:
+    case choices::PlayPattern::arpC:
+        return 2;
+    case choices::PlayPattern::off:
+        break;
+    }
+    return 0;
+}
+
+juce::uint8 velocityFor(int base, bool accent) noexcept
+{
+    return static_cast<juce::uint8>(juce::jlimit(1, 127, accent ? base + 30 : base - 12));
+}
+
+} // namespace
+
+void PatternPlayer::prepare(double newSampleRate) noexcept
+{
+    sampleRate = newSampleRate;
+    reset();
+}
+
+void PatternPlayer::reset() noexcept
+{
+    numHeld = 0;
+    for (auto& s : sounding)
+        s.note = -1;
+    directNotes.fill(false);
+    running = false;
+    lastStep = -1;
+    lastPlayedStep = -1;
+    arpCounter = 0;
+    hasHistory = false;
+}
+
+void PatternPlayer::process(const juce::MidiBuffer& in, juce::MidiBuffer& out, int numSamples,
+                            const Transport& transport, const EngineSettings& settings) noexcept
+{
+    out.clear();
+    Block block;
+    block.out = &out;
+    block.settings = &settings;
+    block.ppqStart = transport.ppqAtStart;
+    block.ppqPerSample = transport.bpm / 60.0 / sampleRate;
+    block.hostPlaying = transport.playing;
+    block.lastSample = juce::jmax(0, numSamples - 1);
+    if (block.ppqPerSample <= 0.0)
+        return;
+
+    const auto pattern = settings.play.pattern;
+    const bool active = pattern != choices::PlayPattern::off;
+
+    // Pattern switched on or off, or to another pattern.
+    if (pattern != lastPattern)
+    {
+        if (lastPattern != choices::PlayPattern::off)
+            releaseAll(block, 0);
+        if (active && lastPattern == choices::PlayPattern::off)
+        {
+            // Keys already down were sounding directly: hand them over to the pattern.
+            for (int note = 0; note < 128; ++note)
+                if (directNotes[static_cast<size_t>(note)])
+                    out.addEvent(juce::MidiMessage::noteOff(channel, note), 0);
+            directNotes.fill(false);
+        }
+        if (!active)
+        {
+            running = false;
+            numHeld = 0;
+        }
+        else if (numHeld > 0)
+        {
+            running = false;
+            start(block, 0);
+        }
+        arpCounter = 0;
+        lastPattern = pattern;
+    }
+
+    // Latch switched off: only the keys still down remain.
+    if (lastLatch && !settings.play.latch)
+    {
+        int kept = 0;
+        for (int i = 0; i < numHeld; ++i)
+            if (held[static_cast<size_t>(i)].physical)
+                held[static_cast<size_t>(kept++)] = held[static_cast<size_t>(i)];
+        numHeld = kept;
+        if (numHeld == 0 && running)
+            stop(block, 0);
+    }
+    lastLatch = settings.play.latch;
+
+    // A jump in time (loop, locate, start or stop): end what sounds and re-lock to the grid.
+    if (running && hasHistory &&
+        (transport.playing != wasHostPlaying ||
+         std::abs(transport.ppqAtStart - expectedPpq) > block.ppqPerSample * 4.0 + 1.0e-9))
+    {
+        releaseAll(block, 0);
+        const auto g = grid(settings);
+        if (transport.playing)
+        {
+            anchor = 0.0;
+            const auto index = g.indexAt(transport.ppqAtStart);
+            // Starting exactly on a step (Cubase start from a bar) plays that step.
+            lastStep = g.startOf(index) >= transport.ppqAtStart - 1.0e-9 ? index - 1 : index;
+        }
+        else
+        {
+            anchor = transport.ppqAtStart;
+            lastStep = -1;
+        }
+    }
+
+    for (const auto metadata : in)
+    {
+        const auto message = metadata.getMessage();
+        const int sample = juce::jlimit(0, juce::jmax(0, numSamples - 1), metadata.samplePosition);
+        advanceTo(block, sample);
+
+        if (message.isNoteOn())
+        {
+            if (active)
+                handleNoteOn(block, message.getNoteNumber(), message.getVelocity(), sample);
+            else
+            {
+                directNotes[static_cast<size_t>(message.getNoteNumber())] = true;
+                out.addEvent(message, sample);
+            }
+        }
+        else if (message.isNoteOff())
+        {
+            if (active)
+                handleNoteOff(block, message.getNoteNumber(), sample);
+            else
+            {
+                directNotes[static_cast<size_t>(message.getNoteNumber())] = false;
+                out.addEvent(message, sample);
+            }
+        }
+        else if (message.isAllNotesOff() || message.isAllSoundOff())
+        {
+            numHeld = 0;
+            directNotes.fill(false);
+            if (running)
+                stop(block, sample);
+            out.addEvent(message, sample);
+        }
+        else
+        {
+            out.addEvent(message, sample); // pitch bend, sustain, other controllers
+        }
+    }
+    advanceTo(block, numSamples);
+
+    hasHistory = true;
+    expectedPpq = transport.ppqAtStart + numSamples * block.ppqPerSample;
+    wasHostPlaying = transport.playing;
+}
+
+void PatternPlayer::advanceTo(Block& block, int endSample) noexcept
+{
+    const double endBeats = beatsAt(block, endSample);
+    const auto g = grid(*block.settings);
+
+    while (true)
+    {
+        // The earliest of: a pending note-off, the next step.
+        double nextOff = endBeats;
+        int offSlot = -1;
+        for (int i = 0; i < maxSounding; ++i)
+        {
+            const auto& s = sounding[static_cast<size_t>(i)];
+            if (s.note >= 0 && s.offBeats < nextOff)
+            {
+                nextOff = s.offBeats;
+                offSlot = i;
+            }
+        }
+        const double nextStep = running ? anchor + g.startOf(lastStep + 1) : endBeats;
+        const bool stepFirst = running && nextStep < endBeats && nextStep < nextOff;
+        if (!stepFirst && offSlot < 0)
+            break;
+
+        const double when = stepFirst ? nextStep : nextOff;
+        // Host positions carry tiny rounding errors: a step due at 30000.0000001 samples plays at 30000.
+        const int limit = juce::jmax(block.position, juce::jmin(endSample, block.lastSample));
+        const int sample =
+            juce::jlimit(block.position, limit,
+                         static_cast<int>(std::ceil((when - block.ppqStart) / block.ppqPerSample - 1.0e-4)));
+        if (stepFirst)
+        {
+            ++lastStep;
+            triggerStep(block, lastStep, sample);
+        }
+        else
+        {
+            auto& s = sounding[static_cast<size_t>(offSlot)];
+            block.out->addEvent(juce::MidiMessage::noteOff(channel, s.note), sample);
+            s.note = -1;
+        }
+        block.position = sample;
+    }
+    block.position = juce::jmax(block.position, endSample);
+}
+
+void PatternPlayer::triggerStep(Block& block, std::int64_t index, int sample) noexcept
+{
+    const auto& s = *block.settings;
+    const auto g = grid(s);
+    const auto step =
+        static_cast<int>(index - StepGrid::floorDiv(index, patterns::numSteps) * patterns::numSteps);
+    const double start = anchor + g.startOf(index);
+    const double stepLength = g.startOf(index + 1) - g.startOf(index);
+    lastPlayedStep = step;
+
+    int note = -1;
+    bool accent = false;
+    bool slide = false;
+    int velocity = 100;
+    const int root = rootNote(velocity);
+    if (root < 0)
+        return;
+
+    if (isSeq(s.play.pattern))
+    {
+        const auto& seqStep = patterns::seqPattern(s.element, s.genre, patternIndex(s.play.pattern))
+                                  .steps[static_cast<size_t>(step)];
+        if (!seqStep.on)
+            return;
+        note = root + seqStep.semitones;
+        accent = seqStep.accent;
+        slide = seqStep.slide;
+    }
+    else
+    {
+        const auto& arp = patterns::arpPattern(s.element, s.genre, patternIndex(s.play.pattern));
+        const auto& arpStep = arp.steps[static_cast<size_t>(step)];
+        if (!arpStep.on)
+            return;
+        std::array<int, maxHeld + 2> tones{};
+        std::array<int, maxHeld + 2> played{};
+        const int count = collectTones(tones.data(), played.data());
+        note = patterns::arpNote(arp.order, tones.data(), played.data(), count, arpCounter++);
+        accent = arpStep.accent;
+    }
+
+    while (note > 127)
+        note -= 12;
+    while (note < 0)
+        note += 12;
+
+    // Retrigger: the same note still sounding ends first (a slide's tail is cut here).
+    for (auto& sound : sounding)
+        if (sound.note == note)
+        {
+            block.out->addEvent(juce::MidiMessage::noteOff(channel, note), sample);
+            sound.note = -1;
+        }
+
+    block.out->addEvent(juce::MidiMessage::noteOn(channel, note, velocityFor(velocity, accent)), sample);
+
+    const double length = slide ? stepLength * (1.0 + slideOverlap)
+                                : stepLength * static_cast<double>(juce::jlimit(0.05f, 1.0f, s.play.length));
+    auto* slot = std::find_if(sounding.begin(), sounding.end(), [](const Sounding& x) { return x.note < 0; });
+    if (slot == sounding.end()) // all busy: end the oldest-ending note now
+    {
+        slot = std::min_element(sounding.begin(), sounding.end(),
+                                [](const Sounding& a, const Sounding& b) { return a.offBeats < b.offBeats; });
+        block.out->addEvent(juce::MidiMessage::noteOff(channel, slot->note), sample);
+    }
+    slot->note = note;
+    // Ends just before the next step at 100% so the next note always retriggers.
+    slot->offBeats = start + juce::jmin(length, stepLength * (slide ? 2.0 : 0.995));
+}
+
+void PatternPlayer::handleNoteOn(Block& block, int note, int velocity, int sample) noexcept
+{
+    bool anyPhysical = false;
+    for (int i = 0; i < numHeld; ++i)
+        anyPhysical = anyPhysical || held[static_cast<size_t>(i)].physical;
+
+    // Latched notes are replaced by the next chord played after letting go of everything.
+    if (!anyPhysical && block.settings->play.latch)
+        numHeld = 0;
+
+    for (int i = 0; i < numHeld; ++i)
+        if (held[static_cast<size_t>(i)].note == note)
+        {
+            auto& h = held[static_cast<size_t>(i)];
+            h.physical = true;
+            h.velocity = velocity;
+            h.order = ++pressCounter;
+            return;
+        }
+
+    if (numHeld == maxHeld) // full: forget the oldest
+    {
+        std::rotate(held.begin(), held.begin() + 1, held.begin() + maxHeld);
+        --numHeld;
+    }
+    held[static_cast<size_t>(numHeld++)] = {note, velocity, ++pressCounter, true};
+
+    if (!running)
+        start(block, sample);
+}
+
+void PatternPlayer::handleNoteOff(Block& block, int note, int sample) noexcept
+{
+    for (int i = 0; i < numHeld; ++i)
+    {
+        auto& h = held[static_cast<size_t>(i)];
+        if (h.note != note)
+            continue;
+        if (block.settings->play.latch)
+        {
+            h.physical = false;
+        }
+        else
+        {
+            std::copy(held.begin() + i + 1, held.begin() + numHeld, held.begin() + i);
+            --numHeld;
+        }
+        break;
+    }
+    if (numHeld == 0 && running)
+        stop(block, sample);
+}
+
+void PatternPlayer::start(Block& block, int sample) noexcept
+{
+    running = true;
+    arpCounter = 0;
+    const auto g = grid(*block.settings);
+    const double now = beatsAt(block, sample);
+
+    if (!block.hostPlaying)
+    {
+        anchor = now; // free-running: the pattern starts on this key
+        lastStep = -1;
+        return;
+    }
+
+    anchor = 0.0;
+    const auto index = g.indexAt(now);
+    const double into = (now - g.startOf(index)) / (g.startOf(index + 1) - g.startOf(index));
+    lastStep = into < lateStartWindow ? index - 1 : index; // a little late still plays this step, now
+}
+
+void PatternPlayer::stop(Block& block, int sample) noexcept
+{
+    running = false;
+    releaseAll(block, sample);
+}
+
+void PatternPlayer::releaseAll(Block& block, int sample) noexcept
+{
+    for (auto& s : sounding)
+        if (s.note >= 0)
+        {
+            block.out->addEvent(juce::MidiMessage::noteOff(channel, s.note), sample);
+            s.note = -1;
+        }
+}
+
+int PatternPlayer::collectTones(int* tones, int* played) const noexcept
+{
+    if (numHeld == 0)
+        return 0;
+    if (numHeld == 1)
+    {
+        // One key: its fifth and octave make the chord.
+        const int root = held[0].note;
+        tones[0] = played[0] = root;
+        tones[1] = played[1] = root + 7;
+        tones[2] = played[2] = root + 12;
+        return 3;
+    }
+    std::array<Held, maxHeld> byOrder{};
+    std::copy(held.begin(), held.begin() + numHeld, byOrder.begin());
+    std::sort(byOrder.begin(), byOrder.begin() + numHeld,
+              [](const Held& a, const Held& b) { return a.order < b.order; });
+    for (int i = 0; i < numHeld; ++i)
+    {
+        played[i] = byOrder[static_cast<size_t>(i)].note;
+        tones[i] = held[static_cast<size_t>(i)].note;
+    }
+    std::sort(tones, tones + numHeld);
+    return numHeld;
+}
+
+int PatternPlayer::rootNote(int& velocity) const noexcept
+{
+    // The most recently pressed note leads the SEQ, so you can play bass lines by
+    // changing the held key.
+    int best = -1;
+    std::uint32_t bestOrder = 0;
+    for (int i = 0; i < numHeld; ++i)
+    {
+        const auto& h = held[static_cast<size_t>(i)];
+        if (best < 0 || h.order > bestOrder)
+        {
+            best = h.note;
+            bestOrder = h.order;
+            velocity = h.velocity;
+        }
+    }
+    return best;
+}
+
+} // namespace elementary::dsp
