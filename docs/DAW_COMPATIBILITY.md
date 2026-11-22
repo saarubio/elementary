@@ -54,7 +54,10 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
 ## 5. Tempo and transport
 
 - Tempo and position come from the host playhead when it is playing; the
-  standalone app uses its own BPM.
+  standalone app uses its own BPM (the Internal Tempo parameter, which is
+  ignored whenever the host reports a tempo).
+- Patterns use the host's grid while it plays. A loop, locate, start or stop
+  ends every pattern note first, so no note is ever left hanging.
 - Anything rhythmic (arp, sequencer, gate, LFOs) locks to the host's beat
   position, so bouncing and real-time playback sound identical.
 
@@ -65,5 +68,7 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
 3. Change sample rate and buffer size while loaded: no crash, no glitch.
 4. Export audio (offline render): matches real-time playback.
 5. Two instances side by side: independent.
-6. Automate a Factor: the linked knobs follow. Automate a linked Shape knob: it
+6. Play a SEQ pattern while Cubase loops: notes stay on the grid, nothing hangs
+   at the loop point, stop or locate.
+7. Automate a Factor: the linked knobs follow. Automate a linked Shape knob: it
    is ignored until its link is switched off (also automatable).
