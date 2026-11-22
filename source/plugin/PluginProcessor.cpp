@@ -54,8 +54,6 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         return;
 
     keyboardState.processNextMidiBuffer(midi, 0, numSamples, true);
-    snapshot.read(settings);
-
     // Musical time: Cubase's position while it plays, our own running clock otherwise.
     dsp::Transport transport;
     transport.bpm = fallbackBpm;
@@ -74,6 +72,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     if (!hostPlaying)
         transport.ppqAtStart = freeRunningPpq;
 
+    snapshot.read(settings, transport.bpm); // after the tempo: Slide is tempo-synced
+
     engine.process(buffer, midi, settings, transport);
 
     freeRunningPpq = transport.ppqAtStart + numSamples * transport.bpm / 60.0 / sampleRate;
@@ -83,7 +83,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 double PluginProcessor::getTailLengthSeconds() const
 {
     dsp::EngineSettings current; // read fresh: this is called from the host's thread, not the audio thread
-    snapshot.read(current);
+    snapshot.read(current, currentBpm.load());
     return engine.tailSeconds(current);
 }
 

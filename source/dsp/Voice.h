@@ -30,11 +30,82 @@ struct VoiceContext
     float pitchBendSemitones = 0.0f;
 };
 
+// Up to seven detuned copies of one oscillator, spread across the stereo field.
+// Supersaw always uses seven voices with JP-8000 style spacing (the Unison count is ignored).
+class UnisonOscillator
+{
+public:
+    static constexpr int maxVoices = 7;
+
+    void resetPhases(juce::Random& random, bool toZero) noexcept
+    {
+        for (auto& oscillator : oscillators)
+            oscillator.reset(toZero ? 0.0 : random.nextDouble());
+    }
+
+    // Recomputes detune ratios, gains and spread for this chunk.
+    void configure(const OscillatorSettings& s) noexcept
+    {
+        wave = s.wave;
+        const bool supersaw = wave == choices::OscWave::supersaw;
+        voices = supersaw ? maxVoices : juce::jlimit(1, maxVoices, s.unison);
+        baseWidth = s.width;
+
+        float gainSum = 0.0f;
+        for (int k = 0; k < voices; ++k)
+        {
+            const auto i = static_cast<size_t>(k);
+            spread[i] =
+                voices == 1 ? 0.0f : 2.0f * static_cast<float>(k) / static_cast<float>(voices - 1) - 1.0f;
+            if (supersaw)
+            {
+                // Uneven spacing and a louder centre voice: the shimmer of the original.
+                static constexpr float offsets[maxVoices] = {-0.11002313f, -0.06288439f, -0.01952356f, 0.0f,
+                                                             0.01991221f,  0.06216538f,  0.10745242f};
+                ratio[i] = 1.0f + offsets[i] * (s.detuneCents / 100.0f) * 0.45f;
+                gain[i] = k == 3 ? 1.0f : 0.72f;
+            }
+            else
+            {
+                ratio[i] = std::exp2(spread[i] * s.detuneCents / 1200.0f);
+                gain[i] = 1.0f;
+            }
+            gainSum += gain[i] * gain[i];
+        }
+        normalisation = 1.0f / std::sqrt(gainSum);
+    }
+
+    // Renders one stereo sample at the given base increment (frequency / sample rate).
+    void next(float baseIncrement, float widthOffset, float& left, float& right) noexcept
+    {
+        const float width = juce::jlimit(0.0f, 1.0f, baseWidth + widthOffset);
+        float l = 0.0f;
+        float r = 0.0f;
+        for (int k = 0; k < voices; ++k)
+        {
+            const auto i = static_cast<size_t>(k);
+            oscillators[i].setIncrement(baseIncrement * ratio[i]);
+            const float sample = oscillators[i].next(wave) * gain[i];
+            const float pan = spread[i] * width;
+            l += sample * (1.0f - juce::jmax(0.0f, pan));
+            r += sample * (1.0f + juce::jmin(0.0f, pan));
+        }
+        left = l * normalisation;
+        right = r * normalisation;
+    }
+
+private:
+    std::array<Oscillator, maxVoices> oscillators;
+    std::array<float, maxVoices> ratio{}, spread{}, gain{};
+    choices::OscWave wave = choices::OscWave::saw;
+    int voices = 1;
+    float baseWidth = 0.6f;
+    float normalisation = 1.0f;
+};
+
 class Voice
 {
 public:
-    static constexpr int maxUnison = 7;
-
     int note = -1;
     bool keyDown = false;   // the key is physically held
     bool sustained = false; // released while the sustain pedal was down
@@ -49,7 +120,7 @@ public:
         modEnvelope.setSampleRate(sampleRate);
         filterLeft.prepare(sampleRate);
         filterRight.prepare(sampleRate);
-        cutoff.reset(sampleRate, 0.02);
+        cutoff.reset(sampleRate, 0.03);
         random.setSeed(static_cast<juce::int64>(seed));
         noise.reset(seed * 2654435761u);
     }
@@ -59,13 +130,16 @@ public:
     void start(int newNote, float newVelocity, juce::uint32 order, bool glide, const EngineSettings& s)
     {
         const bool wasActive = isActive();
+        if (!wasActive || s.resetPhaseOnNote)
+        {
+            // Classic: free-running phases, every note slightly different, like analog.
+            // Modern: every note starts identically.
+            osc1.resetPhases(random, s.resetPhaseOnNote);
+            osc2.resetPhases(random, s.resetPhaseOnNote);
+            sub.reset(0.0);
+        }
         if (!wasActive)
         {
-            // Free-running unison phases: every note starts slightly differently, like analog.
-            for (auto& oscillator : osc1)
-                oscillator.reset(random.nextDouble());
-            osc2.reset(random.nextDouble());
-            sub.reset(0.0);
             filterLeft.reset();
             filterRight.reset();
             cutoff.setCurrentAndTargetValue(s.cutoffHz);
@@ -76,6 +150,7 @@ public:
         sustained = false;
         age = order;
         velocity = newVelocity;
+        driftSemitones = (random.nextFloat() * 2.0f - 1.0f) * s.driftCents / 100.0f;
         targetNote = static_cast<float>(newNote);
         if (!glide || !wasActive)
             currentNote = targetNote;
@@ -127,38 +202,15 @@ public:
         filterRight.setType(s.filterType);
         noise.setHighPass(s.noiseHighPassHz, sampleRate);
         cutoff.setTargetValue(s.cutoffHz);
+        osc1.configure(s.osc1);
+        osc2.configure(s.osc2);
 
-        // Unison layout for this chunk.
-        const bool supersaw = s.osc1.wave == choices::OscWave::supersaw;
-        const int voices = supersaw ? maxUnison : juce::jlimit(1, maxUnison, s.unison);
-        std::array<float, maxUnison> ratio{};
-        std::array<float, maxUnison> spread{};
-        std::array<float, maxUnison> gain{};
-        float gainSum = 0.0f;
-        for (int k = 0; k < voices; ++k)
-        {
-            spread[static_cast<size_t>(k)] =
-                voices == 1 ? 0.0f : 2.0f * static_cast<float>(k) / (voices - 1) - 1.0f;
-            if (supersaw)
-            {
-                // JP-8000 style: uneven spacing, centre voice slightly louder than the sides.
-                static constexpr float offsets[maxUnison] = {-0.11002313f, -0.06288439f, -0.01952356f, 0.0f,
-                                                             0.01991221f,  0.06216538f,  0.10745242f};
-                ratio[static_cast<size_t>(k)] = 1.0f + offsets[k] * (s.detuneCents / 100.0f) * 0.45f;
-                gain[static_cast<size_t>(k)] = k == 3 ? 1.0f : 0.72f;
-            }
-            else
-            {
-                ratio[static_cast<size_t>(k)] =
-                    std::exp2(spread[static_cast<size_t>(k)] * s.detuneCents / 1200.0f);
-                gain[static_cast<size_t>(k)] = 1.0f;
-            }
-            gainSum += gain[static_cast<size_t>(k)] * gain[static_cast<size_t>(k)];
-        }
-        const float unisonNorm = 1.0f / std::sqrt(gainSum);
-
-        const float osc1Offset = 12.0f * s.osc1.octave + s.osc1.semitones + s.osc1.fineCents / 100.0f;
-        const float osc2Offset = 12.0f * s.osc2.octave + s.osc2.semitones + s.osc2.fineCents / 100.0f;
+        const float osc1Offset = 12.0f * static_cast<float>(s.osc1.octave) +
+                                 static_cast<float>(s.osc1.semitones) + s.osc1.fineCents / 100.0f;
+        const float osc2Offset = 12.0f * static_cast<float>(s.osc2.octave) +
+                                 static_cast<float>(s.osc2.semitones) + s.osc2.fineCents / 100.0f;
+        const float osc1Ratio = std::exp2(osc1Offset / 12.0f);
+        const float osc2Ratio = std::exp2(osc2Offset / 12.0f);
         const float subRatio = s.subOctaveIndex == 0 ? 0.5f : 0.25f;
         const auto subShape = toOscWave(s.subWave);
         const bool glides = s.glideMs > 0.5f && s.voiceMode != choices::VoiceMode::poly;
@@ -174,7 +226,7 @@ public:
             currentNote += (targetNote - currentNote) * glideCoefficient;
 
             const float modEnv = modEnvelope.next() * s.modAmount;
-            float pitch = currentNote + context.pitchBendSemitones + mod.pitchSemitones[i];
+            float pitch = currentNote + driftSemitones + context.pitchBendSemitones + mod.pitchSemitones[i];
             float oscMix = mod.oscMix[i];
             float noiseLevel = s.noiseLevel;
             float cutoffOctaves = mod.cutoffOctaves[i];
@@ -194,35 +246,20 @@ public:
                 break;
             }
 
-            const float baseHz = 440.0f * std::exp2((pitch - 69.0f) / 12.0f);
-            const float osc1Hz = baseHz * std::exp2(osc1Offset / 12.0f);
-            const float osc2Hz = baseHz * std::exp2(osc2Offset / 12.0f);
-            const float width = juce::jlimit(0.0f, 1.0f, s.width + mod.width[i]);
+            const float baseIncrement = 440.0f * std::exp2((pitch - 69.0f) / 12.0f) * invSampleRate;
 
-            float osc1Left = 0.0f;
-            float osc1Right = 0.0f;
-            for (int k = 0; k < voices; ++k)
-            {
-                const auto index = static_cast<size_t>(k);
-                osc1[index].setIncrement(osc1Hz * ratio[index] * invSampleRate);
-                const float sample = osc1[index].next(s.osc1.wave) * gain[index];
-                const float pan = spread[index] * width;
-                osc1Left += sample * (1.0f - juce::jmax(0.0f, pan));
-                osc1Right += sample * (1.0f + juce::jmin(0.0f, pan));
-            }
-            osc1Left *= unisonNorm;
-            osc1Right *= unisonNorm;
-
-            osc2.setIncrement(osc2Hz * invSampleRate);
-            sub.setIncrement(osc1Hz * subRatio * invSampleRate);
+            float osc1Left = 0.0f, osc1Right = 0.0f, osc2Left = 0.0f, osc2Right = 0.0f;
+            osc1.next(baseIncrement * osc1Ratio, mod.width[i], osc1Left, osc1Right);
+            osc2.next(baseIncrement * osc2Ratio, mod.width[i], osc2Left, osc2Right);
+            sub.setIncrement(baseIncrement * osc1Ratio * subRatio);
 
             const float level1 = juce::jlimit(0.0f, 1.0f, s.osc1.level - oscMix);
             const float level2 = juce::jlimit(0.0f, 1.0f, s.osc2.level + oscMix);
-            const float centre = osc2.next(s.osc2.wave) * level2 + sub.next(subShape) * s.subLevel +
+            const float centre = sub.next(subShape) * s.subLevel +
                                  noise.next(s.noiseType) * juce::jlimit(0.0f, 1.0f, noiseLevel);
 
-            const float inputLeft = osc1Left * level1 + centre;
-            const float inputRight = osc1Right * level1 + centre;
+            const float inputLeft = osc1Left * level1 + osc2Left * level2 + centre;
+            const float inputRight = osc1Right * level1 + osc2Right * level2 + centre;
 
             const float filterEnv = filterEnvelope.next();
             const float octaves = s.envAmount * 6.0f * filterEnv * accentScale +
@@ -255,8 +292,8 @@ private:
     }
 
     double sampleRate = 44100.0;
-    std::array<Oscillator, maxUnison> osc1;
-    Oscillator osc2, sub;
+    UnisonOscillator osc1, osc2;
+    Oscillator sub;
     NoiseSource noise;
     MultiFilter filterLeft, filterRight;
     Envelope amp, filterEnvelope, modEnvelope;
@@ -264,6 +301,7 @@ private:
     juce::Random random;
     float currentNote = 60.0f;
     float targetNote = 60.0f;
+    float driftSemitones = 0.0f;
 };
 
 } // namespace elementary::dsp

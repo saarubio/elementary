@@ -50,6 +50,7 @@ public:
     juce::AudioProcessorValueTreeState& getParameters() noexcept { return parameters; }
     juce::MidiKeyboardState& getKeyboardState() noexcept { return keyboardState; }
     double getCurrentBpm() const noexcept { return currentBpm.load(); }
+    const ParameterSnapshot& getSnapshot() const noexcept { return snapshot; }
 
     static constexpr bool isDevBuild = ELEMENTARY_IS_DEV != 0;
 

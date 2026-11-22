@@ -9,6 +9,7 @@
 # project; changing them makes saved tracks lose the plugin. See docs/DAW_COMPATIBILITY.md.
 
 set(ELEMENTARY_SOURCES
+    ${CMAKE_CURRENT_LIST_DIR}/../source/core/FactorModel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/core/ParameterLayout.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/core/StateSerializer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/dsp/Engine.cpp

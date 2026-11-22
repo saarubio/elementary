@@ -1,6 +1,7 @@
 #include "core/ParameterLayout.h"
 
 #include "core/Choices.h"
+#include "core/FactorModel.h"
 #include "core/ParameterIds.h"
 
 namespace elementary
@@ -89,6 +90,12 @@ public:
     {
         layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID{id, versionHint}, name, min,
                                                              max, defaultValue));
+    }
+
+    void addBool(const juce::String& id, const juce::String& name, bool defaultValue)
+    {
+        layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{id, versionHint}, name,
+                                                              defaultValue));
     }
 
     void addChoice(const char* id, const juce::String& name, const juce::StringArray& items, int defaultIndex)
@@ -197,6 +204,29 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.addFloat(ids::eqMid, "EQ Mid", Range(-12.0f, 12.0f, 0.1f), 0.0f, formatDecibels);
     b.addFloat(ids::eqHigh, "EQ High", Range(-12.0f, 12.0f, 0.1f), 0.0f, formatDecibels);
     b.addFloat(ids::mobileAmount, "Mobile", Range(0.0f, 1.0f), 0.0f, formatPercent);
+
+    // ---- v0.3: Factors, genre, Link switches, Osc 2 completed ----
+    b.setVersion(ids::introducedIn_0_3);
+
+    b.addInt(ids::osc2Unison, "Osc 2 Unison", 1, 7, 1);
+    b.addFloat(ids::osc2Detune, "Osc 2 Detune", Range(0.0f, 100.0f), 15.0f, formatCents);
+    b.addFloat(ids::osc2Width, "Osc 2 Width", Range(0.0f, 1.0f), 0.6f, formatPercent);
+
+    b.addChoice(ids::element, "Element", elementNames, static_cast<int>(Element::bassline));
+    b.addChoice(ids::genre, "Genre", genreNames, static_cast<int>(Genre::goa));
+
+    // Slots are named generically for the host; the editor shows each element's names.
+    const float factorDefaults[ids::numFactors] = {65.0f, 55.0f, 30.0f, 35.0f, 40.0f};
+    for (int i = 0; i < ids::numFactors; ++i)
+        b.addFloat(ids::factor[i], "Factor " + juce::String(i + 1), Range(0.0f, 100.0f), factorDefaults[i],
+                   [](float v, int) { return juce::String(juce::roundToInt(v)); });
+
+    const char* linkNames[factors::numLinkables] = {"Cutoff",       "Resonance",      "Env Amount", "Attack",
+                                                    "Decay",        "Sustain",        "Release",    "Filter Decay",
+                                                    "Filter Sustain", "Filter Drive", "Sub Level",  "Glide",
+                                                    "Voice Mode",   "Mobile"};
+    for (int i = 0; i < factors::numLinkables; ++i)
+        b.addBool(factors::linkIdFor(factors::linkableAt(i)), juce::String(linkNames[i]) + " Linked", true);
 
     return b.take();
 }
