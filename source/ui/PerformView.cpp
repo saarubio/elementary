@@ -9,10 +9,9 @@ namespace elementary::ui
 namespace
 {
 
-constexpr int gap = 12;
-constexpr int factorRowHeight = 300;
-constexpr int shapeRowHeight = 134;
-constexpr int advancedRowHeight = 44;
+constexpr int shapeRowHeight = 176;
+constexpr int advancedRowHeight = 42;
+constexpr int factorShare = 55; // percent of the width for the Factor bays
 
 // The seven Shape knobs, always in view: the first fine-tune anyone does.
 struct ShapeSpec
@@ -22,10 +21,10 @@ struct ShapeSpec
     const char* category;
 };
 constexpr ShapeSpec shapeSpecs[] = {
-    {ids::shapeCutoff, "Cutoff", "Filter"},     {ids::shapeResonance, "Resonance", "Filter"},
-    {ids::shapeEnvAmount, "Env amt", "Filter"}, {ids::shapeAttack, "Attack", "Envelope"},
-    {ids::shapeDecay, "Decay", "Envelope"},     {ids::shapeSustain, "Sustain", "Envelope"},
-    {ids::shapeRelease, "Release", "Envelope"}};
+    {ids::shapeCutoff, "Cutoff", "VCF"},     {ids::shapeResonance, "Reso", "VCF"},
+    {ids::shapeEnvAmount, "Env amt", "VCF"}, {ids::shapeAttack, "Attack", "VCA"},
+    {ids::shapeDecay, "Decay", "VCA"},       {ids::shapeSustain, "Sustain", "VCA"},
+    {ids::shapeRelease, "Release", "VCA"}};
 constexpr factors::Linkable shapeLinkables[] = {factors::Linkable::cutoff,    factors::Linkable::resonance,
                                                 factors::Linkable::envAmount, factors::Linkable::attack,
                                                 factors::Linkable::decay,     factors::Linkable::sustain,
@@ -43,21 +42,6 @@ juce::String formatHz(float hz)
     if (hz >= 1000.0f)
         return juce::String(hz / 1000.0f, hz >= 10000.0f ? 1 : 2) + " kHz";
     return juce::String(juce::roundToInt(hz)) + " Hz";
-}
-
-void paintCard(juce::Graphics& g, juce::Rectangle<int> area, juce::Colour colour = colours::card)
-{
-    g.setColour(colour);
-    g.fillRoundedRectangle(area.toFloat(), 14.0f);
-    g.setColour(colours::text.withAlpha(0.06f));
-    g.drawRoundedRectangle(area.toFloat().reduced(0.5f), 14.0f, 1.0f);
-}
-
-void paintSectionTitle(juce::Graphics& g, const juce::String& title, juce::Rectangle<int> area)
-{
-    g.setColour(colours::title);
-    g.setFont(uiFont(10.5f, true).withExtraKerningFactor(0.12f));
-    g.drawText(title, area, juce::Justification::centredLeft);
 }
 
 // Magnitude of the analog prototype of each filter type at frequency / cutoff,
@@ -147,8 +131,8 @@ void FactorFader::refresh(const Frame& frame)
         }
 
     const auto newFooter =
-        moves == 0 ? juce::String("no Shape\ncontrols")
-                   : "moves " + juce::String(moves) + " Shape\n" + juce::String(linked) + " linked";
+        moves == 0 ? juce::String("no Shape links")
+                   : juce::String(moves) + " Shape" + separator() + juce::String(linked) + " linked";
     const auto newValue = juce::String(juce::roundToInt(fader.getValue()));
     if (newFooter != footer || newValue != valueText || name != info.name)
     {
@@ -162,31 +146,30 @@ void FactorFader::refresh(const Frame& frame)
 
 void FactorFader::paint(juce::Graphics& g)
 {
-    const auto bounds = getLocalBounds();
-    g.setColour(colours::factorCards[index]);
-    g.fillRoundedRectangle(bounds.toFloat(), 14.0f);
+    g.fillAll(colours::factors[index]);
 
-    auto area = bounds.reduced(12, 10);
-    auto top = area.removeFromTop(24);
-    g.setColour(colours::text);
-    g.setFont(uiFont(14.0f, true));
-    g.drawText(name, top, juce::Justification::centredLeft);
-    g.setFont(numberFont(18.0f, true));
-    g.drawText(valueText, top, juce::Justification::centredRight);
+    auto area = getLocalBounds().reduced(12, 14);
+    auto top = area.removeFromTop(30);
+    const auto tag = top.removeFromRight(46).toFloat();
+    g.setColour(colours::ink);
+    g.fillRect(tag);
+    g.setColour(colours::panel);
+    g.setFont(font(17.0f, true));
+    g.drawText(valueText, tag, juce::Justification::centred);
+    drawPanelLabel(g, name, top, juce::Justification::centredLeft, 11.0f);
 
-    auto bottom = area.removeFromBottom(64);
-    g.setFont(uiFont(12.5f, true));
-    g.drawFittedText(caption, bottom.removeFromTop(32), juce::Justification::centred, 2, 1.0f);
-    g.setColour(colours::text.withAlpha(0.7f));
-    g.setFont(numberFont(9.5f));
-    g.drawFittedText(footer, bottom, juce::Justification::centredTop, 2, 1.0f);
+    auto bottom = area.removeFromBottom(46);
+    g.setColour(colours::ink);
+    g.setFont(font(13.0f, true));
+    g.drawText(caption, bottom.removeFromTop(24), juce::Justification::centred);
+    drawPanelLabel(g, footer, bottom, juce::Justification::centred, 9.5f);
 }
 
 void FactorFader::resized()
 {
-    auto area = getLocalBounds().reduced(10, 10);
-    area.removeFromTop(30);
-    area.removeFromBottom(68);
+    auto area = getLocalBounds().reduced(12, 14);
+    area.removeFromTop(30 + 30);
+    area.removeFromBottom(46 + 30);
     fader.setBounds(area);
 }
 
@@ -214,27 +197,26 @@ void ShapeGraphs::refresh(const Frame& frame)
 
 void ShapeGraphs::paint(juce::Graphics& g)
 {
-    paintCard(g, getLocalBounds());
-    auto area = getLocalBounds().reduced(14, 10);
-    const int half = (area.getHeight() - 8) / 2;
-    paintFilter(g, area.removeFromTop(half + 18));
-    area.removeFromTop(8);
+    auto area = getLocalBounds().reduced(28, 22);
+    const int filterHeight = (area.getHeight() - 24) * 60 / 100;
+    paintFilter(g, area.removeFromTop(filterHeight));
+    area.removeFromTop(24);
     paintEnvelope(g, area);
 }
 
 void ShapeGraphs::paintFilter(juce::Graphics& g, juce::Rectangle<int> area) const
 {
-    auto header = area.removeFromTop(22);
-    paintSectionTitle(g, "FILTER", header);
-    g.setColour(colours::quiet);
-    g.setFont(numberFont(10.5f));
-    g.drawText(juce::String(shortFilterName(filterType)) + separator() + formatHz(cutoffHz) + separator() +
-                   "Res " + juce::String(juce::roundToInt(resonance * 100.0f)) + "%",
-               header, juce::Justification::centredRight);
+    auto header = area.removeFromTop(30);
+    drawPanelLabel(g, "VCF" + separator() + shortFilterName(filterType), header,
+                   juce::Justification::centredLeft, 11.5f);
+    drawPanelLabel(g,
+                   formatHz(cutoffHz) + separator() + "Res " +
+                       juce::String(juce::roundToInt(resonance * 100.0f)) + "%",
+                   header, juce::Justification::centredRight, 11.5f);
 
-    const auto plot = area.toFloat();
-    g.setColour(colours::cardInset);
-    g.fillRoundedRectangle(plot, 8.0f);
+    const auto frame = area.toFloat();
+    drawLcd(g, frame);
+    const auto plot = frame.reduced(8.0f, 10.0f);
 
     constexpr float minHz = 20.0f, maxHz = 20000.0f, topDb = 24.0f, bottomDb = -48.0f;
     auto xFor = [&](float hz)
@@ -244,8 +226,7 @@ void ShapeGraphs::paintFilter(juce::Graphics& g, juce::Rectangle<int> area) cons
                plot.getHeight() * (topDb - juce::jlimit(bottomDb, topDb, db)) / (topDb - bottomDb);
     };
 
-    // Grid: 0 dB and every decade.
-    g.setColour(colours::text.withAlpha(0.07f));
+    g.setColour(colours::lcdInk.withAlpha(0.12f));
     g.drawHorizontalLine(juce::roundToInt(yFor(0.0f)), plot.getX(), plot.getRight());
     for (float hz : {100.0f, 1000.0f, 10000.0f})
         g.drawVerticalLine(juce::roundToInt(xFor(hz)), plot.getY(), plot.getBottom());
@@ -269,46 +250,43 @@ void ShapeGraphs::paintFilter(juce::Graphics& g, juce::Rectangle<int> area) cons
 
     g.saveState();
     g.reduceClipRegion(plot.toNearestInt());
-    g.setColour(colours::filter.withAlpha(0.45f));
+    g.setColour(colours::lcdShade);
     g.fillPath(fill);
-    g.setColour(colours::title);
-    g.strokePath(curve, juce::PathStrokeType(2.0f));
+    g.setColour(colours::lcdInk);
+    g.strokePath(curve, juce::PathStrokeType(2.5f));
 
     const float cutoffX = xFor(juce::jlimit(minHz, maxHz, cutoffHz));
     juce::Path marker;
     marker.startNewSubPath(cutoffX, plot.getY());
     marker.lineTo(cutoffX, plot.getBottom());
     const float dashes[] = {3.0f, 3.0f};
-    juce::PathStrokeType(1.0f).createDashedStroke(marker, marker, dashes, 2);
-    g.setColour(colours::text.withAlpha(0.6f));
+    juce::PathStrokeType(1.2f).createDashedStroke(marker, marker, dashes, 2);
     g.fillPath(marker);
     g.restoreState();
 
-    g.setColour(colours::quiet);
-    g.setFont(numberFont(9.0f));
-    const auto labels = plot.toNearestInt().reduced(6, 3).removeFromBottom(12);
+    g.setColour(colours::lcdInk.withAlpha(0.7f));
+    g.setFont(font(9.5f));
+    const auto labels = plot.toNearestInt().reduced(4, 2).removeFromBottom(12);
     g.drawText("20 Hz", labels, juce::Justification::centredLeft);
     g.drawText("20 kHz", labels, juce::Justification::centredRight);
 }
 
 void ShapeGraphs::paintEnvelope(juce::Graphics& g, juce::Rectangle<int> area) const
 {
-    auto header = area.removeFromTop(22);
-    paintSectionTitle(g, "AMP ENVELOPE", header);
-    g.setColour(colours::quiet);
-    g.setFont(numberFont(10.5f));
+    auto header = area.removeFromTop(30);
+    drawPanelLabel(g, "VCA" + separator() + "Envelope", header, juce::Justification::centredLeft, 11.5f);
+    g.setColour(colours::ink);
+    g.setFont(font(11.0f));
     g.drawText("A " + formatMs(attackMs) + separator() + "D " + formatMs(decayMs) + separator() + "S " +
                    juce::String(juce::roundToInt(sustain * 100.0f)) + "%" + separator() + "R " +
                    formatMs(releaseMs),
                header, juce::Justification::centredRight);
 
-    const auto plot = area.toFloat();
-    g.setColour(colours::cardInset);
-    g.fillRoundedRectangle(plot, 8.0f);
+    const auto frame = area.toFloat();
+    drawLcd(g, frame);
+    const auto inner = frame.reduced(10.0f, 12.0f);
 
-    // Time is square-root scaled so a 2 ms click and a 2 s tail both read well;
-    // the sustain hold takes a fixed share.
-    const auto inner = plot.reduced(8.0f, 10.0f);
+    // Time is square-root scaled so a 2 ms click and a 2 s tail both read; the hold takes a fixed share.
     const float a = std::sqrt(juce::jmax(0.1f, attackMs));
     const float d = std::sqrt(juce::jmax(0.1f, decayMs));
     const float r = std::sqrt(juce::jmax(0.1f, releaseMs));
@@ -317,37 +295,23 @@ void ShapeGraphs::paintEnvelope(juce::Graphics& g, juce::Rectangle<int> area) co
     auto yFor = [&](float level) { return inner.getBottom() - level * inner.getHeight(); };
 
     juce::Path curve;
-    curve.startNewSubPath(inner.getX(), inner.getBottom());
     float x = inner.getX();
-    constexpr int steps = 32;
-    for (int i = 1; i <= steps; ++i) // attack: fast rise that eases into the peak
-    {
-        const float t = static_cast<float>(i) / steps;
-        curve.lineTo(x + a * scale * t, yFor(1.0f - std::pow(1.0f - t, 2.0f)));
-    }
+    curve.startNewSubPath(x, inner.getBottom());
     x += a * scale;
-    for (int i = 1; i <= steps; ++i) // decay: exponential towards sustain
-    {
-        const float t = static_cast<float>(i) / steps;
-        const float level = sustain + (1.0f - sustain) * (std::exp(-4.0f * t) - std::exp(-4.0f) * t);
-        curve.lineTo(x + d * scale * t, yFor(level));
-    }
+    curve.lineTo(x, yFor(1.0f));
     x += d * scale;
-    curve.lineTo(x + hold, yFor(sustain));
+    curve.lineTo(x, yFor(sustain));
     x += hold;
-    for (int i = 1; i <= steps; ++i) // release: exponential to silence
-    {
-        const float t = static_cast<float>(i) / steps;
-        curve.lineTo(x + r * scale * t, yFor(sustain * (std::exp(-4.0f * t) - std::exp(-4.0f) * t)));
-    }
+    curve.lineTo(x, yFor(sustain));
+    x += r * scale;
+    curve.lineTo(x, inner.getBottom());
 
     auto fill = curve;
-    fill.lineTo(inner.getRight(), inner.getBottom());
     fill.closeSubPath();
-    g.setColour(colours::oscillators.withAlpha(0.55f));
+    g.setColour(colours::lcdShade);
     g.fillPath(fill);
-    g.setColour(colours::text);
-    g.strokePath(curve, juce::PathStrokeType(1.8f));
+    g.setColour(colours::lcdInk);
+    g.strokePath(curve, juce::PathStrokeType(2.5f, juce::PathStrokeType::mitered));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -369,16 +333,14 @@ PerformView::PerformView(juce::AudioProcessorValueTreeState& parameters)
         addAndMakeVisible(*shapeKnobs.back());
     }
 
+    reattachAll.setButtonText("REATTACH ALL");
     reattachAll.setTooltip("Hand every Shape knob back to the Factors");
     reattachAll.onClick = [this]
     {
         for (auto& knob : shapeKnobs)
             knob->binding().relink();
     };
-    reattachAll.setColour(juce::TextButton::buttonColourId, colours::card);
-    reattachAll.setColour(juce::TextButton::textColourOffId, colours::title);
     addAndMakeVisible(reattachAll);
-    setMouseCursor(juce::MouseCursor::NormalCursor);
     neverTakeFocusDeep(*this);
 }
 
@@ -398,77 +360,71 @@ void PerformView::refresh(const Frame& frame, bool animate)
 
 void PerformView::paint(juce::Graphics& g)
 {
-    paintCard(g, shapeArea);
-    auto header = shapeArea.reduced(16, 0).removeFromTop(40);
-    paintSectionTitle(g, "SHAPE", header.removeFromLeft(56));
-    g.setColour(colours::quiet);
-    g.setFont(uiFont(11.5f));
-    g.drawText("Ring colour shows which Factor drives each knob. Turn one to take it over; tap its link to "
-               "hand it back.",
-               header.withTrimmedRight(110), juce::Justification::centredLeft);
+    g.fillAll(colours::panel);
+    g.setColour(colours::ink);
+    g.fillRect(factorArea.getRight(), factorArea.getY(), sizes::rule * 2,
+               factorArea.getHeight()); // bays | graphs
+    g.fillRect(0, shapeArea.getY() - sizes::rule, getWidth(), sizes::rule);
+    g.fillRect(0, advancedArea.getY() - sizes::rule, getWidth(), sizes::rule);
 
-    paintCard(g, advancedArea);
-    auto advanced = advancedArea.reduced(16, 0);
-    g.setColour(colours::title);
-    g.setFont(uiFont(10.0f));
-    g.drawText(juce::String::fromUTF8("\xe2\x96\xb8"), advanced.removeFromLeft(16),
-               juce::Justification::centredLeft);
-    paintSectionTitle(g, "ADVANCED", advanced.removeFromLeft(86));
-    g.setColour(colours::quiet);
-    g.setFont(uiFont(11.5f));
-    g.drawText("the full synth: oscillators, filter, envelopes, LFOs, effects", advanced,
-               juce::Justification::centredLeft);
-
-    auto link = advanced.removeFromRight(124);
-    g.setColour(colours::title);
-    g.setFont(uiFont(12.0f, true));
-    g.drawText(juce::String::fromUTF8("Open full synth \xe2\x86\x92"), link,
-               juce::Justification::centredRight);
-    const juce::Colour swatches[] = {colours::lfos, colours::oscillators, colours::filter, colours::envelopes,
-                                     colours::effects};
-    auto swatchArea = advanced.removeFromRight(80).withSizeKeepingCentre(70, 10);
-    for (const auto& swatch : swatches)
+    // Shape header and the rule between the VCF and VCA knobs.
+    auto header = shapeArea.reduced(28, 0).withTrimmedTop(16).removeFromTop(26);
+    drawTag(g, header.removeFromLeft(78).toFloat(), "SHAPE", 11.5f);
+    header.removeFromLeft(16);
+    g.setColour(colours::ink);
+    g.setFont(font(11.5f));
+    g.drawText("Cap colour = the Factor driving it" + separator() + "black = manual" + separator() +
+                   "press the square to relink",
+               header.withTrimmedRight(160), juce::Justification::centredLeft);
+    if (shapeKnobs.size() > 3)
     {
-        g.setColour(swatch);
-        g.fillRoundedRectangle(swatchArea.removeFromLeft(10).toFloat(), 2.0f);
-        swatchArea.removeFromLeft(5);
+        const int x = (shapeKnobs[2]->getRight() + shapeKnobs[3]->getX()) / 2;
+        g.fillRect(x - 1, shapeKnobs[2]->getY() - 4, sizes::rule, shapeKnobs[2]->getHeight());
+    }
+
+    auto advanced = advancedArea.reduced(28, 0);
+    drawPanelLabel(g, "Advanced", advanced.removeFromLeft(110), juce::Justification::centredLeft, 11.5f);
+    g.setColour(colours::ink);
+    g.setFont(font(11.5f));
+    g.drawText("trance gate" + separator() + "oscillators" + separator() + "filter" + separator() +
+                   "envelopes" + separator() + "LFOs" + separator() + "effects",
+               advanced.withTrimmedRight(320), juce::Justification::centredLeft);
+    drawPanelLabel(g, "Open synth " + triangleRight(), advanced.removeFromRight(130),
+                   juce::Justification::centredRight, 11.5f);
+    auto strip = advanced.removeFromRight(140).withSizeKeepingCentre(120, 14);
+    for (const auto colour :
+         {colours::lfos, colours::oscillators, colours::filter, colours::envelopes, colours::effects})
+    {
+        g.setColour(colour);
+        g.fillRect(strip.removeFromLeft(24));
     }
 }
 
 void PerformView::resized()
 {
     auto area = getLocalBounds();
-    const int spare = area.getHeight() - (shapeRowHeight + advancedRowHeight + gap * 2);
-    auto top = area.removeFromTop(juce::jmax(factorRowHeight, spare));
-    area.removeFromTop(gap);
-    shapeArea = area.removeFromTop(shapeRowHeight);
-    area.removeFromTop(gap);
-    advancedArea = area.removeFromTop(advancedRowHeight);
+    advancedArea = area.removeFromBottom(advancedRowHeight);
+    area.removeFromBottom(sizes::rule);
+    shapeArea = area.removeFromBottom(shapeRowHeight);
+    area.removeFromBottom(sizes::rule);
 
-    const int faderWidth = 122;
-    factorArea = top.removeFromLeft(faderWidth * factors::numFactors + gap * (factors::numFactors - 1));
-    top.removeFromLeft(gap);
-    graphArea = top;
-    graphs.setBounds(graphArea);
+    factorArea = area.removeFromLeft(area.getWidth() * factorShare / 100);
+    area.removeFromLeft(sizes::rule * 2);
+    graphs.setBounds(area);
 
-    auto faderArea = factorArea;
-    for (auto& fader : faders)
-    {
-        fader->setBounds(faderArea.removeFromLeft(faderWidth));
-        faderArea.removeFromLeft(gap);
-    }
+    auto bays = factorArea;
+    const int bayWidth = bays.getWidth() / factors::numFactors;
+    for (size_t i = 0; i < faders.size(); ++i)
+        faders[i]->setBounds(i + 1 == faders.size() ? bays : bays.removeFromLeft(bayWidth));
 
-    auto shape = shapeArea.reduced(12, 0);
-    reattachAll.setBounds(shape.removeFromTop(40).removeFromRight(100).withSizeKeepingCentre(100, 26));
-    shape.removeFromBottom(12);
-    constexpr int knobGap = 8;
+    auto shape = shapeArea.reduced(28, 0);
+    reattachAll.setBounds(shape.withTrimmedTop(14).removeFromTop(30).removeFromRight(150));
+    shape.removeFromTop(48);
+    shape.removeFromBottom(10);
     const int count = static_cast<int>(shapeKnobs.size());
-    const int knobWidth = (shape.getWidth() - knobGap * (count - 1)) / count;
+    const int knobWidth = shape.getWidth() / count;
     for (auto& knob : shapeKnobs)
-    {
         knob->setBounds(shape.removeFromLeft(knobWidth));
-        shape.removeFromLeft(knobGap);
-    }
 }
 
 void PerformView::mouseUp(const juce::MouseEvent& e)

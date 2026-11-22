@@ -9,7 +9,7 @@
 namespace elementary::ui
 {
 
-// Trance gate: on/off, presets, the clickable steps (full -> half -> off) and its knobs.
+// Trance gate: on/off, presets, the clickable steps (full -> half -> off) and its controls.
 class TranceGatePanel final : public juce::Component
 {
 public:
@@ -22,20 +22,23 @@ public:
 
 private:
     void applyPreset(int preset);
+    int matchingPreset() const;
     juce::Rectangle<int> stepBounds(int step) const;
 
     std::array<juce::RangedAudioParameter*, 32> stepParameters{};
+    juce::RangedAudioParameter& stepsParameter;
     juce::TextButton onButton{"ON"};
     juce::AudioProcessorValueTreeState::ButtonAttachment onAttachment;
     std::array<juce::TextButton, 5> presets;
-    std::unique_ptr<Menu> rate, steps;
-    std::vector<std::unique_ptr<Knob>> knobs;
+    std::array<juce::TextButton, 2> stepChoice;
+    std::unique_ptr<Menu> rate;
+    std::vector<std::unique_ptr<LabelledSlider>> sliders;
 
     std::array<std::uint8_t, 32> levels{};
     int stepCount = 16;
     int playing = -1;
     bool on = false;
-    juce::Rectangle<int> stepArea;
+    juce::Rectangle<int> stepArea, rateLabel, stepsLabel;
 };
 
 // The three LFOs as one-line rows: shape, rate, depth -> target.

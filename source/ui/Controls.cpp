@@ -108,47 +108,13 @@ void LinkButton::setState(bool isLinked, juce::Colour factorColour)
 
 void LinkButton::paint(juce::Graphics& g)
 {
-    const auto bounds = getLocalBounds().toFloat();
-    const bool hover = isMouseOver();
-
-    if (look == Look::dot)
-    {
-        const auto dot = bounds.withSizeKeepingCentre(8.0f, 8.0f);
-        if (linked)
-        {
-            g.setColour(colour);
-            g.fillEllipse(dot);
-            g.setColour(colours::text.withAlpha(0.25f));
-            g.drawEllipse(dot, 0.8f);
-        }
-        else
-        {
-            g.setColour(colour.withAlpha(hover ? 1.0f : 0.7f));
-            g.drawEllipse(dot.reduced(0.5f), 1.4f);
-        }
-        return;
-    }
-
-    const auto circle = bounds.withSizeKeepingCentre(18.0f, 18.0f);
-    g.setColour(linked ? colours::title : (hover ? colours::title.withAlpha(0.12f) : colours::cardInset));
-    g.fillEllipse(circle);
-    if (!linked)
-    {
-        g.setColour(colours::quiet.withAlpha(0.6f));
-        g.drawEllipse(circle.reduced(0.5f), 1.0f);
-    }
-
-    // Chain: two rounded links at 45 degrees, broken apart when unlinked.
-    const auto ink = linked ? juce::Colours::white : colours::quiet;
-    const auto centre = circle.getCentre();
-    const float gap = linked ? 0.0f : 1.5f;
-    juce::Path chain;
-    chain.addRoundedRectangle(-5.5f - gap, -2.2f, 6.5f, 4.4f, 2.2f);
-    chain.addRoundedRectangle(-1.0f + gap, -2.2f, 6.5f, 4.4f, 2.2f);
-    chain.applyTransform(juce::AffineTransform::rotation(-juce::MathConstants<float>::pi / 4.0f)
-                             .translated(centre.x, centre.y));
-    g.setColour(ink);
-    g.strokePath(chain, juce::PathStrokeType(1.4f));
+    // A small square in the driving Factor's colour: filled = linked, empty = your value.
+    const float side = look == Look::icon ? 16.0f : 11.0f;
+    const auto square = getLocalBounds().toFloat().withSizeKeepingCentre(side, side);
+    g.setColour(linked ? colour : (isMouseOver() ? colour.withAlpha(0.35f) : colours::paper));
+    g.fillRect(square);
+    g.setColour(colours::ink);
+    g.drawRect(square, 1.5f);
 }
 
 void LinkButton::mouseUp(const juce::MouseEvent& e)
@@ -172,8 +138,7 @@ Knob::Knob(juce::AudioProcessorValueTreeState& parameters, const char* parameter
     slider.setRange(0.0, 1.0);
     slider.setScrollWheelEnabled(false); // a wheel over a knob should scroll the page, not change the sound
     slider.setDoubleClickReturnValue(true, bindingState.parameter().getDefaultValue());
-    slider.setColour(juce::Slider::backgroundColourId,
-                     style == Style::shape ? colours::cardInset : colours::card);
+    slider.setColour(juce::Slider::backgroundColourId, colours::panel);
     slider.setPopupDisplayEnabled(false, false, nullptr);
     slider.onDragStart = [this]
     {
@@ -265,10 +230,12 @@ void Knob::refresh(const Frame& frame, bool animate)
         slider.setValue(shown, juce::dontSendNotification);
     }
 
-    const auto ink = linked ? driverInk(bindingState.drivers()) : colours::text;
+    // The cap shows who owns the knob: the driving Factor's colour when linked, black when it is yours.
+    const auto factor = driverColour(bindingState.drivers());
+    const auto ink = linked && factor ? *factor : colours::ink;
     slider.setColour(juce::Slider::rotarySliderFillColourId, ink);
     if (linkButton != nullptr)
-        linkButton->setState(linked, driverInk(bindingState.drivers()));
+        linkButton->setState(linked, driverColour(bindingState.drivers()).value_or(colours::ink));
 
     juce::String newCaption;
     if (style == Style::shape && bindingState.isLinkable())
@@ -294,72 +261,72 @@ void Knob::refresh(const Frame& frame, bool animate)
 
 void Knob::paint(juce::Graphics& g)
 {
-    const bool enabled = isEnabled();
-    const float alpha = enabled ? 1.0f : 0.4f;
+    const float alpha = isEnabled() ? 1.0f : 0.4f;
     auto area = getLocalBounds();
-
-    if (style == Style::synth)
-    {
-        g.setColour(colours::text.withAlpha(alpha));
-        g.setFont(uiFont(10.5f));
-        g.drawText(name, area.removeFromTop(13), juce::Justification::centred);
-        g.setFont(numberFont(10.0f));
-        g.setColour(colours::quiet.withAlpha(alpha));
-        g.drawText(shownText, area.removeFromBottom(13), juce::Justification::centred);
-        return;
-    }
 
     if (style == Style::compact)
     {
-        area.removeFromLeft(area.getHeight() + 4);
-        g.setFont(numberFont(10.5f));
-        g.setColour(colours::text.withAlpha(alpha));
+        area.removeFromLeft(area.getHeight() + 6);
+        g.setFont(font(11.0f, true));
+        g.setColour(colours::ink.withAlpha(alpha));
         g.drawText(shownText, area, juce::Justification::centredLeft);
         return;
     }
 
-    g.setColour(colours::cardInset);
-    g.fillRoundedRectangle(area.toFloat(), 10.0f);
+    if (style == Style::synth)
+    {
+        area.removeFromTop(synthKnobSize);
+        drawPanelLabel(g, name, area.removeFromTop(13), juce::Justification::centred, 9.5f,
+                       colours::ink.withAlpha(alpha));
+        g.setFont(font(9.5f));
+        g.setColour(colours::ink.withAlpha(alpha));
+        g.drawText(shownText, area.removeFromTop(12), juce::Justification::centred);
+        return;
+    }
 
-    auto text = area.reduced(8, 6);
-    text.removeFromLeft(54);
-    text.removeFromRight(18);
-    g.setColour(colours::quiet);
-    g.setFont(uiFont(9.0f));
-    g.drawText(category, text.removeFromTop(12), juce::Justification::centredLeft);
-    g.setColour(colours::text);
-    g.setFont(uiFont(13.0f, true));
-    g.drawText(name, text.removeFromTop(16), juce::Justification::centredLeft);
-    g.setFont(numberFont(12.0f));
-    g.drawText(shownText, text.removeFromTop(15), juce::Justification::centredLeft);
-    g.setColour(caption.startsWith("automated") ? colours::effects.darker(0.4f) : colours::quiet);
-    g.setFont(uiFont(9.5f));
-    g.drawFittedText(caption, text.withWidth(text.getWidth() + 18), juce::Justification::topLeft, 2, 1.0f);
+    // Shape: the section ("VCF") over the name, the link square beside it, the value under the knob.
+    auto labels = area.removeFromTop(34);
+    const int labelWidth = juce::jmax(textWidth(labelFont(12.0f), name.toUpperCase()), 40);
+    auto block = labels.withSizeKeepingCentre(labelWidth + 24, labels.getHeight());
+    auto text = block.removeFromLeft(labelWidth);
+    drawPanelLabel(g, category, text.removeFromTop(15), juce::Justification::bottomLeft, 9.5f,
+                   colours::quiet);
+    drawPanelLabel(g, name, text, juce::Justification::centredLeft, 12.0f);
+
+    auto value = area.removeFromBottom(18);
+    g.setFont(font(12.0f, true));
+    g.setColour(caption.startsWith("automated") ? colours::ledOn.darker(0.4f) : colours::ink);
+    g.drawText(caption.startsWith("automated") ? caption : shownText, value, juce::Justification::centred);
 }
 
 void Knob::resized()
 {
     auto area = getLocalBounds();
-    if (style == Style::synth)
-    {
-        area.removeFromTop(13);
-        area.removeFromBottom(13);
-        if (linkButton != nullptr) // top-right corner of the knob, clear of the label
-            linkButton->setBounds(area.getRight() - 12, area.getY() - 2, 12, 12);
-        slider.setBounds(area.withSizeKeepingCentre(juce::jmin(area.getWidth(), area.getHeight()),
-                                                    juce::jmin(area.getWidth(), area.getHeight())));
-        return;
-    }
-
     if (style == Style::compact)
     {
-        slider.setBounds(area.removeFromLeft(area.getHeight()).reduced(1));
+        slider.setBounds(area.removeFromLeft(area.getHeight()));
         return;
     }
 
+    if (style == Style::synth)
+    {
+        auto knob = area.removeFromTop(synthKnobSize);
+        slider.setBounds(knob.withSizeKeepingCentre(synthKnobSize, synthKnobSize));
+        if (linkButton != nullptr) // top-right of the knob
+            linkButton->setBounds(slider.getRight() - 4, knob.getY() - 2, 14, 14);
+        return;
+    }
+
+    auto labels = area.removeFromTop(34);
+    area.removeFromBottom(18);
+    const int labelWidth = juce::jmax(textWidth(labelFont(12.0f), name.toUpperCase()), 40);
     if (linkButton != nullptr)
-        linkButton->setBounds(area.getRight() - 26, 4, 22, 22);
-    slider.setBounds(area.reduced(6).removeFromLeft(48).withSizeKeepingCentre(46, 46));
+        linkButton->setBounds(labels.withSizeKeepingCentre(labelWidth + 24, labels.getHeight())
+                                  .removeFromRight(20)
+                                  .withTrimmedTop(10)
+                                  .withHeight(22));
+    const int size = juce::jmin(area.getWidth(), area.getHeight());
+    slider.setBounds(area.withSizeKeepingCentre(size, size));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -420,16 +387,14 @@ void Menu::refresh(const Frame& frame)
     }
     box.setEnabled(!linked); // linked: the Factors choose; tap the dot to take it over
     if (linkButton != nullptr)
-        linkButton->setState(linked, driverInk(bindingState.drivers()));
+        linkButton->setState(linked, driverColour(bindingState.drivers()).value_or(colours::ink));
 }
 
 void Menu::paint(juce::Graphics& g)
 {
     if (!showLabel)
         return;
-    g.setColour(colours::text);
-    g.setFont(uiFont(10.5f));
-    g.drawText(name, getLocalBounds().removeFromBottom(14), juce::Justification::centred);
+    drawPanelLabel(g, name, getLocalBounds().removeFromBottom(14), juce::Justification::centred, 9.5f);
 }
 
 void Menu::resized()
@@ -446,6 +411,47 @@ void Menu::resized()
     {
         box.setBounds(area.withSizeKeepingCentre(area.getWidth(), 24));
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// LabelledSlider
+
+LabelledSlider::LabelledSlider(juce::AudioProcessorValueTreeState& parameters, const char* parameterId,
+                               const juce::String& sliderName)
+    : name(sliderName)
+    , parameter(*parameters.getParameter(parameterId))
+    , attachment(parameters, parameterId, slider)
+{
+    slider.setScrollWheelEnabled(false);
+    addAndMakeVisible(slider);
+    neverTakeFocusDeep(*this);
+}
+
+void LabelledSlider::refresh()
+{
+    // Values as plain numbers on the panel: "58", "100".
+    const auto text = juce::String(juce::roundToInt(parameter.getValue() * 100.0f));
+    if (text != shownText)
+    {
+        shownText = text;
+        repaint();
+    }
+}
+
+void LabelledSlider::paint(juce::Graphics& g)
+{
+    auto top = getLocalBounds().removeFromTop(16);
+    drawPanelLabel(g, name, top, juce::Justification::centredLeft, 10.5f);
+    g.setColour(colours::ink);
+    g.setFont(font(11.0f, true));
+    g.drawText(shownText, top, juce::Justification::centredRight);
+}
+
+void LabelledSlider::resized()
+{
+    auto area = getLocalBounds();
+    area.removeFromTop(16);
+    slider.setBounds(area.withSizeKeepingCentre(area.getWidth() + 8, 22));
 }
 
 } // namespace elementary::ui

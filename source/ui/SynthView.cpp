@@ -7,18 +7,17 @@ namespace elementary::ui
 namespace
 {
 
-constexpr int knobWidth = 44;
-constexpr int menuWidth = 74;
-constexpr int cellHeight = 60;
-constexpr int cellGap = 4;
-constexpr int groupPadding = 8;
-constexpr int groupTitleHeight = 16;
-constexpr int inlineNameWidth = 54;
-constexpr int groupGap = 6;
-constexpr int columnPadding = 10;
-constexpr int columnHeaderHeight = 30;
-constexpr int columnGap = 8;
-constexpr int modRowHeight = 166;
+constexpr int knobWidth = 46;
+constexpr int menuWidth = 80;
+constexpr int cellHeight = Knob::synthHeight;
+constexpr int cellGap = 2;
+constexpr int groupPadding = 5;
+constexpr int groupTitleHeight = 18;
+constexpr int inlineNameWidth = 64;
+constexpr int groupGap = 6; // a rule runs through the middle of this gap
+constexpr int columnPadding = 14;
+constexpr int columnHeaderHeight = 44;
+constexpr int modRowHeight = 200;
 
 enum class Kind
 {
@@ -54,7 +53,7 @@ std::vector<ColumnSpec> columnTable()
     constexpr auto menu = Kind::menu;
     return {
         {"OSCILLATORS",
-         "into filter",
+         "VCO",
          colours::oscillators,
          {{{"Osc 1",
             {{osc1Wave, "Wave", menu},
@@ -75,9 +74,9 @@ std::vector<ColumnSpec> columnTable()
              {osc2Detune, "Detune"},
              {osc2Width, "Width"}}}},
           {{"Sub", {{subWave, "Wave", menu}, {subOctave, "Octave", menu}, {subLevel, "Level"}}},
-           {"Noise", {{noiseType, "Type", menu}, {noiseLevel, "Level"}, {noiseHighPass, "High-pass"}}}}}},
+           {"Noise", {{noiseType, "Type", menu}, {noiseLevel, "Level"}, {noiseHighPass, "Hi-pass"}}}}}},
         {"FILTER",
-         "",
+         "VCF",
          colours::filter,
          {{{"Filter", {{filterType, "Type", menu}, {shapeCutoff, "Cutoff"}, {shapeResonance, "Reso"}}}},
           {{"",
@@ -85,20 +84,20 @@ std::vector<ColumnSpec> columnTable()
              {filterDrive, "Drive"},
              {filterKeyTrack, "Key trk"},
              {filterAccent, "Accent"}}}},
-          {{"Filter envelope",
+          {{"Filter env",
             {{filterEnvAttack, "Attack"},
              {filterEnvDecay, "Decay"},
              {filterEnvSustain, "Sustain"},
              {filterEnvRelease, "Release"}}}}}},
         {"ENVELOPES",
-         "",
+         "VCA",
          colours::envelopes,
          {{{"Amp",
             {{shapeAttack, "Attack"},
              {shapeDecay, "Decay"},
              {shapeSustain, "Sustain"},
              {shapeRelease, "Release"}}}},
-          {{"Mod envelope",
+          {{"Mod env",
             {{modEnvAttack, "Attack"},
              {modEnvDecay, "Decay"},
              {modEnvAmount, "Amount"},
@@ -109,7 +108,7 @@ std::vector<ColumnSpec> columnTable()
              {voicePolyphony, "Voices"},
              {voiceBendRange, "Bend"}}}}}},
         {"EFFECTS",
-         "out",
+         "OUT",
          colours::effects,
          {{{"Drive", {{driveType, "Type", menu}, {driveAmount, "Amount"}}, true}},
           {{"Chorus", {{chorusRate, "Rate"}, {chorusDepth, "Depth"}, {chorusMix, "Mix"}}, true}},
@@ -269,52 +268,58 @@ void SynthView::refresh(const Frame& frame, bool animate)
 
 void SynthView::paint(juce::Graphics& g)
 {
-    auto paintColumn = [&g](const Column& column)
-    {
-        g.setColour(column.colour);
-        g.fillRoundedRectangle(column.bounds.toFloat(), 14.0f);
-
-        auto header = column.bounds.reduced(columnPadding, 0).removeFromTop(columnHeaderHeight);
-        {
-            const auto badge = header.removeFromLeft(18).withSizeKeepingCentre(18, 18).toFloat();
-            g.setColour(colours::text);
-            g.fillEllipse(badge);
-            g.setColour(juce::Colours::white);
-            g.setFont(numberFont(10.5f, true));
-            g.drawText(juce::String(column.number), badge, juce::Justification::centred);
-            header.removeFromLeft(8);
-        }
-        g.setColour(colours::text);
-        g.setFont(uiFont(11.0f, true).withExtraKerningFactor(0.1f));
-        g.drawText(column.title, header, juce::Justification::centredLeft);
-        g.setColour(colours::text.withAlpha(0.7f));
-        g.setFont(uiFont(10.5f));
-        const auto trailer = column.number > 0 && column.trailer != "out"
-                                 ? column.trailer + juce::String::fromUTF8(" \xe2\x86\x92")
-                                 : column.trailer;
-        g.drawText(trailer, header, juce::Justification::centredRight);
-
-        for (const auto& line : column.lines)
-            for (const auto& group : line)
-            {
-                g.setColour(juce::Colours::white.withAlpha(0.55f));
-                g.fillRoundedRectangle(group.bounds.toFloat(), 10.0f);
-                if (group.name.isEmpty())
-                    continue;
-                g.setColour(colours::title);
-                g.setFont(uiFont(11.0f, true));
-                auto nameArea = group.bounds.reduced(groupPadding, groupPadding);
-                if (group.inlineName)
-                    g.drawText(group.name, nameArea.removeFromLeft(inlineNameWidth),
-                               juce::Justification::centredLeft);
-                else
-                    g.drawText(group.name, nameArea.removeFromTop(groupTitleHeight - 2),
-                               juce::Justification::topLeft);
-            }
-    };
+    g.fillAll(colours::ink); // the rules between columns and rows
 
     for (const auto& column : columns)
-        paintColumn(*column);
+    {
+        g.setColour(column->colour);
+        g.fillRect(column->bounds);
+
+        auto header = column->bounds.reduced(columnPadding, 0).removeFromTop(columnHeaderHeight);
+        const auto title = juce::String(column->number) + separator() + column->title;
+        const auto tagWidth = static_cast<float>(textWidth(labelFont(11.5f), title) + 20);
+        auto tag =
+            header.toFloat().withSizeKeepingCentre(header.toFloat().getWidth(), 26.0f).withWidth(tagWidth);
+        g.setColour(colours::ink);
+        g.fillRect(tag);
+        g.setColour(column->colour);
+        g.setFont(labelFont(11.5f));
+        g.drawText(title, tag, juce::Justification::centred);
+        drawPanelLabel(g, column->trailer + " " + triangleRight(), header, juce::Justification::centredRight,
+                       10.5f);
+
+        for (size_t l = 0; l < column->lines.size(); ++l)
+        {
+            const auto& line = column->lines[l];
+            for (size_t i = 0; i < line.size(); ++i)
+            {
+                const auto& group = line[i];
+                if (group.name.isNotEmpty())
+                {
+                    auto nameArea = group.bounds.reduced(groupPadding, groupPadding);
+                    if (group.inlineName)
+                        drawPanelLabel(g, group.name, nameArea.removeFromLeft(inlineNameWidth),
+                                       juce::Justification::centredLeft, 10.5f);
+                    else
+                        drawPanelLabel(g, group.name, nameArea.removeFromTop(groupTitleHeight - 4),
+                                       juce::Justification::topLeft, 10.5f);
+                }
+                if (i > 0) // a short rule between groups sharing a line
+                {
+                    g.setColour(colours::ink);
+                    g.fillRect(group.bounds.getX() - groupGap / 2 - 1, group.bounds.getY() + 6, sizes::rule,
+                               group.bounds.getHeight() - 12);
+                }
+            }
+            if (l + 1 < column->lines.size() && !line.empty())
+            {
+                const int y = line.front().bounds.getBottom() + groupGap / 2 - 1;
+                g.setColour(colours::ink);
+                g.fillRect(column->bounds.getX() + columnPadding, y,
+                           column->bounds.getWidth() - 2 * columnPadding, sizes::rule);
+            }
+        }
+    }
 }
 
 int SynthView::heightNeeded() const
@@ -332,7 +337,7 @@ int SynthView::heightNeeded() const
         }
         tallest = juce::jmax(tallest, height - groupGap);
     }
-    return modRowHeight + columnGap + tallest;
+    return modRowHeight + sizes::rule + tallest;
 }
 
 void SynthView::resized()
@@ -377,22 +382,24 @@ void SynthView::resized()
 
     auto area = getLocalBounds();
     auto mod = area.removeFromTop(modRowHeight);
-    gatePanel.setBounds(mod.removeFromLeft(mod.getWidth() * 58 / 100));
-    mod.removeFromLeft(columnGap);
+    gatePanel.setBounds(mod.removeFromLeft(mod.getWidth() * 59 / 100));
+    mod.removeFromLeft(sizes::rule);
     lfoPanel.setBounds(mod);
-    area.removeFromTop(columnGap);
+    area.removeFromTop(sizes::rule);
 
     // Natural widths, with any extra width shared out evenly.
     int natural = 0;
     for (const auto& column : columns)
         natural += column->width();
     const int count = static_cast<int>(columns.size());
-    const int extra = juce::jmax(0, area.getWidth() - natural - columnGap * (count - 1)) / count;
+    const int extra = (area.getWidth() - natural - sizes::rule * (count - 1)) / count;
     for (auto& column : columns)
     {
         layoutColumn(*column, area.removeFromLeft(column->width() + extra));
-        area.removeFromLeft(columnGap);
+        area.removeFromLeft(sizes::rule);
     }
+    if (!columns.empty()) // the last column takes any rounding remainder
+        columns.back()->bounds.setRight(getWidth());
 }
 
 } // namespace elementary::ui

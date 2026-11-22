@@ -3,14 +3,15 @@
 #include "ui/Controls.h"
 
 #include <array>
+#include <memory>
 
 namespace elementary::ui
 {
 
-// The play strip under both views: SEQ A / B / C with a preview of the pattern,
-// ARP A / B / C with Latch, and note Length, Swing and Duck.
-// SEQ and ARP share one Pattern parameter, so only one runs; clicking the lit
-// button again switches the pattern off.
+// The play strip under both views, in three bays: SEQ A / B / C with an LCD
+// preview of the pattern; ARP A / B / C with Latch; note Length, Swing and Duck.
+// SEQ and ARP share one Pattern parameter, so only one runs; pressing the lit
+// switch again turns the pattern off.
 class PlayStrip final : public juce::Component
 {
 public:
@@ -21,30 +22,22 @@ public:
     void resized() override;
     void mouseUp(const juce::MouseEvent& e) override;
 
-    static constexpr int preferredHeight = 60;
+    static constexpr int preferredHeight = 78;
 
 private:
-    struct Slider
-    {
-        juce::String name;
-        juce::Slider slider{juce::Slider::LinearHorizontal, juce::Slider::NoTextBox};
-        std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
-        juce::Rectangle<int> labelArea;
-    };
-
-    void paintButtons(juce::Graphics& g, juce::Rectangle<int> area, int firstPattern) const;
+    void paintSwitches(juce::Graphics& g, juce::Rectangle<int> area, int firstPattern) const;
     void paintPreview(juce::Graphics& g, juce::Rectangle<int> area) const;
 
     juce::RangedAudioParameter& pattern;
     juce::TextButton latch{"LATCH"};
     juce::AudioProcessorValueTreeState::ButtonAttachment latchAttachment;
-    std::array<Slider, 3> sliders;
+    std::array<std::unique_ptr<LabelledSlider>, 3> sliders;
 
     choices::PlayPattern current = choices::PlayPattern::off;
     choices::Element element = choices::Element::bassline;
     choices::Genre genre = choices::Genre::goa;
     int playStep = -1;
-    juce::Rectangle<int> seqButtons, arpButtons, previewArea, descriptionArea;
+    juce::Rectangle<int> seqSwitches, arpSwitches, previewArea, descriptionArea, seqBay, arpBay, grooveBay;
 };
 
 } // namespace elementary::ui

@@ -7,34 +7,11 @@ namespace elementary::ui
 namespace
 {
 
-constexpr int headerHeight = 30;
-constexpr int padding = 10;
-
-void paintModHeader(juce::Graphics& g, juce::Rectangle<int> area, const juce::String& title)
-{
-    const auto badge = area.removeFromLeft(34).withSizeKeepingCentre(34, 16).toFloat();
-    g.setColour(colours::text);
-    g.fillRoundedRectangle(badge, 4.0f);
-    g.setColour(juce::Colours::white);
-    g.setFont(numberFont(9.0f, true));
-    g.drawText("MOD", badge, juce::Justification::centred);
-    area.removeFromLeft(8);
-    g.setColour(colours::text);
-    g.setFont(uiFont(11.0f, true).withExtraKerningFactor(0.1f));
-    g.drawText(title, area, juce::Justification::centredLeft);
-}
-
-void styleSmallButton(juce::TextButton& button, juce::Colour on)
-{
-    button.setColour(juce::TextButton::buttonColourId, colours::card);
-    button.setColour(juce::TextButton::buttonOnColourId, on);
-    button.setColour(juce::TextButton::textColourOffId, colours::text);
-    button.setColour(juce::TextButton::textColourOnId,
-                     on == colours::title ? juce::Colours::white : colours::text);
-}
+constexpr int padding = 22;
+constexpr int headerHeight = 50;
 
 // Presets as 16 steps (repeated for 32): 2 full, 1 half, 0 off.
-constexpr const char* presetNames[] = {"Classic", "Offbeat", "Stutter", "Dotted", "Random"};
+constexpr const char* presetNames[] = {"CLASSIC", "OFFBEAT", "STUTTER", "DOTTED", "RANDOM"};
 constexpr std::uint8_t presetSteps[4][16] = {
     {2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0}, // Classic: every other 16th
     {0, 0, 2, 2, 0, 0, 2, 2, 0, 0, 2, 2, 0, 0, 2, 2}, // Offbeat: the second 8th of each beat
@@ -42,45 +19,63 @@ constexpr std::uint8_t presetSteps[4][16] = {
     {2, 0, 0, 2, 0, 0, 2, 0, 0, 2, 0, 0, 2, 0, 1, 0}, // Dotted: dotted 8ths
 };
 
+void styleSegment(juce::TextButton& button, juce::Colour onFill, juce::Colour onText)
+{
+    button.setColour(juce::TextButton::buttonColourId, colours::paper);
+    button.setColour(juce::TextButton::buttonOnColourId, onFill);
+    button.setColour(juce::TextButton::textColourOffId, colours::ink);
+    button.setColour(juce::TextButton::textColourOnId, onText);
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------------------------
 // TranceGatePanel
 
 TranceGatePanel::TranceGatePanel(juce::AudioProcessorValueTreeState& parameters)
-    : onAttachment(parameters, ids::gateOn, onButton)
+    : stepsParameter(*parameters.getParameter(ids::gateSteps))
+    , onAttachment(parameters, ids::gateOn, onButton)
 {
     neverTakeFocus(*this);
     for (size_t i = 0; i < stepParameters.size(); ++i)
         stepParameters[i] = parameters.getParameter(ids::gateStep[i]);
 
     onButton.setClickingTogglesState(true);
-    styleSmallButton(onButton, colours::title);
+    styleSegment(onButton, colours::paper, colours::ink);
+    giveLed(onButton);
     addAndMakeVisible(onButton);
 
     for (size_t i = 0; i < presets.size(); ++i)
     {
         auto& button = presets[i];
         button.setButtonText(presetNames[i]);
-        styleSmallButton(button, colours::oscillators);
+        styleSegment(button, colours::oscillators, colours::ink);
         button.onClick = [this, i] { applyPreset(static_cast<int>(i)); };
         addAndMakeVisible(button);
     }
 
-    rate = std::make_unique<Menu>(parameters, ids::gateRate, "Rate");
-    steps = std::make_unique<Menu>(parameters, ids::gateSteps, "Steps");
-    addAndMakeVisible(*rate);
-    addAndMakeVisible(*steps);
-
-    const std::pair<const char*, const char*> knobSpecs[] = {{ids::gateDepth, "Depth"},
-                                                             {ids::gateAttack, "Attack"},
-                                                             {ids::gateRelease, "Release"},
-                                                             {ids::gateSwing, "Swing"},
-                                                             {ids::gateMix, "Mix"}};
-    for (const auto& [id, name] : knobSpecs)
+    const char* choices[] = {"16", "32"};
+    for (size_t i = 0; i < stepChoice.size(); ++i)
     {
-        knobs.push_back(std::make_unique<Knob>(parameters, id, name));
-        addAndMakeVisible(*knobs.back());
+        auto& button = stepChoice[i];
+        button.setButtonText(choices[i]);
+        styleSegment(button, colours::ink, colours::panel);
+        button.onClick = [this, i] { setAsGesture(stepsParameter, static_cast<float>(i)); };
+        addAndMakeVisible(button);
+    }
+
+    rate = std::make_unique<Menu>(parameters, ids::gateRate, "Rate", false);
+    addAndMakeVisible(*rate);
+
+    const std::pair<const char*, const char*> sliderSpecs[] = {{ids::gateDepth, "Depth"},
+                                                               {ids::gateAttack, "Attack"},
+                                                               {ids::gateRelease, "Release"},
+                                                               {ids::gateSwing, "Swing"},
+                                                               {ids::gateMix, "Mix"}};
+    for (const auto& [id, name] : sliderSpecs)
+    {
+        sliders.push_back(std::make_unique<LabelledSlider>(parameters, id, name));
+        addAndMakeVisible(*sliders.back());
     }
     neverTakeFocusDeep(*this);
 }
@@ -104,8 +99,22 @@ void TranceGatePanel::applyPreset(int preset)
     }
 }
 
+int TranceGatePanel::matchingPreset() const
+{
+    for (int preset = 0; preset < 4; ++preset)
+    {
+        bool same = true;
+        for (int i = 0; i < stepCount && same; ++i)
+            same = levels[static_cast<size_t>(i)] == presetSteps[preset][i % 16];
+        if (same)
+            return preset;
+    }
+    return -1;
+}
+
 void TranceGatePanel::refresh(const Frame& frame, bool animate)
 {
+    juce::ignoreUnused(animate);
     const auto& gate = frame.effective.gate;
     if (gate.levels != levels || gate.steps != stepCount || frame.gateStep != playing || gate.on != on)
     {
@@ -113,83 +122,91 @@ void TranceGatePanel::refresh(const Frame& frame, bool animate)
         stepCount = gate.steps;
         playing = frame.gateStep;
         on = gate.on;
-        repaint(stepArea);
+        const int preset = matchingPreset();
+        for (size_t i = 0; i < presets.size(); ++i)
+            presets[i].setToggleState(static_cast<int>(i) == preset, juce::dontSendNotification);
+        stepChoice[0].setToggleState(stepCount == 16, juce::dontSendNotification);
+        stepChoice[1].setToggleState(stepCount == 32, juce::dontSendNotification);
+        repaint();
     }
     rate->refresh(frame);
-    steps->refresh(frame);
-    for (auto& knob : knobs)
-        knob->refresh(frame, animate);
+    for (auto& slider : sliders)
+        slider->refresh();
 }
 
 juce::Rectangle<int> TranceGatePanel::stepBounds(int step) const
 {
-    const int gap = stepCount == 32 ? 2 : 4;
+    const int gap = stepCount == 32 ? 4 : 8;
     const int width = (stepArea.getWidth() + gap) / stepCount;
     return {stepArea.getX() + step * width, stepArea.getY(), width - gap, stepArea.getHeight()};
 }
 
 void TranceGatePanel::paint(juce::Graphics& g)
 {
-    g.setColour(colours::card);
-    g.fillRoundedRectangle(getLocalBounds().toFloat(), 14.0f);
-
+    g.fillAll(colours::panel);
     auto header = getLocalBounds().reduced(padding, 0).removeFromTop(headerHeight);
-    paintModHeader(g, header, "TRANCE GATE");
-    g.setColour(colours::quiet);
-    g.setFont(uiFont(10.5f));
-    g.drawText(juce::String::fromUTF8("Click a step: full \xe2\x86\x92 half \xe2\x86\x92 off"), header,
-               juce::Justification::centredRight);
+    drawTag(g, header.removeFromLeft(140).withSizeKeepingCentre(140, 28).toFloat(), "TRANCE GATE", 11.5f);
 
     for (int step = 0; step < stepCount; ++step)
     {
-        auto cell = stepBounds(step).toFloat();
-        g.setColour(colours::cardInset);
-        g.fillRoundedRectangle(cell, 4.0f);
+        const auto cell = stepBounds(step);
+
+        // Playhead lane above the steps.
+        g.setColour(step == playing ? colours::ledOn : colours::ledOff);
+        g.fillRect(cell.withHeight(5).translated(0, -12));
+
+        g.setColour(colours::paper);
+        g.fillRect(cell);
         const auto level = levels[static_cast<size_t>(step)];
         if (level > 0)
         {
-            const auto fill = level == 2 ? cell : cell.withTrimmedTop(cell.getHeight() * 0.5f);
-            g.setColour((level == 2 ? colours::title : colours::title.withAlpha(0.45f))
-                            .withMultipliedAlpha(on ? 1.0f : 0.35f));
-            g.fillRoundedRectangle(fill, 4.0f);
+            const auto fill = level == 2 ? cell : cell.withTrimmedTop(cell.getHeight() / 2);
+            g.setColour(colours::accent.withMultipliedAlpha(on ? 1.0f : 0.35f));
+            g.fillRect(fill);
         }
-        if (step == playing)
+        drawFrame(g, cell.toFloat());
+
+        if (step % 4 == 0)
         {
-            g.setColour(colours::effects.darker(0.1f));
-            g.drawRoundedRectangle(cell.reduced(0.75f), 4.0f, 1.5f);
-        }
-        if (step % 4 == 0) // beat marks
-        {
-            g.setColour(colours::quiet.withAlpha(0.5f));
-            g.fillRect(cell.getX(), cell.getBottom() + 2.0f, cell.getWidth(), 1.5f);
+            g.setColour(colours::ink);
+            g.setFont(font(10.0f));
+            g.drawText(juce::String(step + 1), cell.withY(cell.getBottom() + 4).withHeight(14),
+                       juce::Justification::centredLeft);
         }
     }
+
+    drawPanelLabel(g, "Rate", rateLabel, juce::Justification::bottomLeft, 10.5f);
+    drawPanelLabel(g, "Steps", stepsLabel, juce::Justification::bottomLeft, 10.5f);
 }
 
 void TranceGatePanel::resized()
 {
     auto area = getLocalBounds().reduced(padding, 0);
     auto header = area.removeFromTop(headerHeight);
-    header.removeFromLeft(34 + 8 + 96);
-    onButton.setBounds(header.removeFromLeft(40).withSizeKeepingCentre(40, 22));
-    header.removeFromLeft(10);
+    header.removeFromLeft(140 + 12);
+    onButton.setBounds(header.removeFromLeft(62).withSizeKeepingCentre(62, 30));
+    header.removeFromLeft(28);
     for (auto& button : presets)
-    {
-        button.setBounds(header.removeFromLeft(62).withSizeKeepingCentre(60, 22));
-    }
+        button.setBounds(header.removeFromLeft(84).withSizeKeepingCentre(86, 30));
 
-    stepArea = area.removeFromTop(44);
-    area.removeFromTop(8);
-    auto controls = area.removeFromTop(Knob::synthHeight);
-    rate->setBounds(controls.removeFromLeft(74));
-    controls.removeFromLeft(4);
-    steps->setBounds(controls.removeFromLeft(64));
-    controls.removeFromLeft(10);
-    for (auto& knob : knobs)
-    {
-        knob->setBounds(controls.removeFromLeft(48));
-        controls.removeFromLeft(4);
-    }
+    area.removeFromTop(14); // playhead lane
+    stepArea = area.removeFromTop(juce::jmax(36, area.getHeight() - 84));
+    area.removeFromTop(20); // step numbers
+
+    auto controls = area.removeFromTop(50);
+    auto rateArea = controls.removeFromLeft(96);
+    rateLabel = rateArea.removeFromTop(18);
+    rate->setBounds(rateArea.withHeight(32));
+    controls.removeFromLeft(24);
+    auto stepsArea = controls.removeFromLeft(110);
+    stepsLabel = stepsArea.removeFromTop(18);
+    auto segment = stepsArea.withHeight(32);
+    stepChoice[0].setBounds(segment.removeFromLeft(55));
+    stepChoice[1].setBounds(segment.translated(-2, 0).withWidth(57));
+    controls.removeFromLeft(20);
+    const int each = controls.getWidth() / static_cast<int>(sliders.size());
+    for (auto& slider : sliders)
+        slider->setBounds(controls.removeFromLeft(each).reduced(8, 0).withTrimmedTop(6));
 }
 
 void TranceGatePanel::mouseDown(const juce::MouseEvent& e)
@@ -243,26 +260,34 @@ void LfoPanel::refresh(const Frame& frame, bool animate)
 
 void LfoPanel::paint(juce::Graphics& g)
 {
-    g.setColour(colours::lfos);
-    g.fillRoundedRectangle(getLocalBounds().toFloat(), 14.0f);
+    g.fillAll(colours::lfos);
     auto header = getLocalBounds().reduced(padding, 0).removeFromTop(headerHeight);
-    paintModHeader(g, header, "LFOs");
-    g.setColour(colours::text.withAlpha(0.7f));
-    g.setFont(uiFont(10.5f));
-    g.drawText("tempo-synced", header, juce::Justification::centredRight);
+    const auto tag = header.removeFromLeft(56).withSizeKeepingCentre(56, 28).toFloat();
+    g.setColour(colours::ink);
+    g.fillRect(tag);
+    g.setColour(colours::lfos);
+    g.setFont(labelFont(11.5f));
+    g.drawText("LFO", tag, juce::Justification::centred);
+    drawPanelLabel(g, "Shape" + separator() + "rate" + separator() + "depth " + arrowRight() + " dest",
+                   header, juce::Justification::centredRight, 10.0f);
 
     for (size_t i = 0; i < rows.size(); ++i)
     {
         const auto& row = rows[i];
-        g.setColour(juce::Colours::white.withAlpha(0.55f));
-        g.fillRoundedRectangle(row.bounds.toFloat(), 8.0f);
-        g.setColour(colours::title);
-        g.setFont(uiFont(11.0f, true));
-        g.drawText("LFO " + juce::String(static_cast<int>(i) + 1),
-                   row.bounds.reduced(8, 0).removeFromLeft(44), juce::Justification::centredLeft);
-        const auto arrow = row.target->getBounds().withX(row.target->getX() - 18).withWidth(14);
-        g.setColour(colours::text.withAlpha(0.6f));
-        g.drawText(juce::String::fromUTF8("\xe2\x86\x92"), arrow, juce::Justification::centred);
+        g.setColour(colours::ink);
+        g.fillRect(row.bounds.getX(), row.bounds.getY() - 4, row.bounds.getWidth(), sizes::rule);
+
+        const auto number =
+            row.bounds.withWidth(30).withSizeKeepingCentre(30, 30).withX(row.bounds.getX()).toFloat();
+        g.fillRect(number);
+        g.setColour(colours::lfos);
+        g.setFont(font(14.0f, true));
+        g.drawText(juce::String(static_cast<int>(i) + 1), number, juce::Justification::centred);
+
+        const auto arrow = row.target->getBounds().withX(row.target->getX() - 22).withWidth(18);
+        g.setColour(colours::ink);
+        g.setFont(font(13.0f, true));
+        g.drawText(arrowRight(), arrow, juce::Justification::centred);
     }
 }
 
@@ -270,21 +295,21 @@ void LfoPanel::resized()
 {
     auto area = getLocalBounds().reduced(padding, 0);
     area.removeFromTop(headerHeight);
-    const int rowHeight = (area.getHeight() - padding - 2 * 6) / 3;
+    area.removeFromBottom(10);
+    const int rowHeight = area.getHeight() / 3;
     for (auto& row : rows)
     {
-        row.bounds = area.removeFromTop(rowHeight);
-        area.removeFromTop(6);
-        auto line = row.bounds.reduced(8, 4);
-        line.removeFromLeft(48);
-        const int menuWidth = juce::jmin(88, (line.getWidth() - 70 - 18 - 12) / 3);
+        row.bounds = area.removeFromTop(rowHeight).withTrimmedTop(6);
+        auto line = row.bounds.withSizeKeepingCentre(row.bounds.getWidth(), 32);
+        line.removeFromLeft(42);
+        const int menuWidth = juce::jmin(104, (line.getWidth() - 80 - 26) / 3);
         row.shape->setBounds(line.removeFromLeft(menuWidth));
-        line.removeFromLeft(4);
-        row.rate->setBounds(line.removeFromLeft(menuWidth));
         line.removeFromLeft(6);
-        row.depth->setBounds(line.removeFromLeft(70));
-        line.removeFromLeft(18);
-        row.target->setBounds(line.removeFromLeft(menuWidth));
+        row.rate->setBounds(line.removeFromLeft(menuWidth));
+        line.removeFromLeft(8);
+        row.depth->setBounds(line.removeFromLeft(80));
+        line.removeFromLeft(26);
+        row.target->setBounds(line.removeFromLeft(juce::jmax(menuWidth, line.getWidth())));
     }
 }
 
