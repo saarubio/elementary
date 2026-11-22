@@ -235,9 +235,14 @@ void ParameterSnapshot::applyFactors(dsp::EngineSettings& s, double bpm) const n
     if (isLinked(Linkable::voiceMode))
         s.voiceMode = static_cast<choices::VoiceMode>(juce::roundToInt(derived[Linkable::voiceMode]));
 
-    s.factorTrimDb = derived.trimDb;
-    s.driftCents = derived.driftCents;
-    s.resetPhaseOnNote = derived.resetPhase;
+    // With every link off the Factors do nothing at all: fully manual, and a project
+    // from before v0.3 (migrated with its links off) sounds exactly as it did.
+    bool anyLinked = false;
+    for (int i = 0; i < factors::numLinkables; ++i)
+        anyLinked = anyLinked || isLinked(factors::linkableAt(i));
+    s.factorTrimDb = anyLinked ? derived.trimDb : 0.0f;
+    s.driftCents = anyLinked ? derived.driftCents : 0.0f;
+    s.resetPhaseOnNote = anyLinked && derived.resetPhase;
 }
 
 } // namespace elementary
