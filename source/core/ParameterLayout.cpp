@@ -233,6 +233,29 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     for (int i = 0; i < factors::numLinkables; ++i)
         b.addBool(factors::linkIdFor(factors::linkableAt(i)), juce::String(linkNames[i]) + " Linked", true);
 
+    // ---- v0.4: play strip and trance gate ----
+    b.setVersion(ids::introducedIn_0_4);
+
+    b.addChoice(ids::playPattern, "Pattern", playPatternNames, static_cast<int>(PlayPattern::off));
+    b.addBool(ids::playLatch, "Latch", false);
+    b.addFloat(ids::playLength, "Note Length", Range(0.05f, 1.0f), 0.6f, formatPercent);
+    b.addFloat(ids::playSwing, "Swing", Range(0.0f, 1.0f), 0.0f, formatPercent);
+    b.addFloat(ids::duckAmount, "Duck", Range(0.0f, 1.0f), 0.0f, formatPercent);
+    b.addFloat(ids::internalTempo, "Internal Tempo", Range(60.0f, 200.0f, 1.0f), 145.0f,
+               [](float v, int) { return juce::String(juce::roundToInt(v)) + " BPM"; });
+
+    b.addBool(ids::gateOn, "Gate On", false);
+    b.addChoice(ids::gateSteps, "Gate Steps", gateStepCountNames, 0);
+    b.addChoice(ids::gateRate, "Gate Rate", namesOf(gateRates), 1); // 1/16
+    b.addFloat(ids::gateDepth, "Gate Depth", Range(0.0f, 1.0f), 1.0f, formatPercent);
+    b.addFloat(ids::gateAttack, "Gate Attack", Range(0.0f, 1.0f), 0.08f, formatPercent);
+    b.addFloat(ids::gateRelease, "Gate Release", Range(0.0f, 1.0f), 0.3f, formatPercent);
+    b.addFloat(ids::gateSwing, "Gate Swing", Range(0.0f, 1.0f), 0.0f, formatPercent);
+    b.addFloat(ids::gateMix, "Gate Mix", Range(0.0f, 1.0f), 1.0f, formatPercent);
+    for (int i = 0; i < ids::numGateSteps; ++i) // default: the Classic preset, full on every other 16th
+        b.addChoice(ids::gateStep[i], "Gate Step " + juce::String(i + 1), gateLevelNames,
+                    static_cast<int>(i % 2 == 0 ? GateLevel::full : GateLevel::off));
+
     return b.take();
 }
 

@@ -19,6 +19,8 @@ void Engine::prepare(double newSampleRate)
     delay.prepare(sampleRate, 4.0);
     reverb.prepare(sampleRate, chunkSize);
     equaliser.prepare(sampleRate);
+    gate.prepare(sampleRate);
+    duck.prepare(sampleRate);
     masterGain.reset(sampleRate, 0.05);
 
     for (auto* v : {&left, &right, &modCutoff, &modPitch, &modOscMix, &modWidth, &modVolume})
@@ -36,6 +38,8 @@ void Engine::reset() noexcept
     delay.reset();
     reverb.reset();
     equaliser.reset();
+    gate.reset();
+    duck.reset();
 }
 
 void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi,
@@ -76,7 +80,10 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
         context.pitchBendSemitones = voices.pitchBendSemitones();
         voices.render(left.data(), right.data(), position, length - position, context);
 
+        // Gate before the effects, so delay and reverb tails ring through the gaps.
+        gate.process(left.data(), right.data(), length, ppqAtChunk, ppqPerSample, settings.gate);
         applyEffects(length, transport.bpm, settings);
+        duck.process(left.data(), right.data(), length, ppqAtChunk, ppqPerSample, settings.duckAmount);
 
         for (int i = 0; i < length; ++i)
         {

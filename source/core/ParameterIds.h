@@ -16,6 +16,7 @@ namespace elementary::ids
 inline constexpr int introducedIn_0_1 = 1;
 inline constexpr int introducedIn_0_2 = 2;
 inline constexpr int introducedIn_0_3 = 3;
+inline constexpr int introducedIn_0_4 = 4;
 
 // Master (v0.1)
 inline constexpr const char* masterGain = "master.gain";
@@ -114,5 +115,30 @@ inline constexpr const char* factor[numFactors] = {"factor.1", "factor.2", "fact
 // Link switches (v0.3): one per Factor-driven parameter, "<parameter id>.linked".
 // On = the Factors drive that parameter and its own value is ignored; off = manual.
 // The list and its order live in core/FactorModel.h.
+
+// Play strip (v0.4): one pattern menu covers SEQ and ARP, so only one can run.
+inline constexpr const char* playPattern = "play.pattern";
+inline constexpr const char* playLatch = "play.latch";
+inline constexpr const char* playLength = "play.length";
+inline constexpr const char* playSwing = "play.swing";
+inline constexpr const char* duckAmount = "duck.amount";
+inline constexpr const char* internalTempo = "global.tempo"; // used only when the host gives no tempo
+
+// Trance gate (v0.4)
+inline constexpr const char* gateOn = "gate.on";
+inline constexpr const char* gateSteps = "gate.steps";
+inline constexpr const char* gateRate = "gate.rate";
+inline constexpr const char* gateDepth = "gate.depth";
+inline constexpr const char* gateAttack = "gate.attack";
+inline constexpr const char* gateRelease = "gate.release";
+inline constexpr const char* gateSwing = "gate.swing";
+inline constexpr const char* gateMix = "gate.mix";
+inline constexpr int numGateSteps = 32;
+inline constexpr const char* gateStep[numGateSteps] = {
+    "gate.step.1",  "gate.step.2",  "gate.step.3",  "gate.step.4",  "gate.step.5",  "gate.step.6",  "gate.step.7",
+    "gate.step.8",  "gate.step.9",  "gate.step.10", "gate.step.11", "gate.step.12", "gate.step.13", "gate.step.14",
+    "gate.step.15", "gate.step.16", "gate.step.17", "gate.step.18", "gate.step.19", "gate.step.20", "gate.step.21",
+    "gate.step.22", "gate.step.23", "gate.step.24", "gate.step.25", "gate.step.26", "gate.step.27", "gate.step.28",
+    "gate.step.29", "gate.step.30", "gate.step.31", "gate.step.32"};
 
 } // namespace elementary::ids

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dsp/Engine.h"
+#include "dsp/PatternPlayer.h"
 #include "plugin/ParameterSnapshot.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -51,12 +52,14 @@ public:
     juce::MidiKeyboardState& getKeyboardState() noexcept { return keyboardState; }
     double getCurrentBpm() const noexcept { return currentBpm.load(); }
     bool isTempoFromHost() const noexcept { return tempoFromHost.load(); }
+    int getPlayStep() const noexcept { return playStep.load(); } // -1 when idle
+    int getGateStep() const noexcept { return gateStep.load(); } // -1 when off
     const ParameterSnapshot& getSnapshot() const noexcept { return snapshot; }
 
     static constexpr bool isDevBuild = ELEMENTARY_IS_DEV != 0;
 
 private:
-    static constexpr double fallbackBpm = 120.0;
+    static constexpr double fallbackBpm = 145.0; // shown until the first block
 
     juce::AudioProcessorValueTreeState parameters;
     ParameterSnapshot snapshot;
@@ -67,6 +70,10 @@ private:
     double freeRunningPpq = 0.0;
     std::atomic<double> currentBpm{fallbackBpm};
     std::atomic<bool> tempoFromHost{false};
+    std::atomic<int> playStep{-1}, gateStep{-1};
+    dsp::PatternPlayer patternPlayer;
+    juce::MidiBuffer patternMidi;
+    const std::atomic<float>* internalTempo = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

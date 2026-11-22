@@ -1,5 +1,6 @@
 #include "plugin/PluginProcessor.h"
 
+#include "core/ParameterIds.h"
 #include "core/ParameterLayout.h"
 #include "core/StateSerializer.h"
 #include "plugin/PluginEditor.h"
@@ -18,23 +19,28 @@ PluginProcessor::PluginProcessor()
     , parameters(*this, nullptr, parametersType, createParameterLayout())
     , snapshot(parameters)
 {
+    internalTempo = parameters.getRawParameterValue(ids::internalTempo);
 }
 
 void PluginProcessor::prepareToPlay(double newSampleRate, int)
 {
     sampleRate = newSampleRate;
     engine.prepare(sampleRate);
+    patternPlayer.prepare(sampleRate);
+    patternMidi.ensureSize(8192);
 }
 
 void PluginProcessor::releaseResources()
 {
     engine.reset();
+    patternPlayer.reset();
 }
 
 void PluginProcessor::reset()
 {
     // Hosts call this on transport jumps and before offline renders: silence everything.
     engine.reset();
+    patternPlayer.reset();
     keyboardState.reset();
 }
 
@@ -56,7 +62,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     keyboardState.processNextMidiBuffer(midi, 0, numSamples, true);
     // Musical time: Cubase's position while it plays, our own running clock otherwise.
     dsp::Transport transport;
-    transport.bpm = fallbackBpm;
+    transport.bpm = juce::jlimit(20.0, 999.0, static_cast<double>(internalTempo->load()));
     bool hostPlaying = false;
     bool hostTempo = false;
     if (auto* hostPlayHead = getPlayHead())
@@ -70,6 +76,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             if (const auto ppq = position->getPpqPosition(); ppq && position->getIsPlaying())
             {
                 transport.ppqAtStart = *ppq;
+                transport.playing = true;
                 hostPlaying = true;
             }
         }
@@ -78,7 +85,11 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     snapshot.read(settings, transport.bpm); // after the tempo: Slide is tempo-synced
 
-    engine.process(buffer, midi, settings, transport);
+    // The play strip turns held keys into its pattern before the engine hears them.
+    patternPlayer.process(midi, patternMidi, numSamples, transport, settings);
+    engine.process(buffer, patternMidi, settings, transport);
+    playStep.store(patternPlayer.currentStep());
+    gateStep.store(engine.gateStep());
 
     freeRunningPpq = transport.ppqAtStart + numSamples * transport.bpm / 60.0 / sampleRate;
     currentBpm.store(transport.bpm);

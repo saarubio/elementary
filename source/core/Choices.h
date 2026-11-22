@@ -137,6 +137,30 @@ enum class Genre
 };
 inline const juce::StringArray genreNames{"Goa / retro psy", "Melodic techno", "Trance"};
 
+// Play strip: Off, three SEQ patterns, three ARP patterns (per element and genre).
+enum class PlayPattern
+{
+    off,
+    seqA,
+    seqB,
+    seqC,
+    arpA,
+    arpB,
+    arpC
+};
+inline const juce::StringArray playPatternNames{"Off", "SEQ A", "SEQ B", "SEQ C", "ARP A", "ARP B", "ARP C"};
+
+enum class GateLevel
+{
+    off,
+    half,
+    full
+};
+inline const juce::StringArray gateLevelNames{"Off", "Half", "Full"};
+inline const juce::StringArray gateStepCountNames{"16", "32"};
+
+inline constexpr std::array<TempoDivision, 3> gateRates{{{"1/8", 0.5}, {"1/16", 0.25}, {"1/32", 0.125}}};
+
 template <size_t N>
 juce::StringArray namesOf(const std::array<TempoDivision, N>& divisions)
 {
