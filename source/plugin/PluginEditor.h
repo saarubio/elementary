@@ -1,8 +1,10 @@
 #pragma once
 
 #include "plugin/PluginProcessor.h"
-#include "ui/DevPanel.h"
+#include "ui/Controls.h"
+#include "ui/PerformView.h"
 #include "ui/PianoKeyboard.h"
+#include "ui/SynthView.h"
 #include "ui/Theme.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -10,8 +12,9 @@
 namespace elementary
 {
 
-// v0.2 engine build: header, the full synth as colour-coded rows, keyboard.
-// The Factors, Shape strip and play strip arrive from v0.3.
+// Header (element tabs, Genre, tempo), the character line with the Perform / Synth
+// switch, the current view and the keyboard. A 30 Hz timer computes one Frame with
+// the same code the audio thread uses and hands it to the visible view.
 class PluginEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -23,13 +26,25 @@ public:
 
 private:
     void timerCallback() override;
+    void showView(bool synth);
+    void keepKeyboardFocus();
 
     PluginProcessor& processor;
     ui::Theme theme;
-    ui::DevPanel panel;
-    juce::Viewport viewport;
+    ui::Frame frame;
+    juce::TooltipWindow tooltips{this, 600};
+
+    juce::ComboBox genre;
+    juce::AudioProcessorValueTreeState::ComboBoxAttachment genreAttachment;
+    juce::TextButton performButton{"Perform"}, synthButton{"Synth"};
+
+    ui::PerformView performView;
+    ui::SynthView synthView;
     ui::PianoKeyboard keyboard;
-    juce::String bpmText;
+
+    bool synthShown = false;
+    juce::String bpmText, bpmSource, characterText;
+    juce::Rectangle<int> headerArea, characterArea, contentArea;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginEditor)
 };

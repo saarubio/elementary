@@ -50,6 +50,8 @@ public:
     juce::AudioProcessorValueTreeState& getParameters() noexcept { return parameters; }
     juce::MidiKeyboardState& getKeyboardState() noexcept { return keyboardState; }
     double getCurrentBpm() const noexcept { return currentBpm.load(); }
+    bool isTempoFromHost() const noexcept { return tempoFromHost.load(); }
+    const ParameterSnapshot& getSnapshot() const noexcept { return snapshot; }
 
     static constexpr bool isDevBuild = ELEMENTARY_IS_DEV != 0;
 
@@ -64,6 +66,7 @@ private:
     double sampleRate = 44100.0;
     double freeRunningPpq = 0.0;
     std::atomic<double> currentBpm{fallbackBpm};
+    std::atomic<bool> tempoFromHost{false};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

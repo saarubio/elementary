@@ -16,6 +16,9 @@ struct OscillatorSettings
     int semitones = 0;
     float fineCents = 0.0f;
     float level = 0.0f;
+    int unison = 1;
+    float detuneCents = 15.0f;
+    float width = 0.6f;
 };
 
 struct LfoSettings
@@ -38,9 +41,6 @@ struct EngineSettings
 
     // Oscillators
     OscillatorSettings osc1, osc2;
-    int unison = 1;
-    float detuneCents = 15.0f;
-    float width = 0.6f;
     choices::SubWave subWave = choices::SubWave::sine;
     int subOctaveIndex = 0; // 0 = -1 octave, 1 = -2 octaves
     float subLevel = 0.0f;
@@ -74,6 +74,11 @@ struct EngineSettings
     float reverbSize = 0.6f, reverbDamping = 0.4f, reverbPreDelayMs = 20.0f, reverbMix = 0.0f;
     float eqLowDb = 0.0f, eqMidDb = 0.0f, eqHighDb = 0.0f;
     float mobileAmount = 0.0f;
+
+    // Set by the Factors (always applied, not linkable)
+    float factorTrimDb = 0.0f;     // loudness compensation
+    float driftCents = 0.0f;       // random pitch offset per note: classic production
+    bool resetPhaseOnNote = false; // identical attack on every note: modern production
 };
 
 // Where we are in musical time at the start of a block.

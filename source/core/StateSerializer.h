@@ -9,7 +9,9 @@ namespace elementary::state
 
 // Bump when the saved layout changes, and add a migration step in StateSerializer.cpp.
 // Old projects must always load: a newer Elementary reads every older schema.
-inline constexpr int currentSchemaVersion = 1;
+//   1: v0.1 and v0.2
+//   2: v0.3, Factors and Link switches
+inline constexpr int currentSchemaVersion = 2;
 
 // Wraps the parameter tree with the schema version and the plugin version that saved it.
 juce::ValueTree wrap(const juce::ValueTree& parameters);

@@ -4,8 +4,9 @@ A synth built around musical roles instead of presets. Pick an element
 (Bassline, Acid, Lead, Pad), shape it with five high-level Factors, and open
 the full synth only when you want to.
 
-Status: **v0.2, engine**. The full synth engine with a dev panel showing every
-control. The Bassline Factors and the Perform view arrive in v0.3.
+Status: **v0.3, Bassline Perform view**. Five Bassline Factors drive the Shape
+knobs and more; the Synth view shows the whole synth as a signal flow. The play
+strip (sequencer, arp, gate) arrives in v0.4.
 
 ## Build (macOS)
 

@@ -51,13 +51,10 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     sustain = get(ids::shapeSustain);
     release = get(ids::shapeRelease);
 
-    osc1 = {get(ids::osc1Wave), get(ids::osc1Octave), get(ids::osc1Semi), get(ids::osc1Fine),
-            get(ids::osc1Level)};
-    osc2 = {get(ids::osc2Wave), get(ids::osc2Octave), get(ids::osc2Semi), get(ids::osc2Fine),
-            get(ids::osc2Level)};
-    unison = get(ids::osc1Unison);
-    detune = get(ids::osc1Detune);
-    width = get(ids::osc1Width);
+    osc1 = {get(ids::osc1Wave),  get(ids::osc1Octave), get(ids::osc1Semi),   get(ids::osc1Fine),
+            get(ids::osc1Level), get(ids::osc1Unison), get(ids::osc1Detune), get(ids::osc1Width)};
+    osc2 = {get(ids::osc2Wave),  get(ids::osc2Octave), get(ids::osc2Semi),   get(ids::osc2Fine),
+            get(ids::osc2Level), get(ids::osc2Unison), get(ids::osc2Detune), get(ids::osc2Width)};
 
     subWave = get(ids::subWave);
     subOctave = get(ids::subOctave);
@@ -105,9 +102,32 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     eqMid = get(ids::eqMid);
     eqHigh = get(ids::eqHigh);
     mobile = get(ids::mobileAmount);
+
+    element = get(ids::element);
+    genre = get(ids::genre);
+    for (size_t i = 0; i < factorValues.size(); ++i)
+        factorValues[i] = get(ids::factor[i]);
+    for (int i = 0; i < factors::numLinkables; ++i)
+        linkValues[static_cast<size_t>(i)] = get(factors::linkIdFor(factors::linkableAt(i)).toRawUTF8());
 }
 
-void ParameterSnapshot::read(dsp::EngineSettings& s) const noexcept
+factors::Inputs ParameterSnapshot::factorInputs(double bpm) const noexcept
+{
+    factors::Inputs inputs;
+    inputs.element = asEnum<choices::Element>(element);
+    inputs.genre = asEnum<choices::Genre>(genre);
+    for (size_t i = 0; i < factorValues.size(); ++i)
+        inputs.factors[i] = asFloat(factorValues[i]) / 100.0f;
+    inputs.bpm = bpm;
+    return inputs;
+}
+
+bool ParameterSnapshot::isLinked(factors::Linkable linkable) const noexcept
+{
+    return linkValues[static_cast<size_t>(linkable)]->load() >= 0.5f;
+}
+
+void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm) const noexcept
 {
     using namespace choices;
 
@@ -127,12 +147,12 @@ void ParameterSnapshot::read(dsp::EngineSettings& s) const noexcept
         o.semitones = asInt(v.semi);
         o.fineCents = asFloat(v.fine);
         o.level = asFloat(v.level);
+        o.unison = asInt(v.unison);
+        o.detuneCents = asFloat(v.detune);
+        o.width = asFloat(v.width);
     };
     readOscillator(osc1, s.osc1);
     readOscillator(osc2, s.osc2);
-    s.unison = asInt(unison);
-    s.detuneCents = asFloat(detune);
-    s.width = asFloat(width);
 
     s.subWave = asEnum<SubWave>(subWave);
     s.subOctaveIndex = asInt(subOctave);
@@ -184,6 +204,45 @@ void ParameterSnapshot::read(dsp::EngineSettings& s) const noexcept
     s.eqMidDb = asFloat(eqMid);
     s.eqHighDb = asFloat(eqHigh);
     s.mobileAmount = asFloat(mobile);
+
+    applyFactors(s, bpm);
+}
+
+void ParameterSnapshot::applyFactors(dsp::EngineSettings& s, double bpm) const noexcept
+{
+    using factors::Linkable;
+    const auto derived = factors::evaluate(factorInputs(bpm));
+
+    // The Link switch alone decides the owner: linked = Factors, unlinked = the user's value.
+    auto take = [this, &derived](Linkable linkable, float& field)
+    {
+        if (isLinked(linkable))
+            field = derived[linkable];
+    };
+    take(Linkable::cutoff, s.cutoffHz);
+    take(Linkable::resonance, s.resonance);
+    take(Linkable::envAmount, s.envAmount);
+    take(Linkable::attack, s.ampAttackMs);
+    take(Linkable::decay, s.ampDecayMs);
+    take(Linkable::sustain, s.ampSustain);
+    take(Linkable::release, s.ampReleaseMs);
+    take(Linkable::filterEnvDecay, s.filterDecayMs);
+    take(Linkable::filterEnvSustain, s.filterSustain);
+    take(Linkable::filterDrive, s.filterDrive);
+    take(Linkable::subLevel, s.subLevel);
+    take(Linkable::glide, s.glideMs);
+    take(Linkable::mobile, s.mobileAmount);
+    if (isLinked(Linkable::voiceMode))
+        s.voiceMode = static_cast<choices::VoiceMode>(juce::roundToInt(derived[Linkable::voiceMode]));
+
+    // With every link off the Factors do nothing at all: fully manual, and a project
+    // from before v0.3 (migrated with its links off) sounds exactly as it did.
+    bool anyLinked = false;
+    for (int i = 0; i < factors::numLinkables; ++i)
+        anyLinked = anyLinked || isLinked(factors::linkableAt(i));
+    s.factorTrimDb = anyLinked ? derived.trimDb : 0.0f;
+    s.driftCents = anyLinked ? derived.driftCents : 0.0f;
+    s.resetPhaseOnNote = anyLinked && derived.resetPhase;
 }
 
 } // namespace elementary

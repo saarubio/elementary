@@ -15,6 +15,7 @@ namespace elementary::ids
 // Version hints passed to juce::ParameterID: the release a parameter first shipped in.
 inline constexpr int introducedIn_0_1 = 1;
 inline constexpr int introducedIn_0_2 = 2;
+inline constexpr int introducedIn_0_3 = 3;
 
 // Master (v0.1)
 inline constexpr const char* masterGain = "master.gain";
@@ -44,6 +45,9 @@ inline constexpr const char* osc2Octave = "osc2.octave";
 inline constexpr const char* osc2Semi = "osc2.semi";
 inline constexpr const char* osc2Fine = "osc2.fine";
 inline constexpr const char* osc2Level = "osc2.level";
+inline constexpr const char* osc2Unison = "osc2.unison";   // v0.3
+inline constexpr const char* osc2Detune = "osc2.detune";   // v0.3
+inline constexpr const char* osc2Width = "osc2.width";     // v0.3
 
 // Sub and noise
 inline constexpr const char* subWave = "sub.wave";
@@ -99,5 +103,16 @@ inline constexpr const char* eqLow = "fx.eq.low";
 inline constexpr const char* eqMid = "fx.eq.mid";
 inline constexpr const char* eqHigh = "fx.eq.high";
 inline constexpr const char* mobileAmount = "fx.mobile.amount";
+
+// Element, genre and the five Factors (v0.3). Factor slots are generic: their
+// musical meaning depends on the element (slot 1 is Punch on Bassline).
+inline constexpr const char* element = "global.element";
+inline constexpr const char* genre = "global.genre";
+inline constexpr int numFactors = 5;
+inline constexpr const char* factor[numFactors] = {"factor.1", "factor.2", "factor.3", "factor.4", "factor.5"};
+
+// Link switches (v0.3): one per Factor-driven parameter, "<parameter id>.linked".
+// On = the Factors drive that parameter and its own value is ignored; off = manual.
+// The list and its order live in core/FactorModel.h.
 
 } // namespace elementary::ids

@@ -2,6 +2,28 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v0.3.0 (phase 3, Bassline Perform view)
+
+- **Perform view.** Five Bassline Factors on coloured faders: Punch, Sub, Slide, Production, Mobile.
+  Each drives several parameters at once; Genre (Goa / retro psy, Melodic techno, Trance) voices them.
+- **Link / take over.** Every Factor-driven parameter has an automatable Link switch. Linked knobs follow
+  the Factors with animation; drag one (or tap its link) to take it over, tap again or press Reattach all
+  to hand it back. Automating a linked knob is ignored and shown as "automated, but linked".
+- **Shape strip.** Cutoff, Resonance, Env amount and the amp ADSR, always in view. Ring colour shows the
+  driving Factor; the caption says which ("from Punch + Production").
+- **Live graphs.** Filter response (matching each filter type) and the amp envelope.
+- **Synth view.** LFO row above the signal flow in four numbered columns: Oscillators, Filter, Envelopes,
+  Effects. Coloured dots mark Factor-driven controls; tap a dot to relink or take over.
+- **Osc 2 is now complete:** Unison, Detune and Width like Osc 1; Supersaw works on either.
+  Unison is greyed out on Supersaw (always 7 voices).
+- Production adds analog pitch drift (classic) or identical note attacks (modern); Punch and Sub
+  loudness is compensated automatically.
+- Header: element tabs (Bassline now; Acid, Lead and Pad later), Genre, tempo with its source.
+  The Perform / Synth choice is saved with the project.
+- Fix: values such as "412.111 Hz" now read "412 Hz" (in the plugin and in Cubase's automation lanes).
+- 24 new parameters with the v0.3 version hint (Osc 2 unison/detune/width, element, genre,
+  five Factors, 14 Link switches). Existing projects load unchanged.
+
 ## v0.2.1
 
 - Fix: the computer keys keep playing notes while you turn knobs or use menus. Controls never

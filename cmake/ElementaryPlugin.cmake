@@ -9,13 +9,16 @@
 # project; changing them makes saved tracks lose the plugin. See docs/DAW_COMPATIBILITY.md.
 
 set(ELEMENTARY_SOURCES
+    ${CMAKE_CURRENT_LIST_DIR}/../source/core/FactorModel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/core/ParameterLayout.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/core/StateSerializer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/dsp/Engine.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/plugin/ParameterSnapshot.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/plugin/PluginProcessor.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/plugin/PluginEditor.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/../source/ui/DevPanel.cpp)
+    ${CMAKE_CURRENT_LIST_DIR}/../source/ui/Controls.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../source/ui/PerformView.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../source/ui/SynthView.cpp)
 
 function(elementary_add_plugin)
     cmake_parse_arguments(EP "" "TARGET;PRODUCT_NAME;PLUGIN_CODE;BUNDLE_ID;IS_DEV" "" ${ARGN})

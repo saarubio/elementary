@@ -21,8 +21,15 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
 - A parameter the plugin moves on its own (for example a Shape knob driven by a
   Factor) is **display-only**: the derived value is never sent back to the host.
   Only the user's own gestures and the host's automation change parameters.
-- Every UI control uses a parameter attachment, so begin/end gestures reach the
-  host and Touch and Latch automation work.
+- Every Factor-driven parameter has an automatable Link switch (`<id>.linked`).
+  The switch alone decides who owns the sound, checked every block: linked = the
+  Factors, unlinked = the parameter's own value. An automation lane on a linked
+  knob is ignored and the knob says "automated, but linked".
+- Taking a linked knob over (a drag, or a tap on its link) is one user gesture:
+  it copies the Factor value into the parameter, then switches the link off, so
+  the sound never jumps.
+- Every UI control sends begin/end gestures (attachments, or `ParameterBinding`
+  in `ui/Controls.h`), so Touch and Latch automation work.
 
 ## 3. State
 
@@ -58,3 +65,5 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
 3. Change sample rate and buffer size while loaded: no crash, no glitch.
 4. Export audio (offline render): matches real-time playback.
 5. Two instances side by side: independent.
+6. Automate a Factor: the linked knobs follow. Automate a linked Shape knob: it
+   is ignored until its link is switched off (also automatable).

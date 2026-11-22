@@ -120,6 +120,23 @@ enum class DriveType
 };
 inline const juce::StringArray driveTypeNames{"Tube", "Tape", "Fold"};
 
+enum class Element
+{
+    bassline,
+    acid,
+    lead,
+    pad
+};
+inline const juce::StringArray elementNames{"Bassline", "Acid", "Lead", "Pad"};
+
+enum class Genre
+{
+    goa,
+    melodicTechno,
+    trance
+};
+inline const juce::StringArray genreNames{"Goa / retro psy", "Melodic techno", "Trance"};
+
 template <size_t N>
 juce::StringArray namesOf(const std::array<TempoDivision, N>& divisions)
 {
