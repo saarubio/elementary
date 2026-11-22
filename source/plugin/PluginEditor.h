@@ -2,6 +2,7 @@
 
 #include "plugin/PluginProcessor.h"
 #include "ui/Controls.h"
+#include "ui/KeysPanel.h"
 #include "ui/PerformView.h"
 #include "ui/PianoKeyboard.h"
 #include "ui/PlayStrip.h"
@@ -14,8 +15,8 @@
 namespace elementary
 {
 
-// Header (element tabs, Genre, tempo), the character line with the Perform / Synth
-// switch, the current view and the keyboard. A 30 Hz timer computes one Frame with
+// The front panel: header (element tabs, Genre, tempo), the preset row with the view
+// switch, the current view, the play strip and the keys. A 30 Hz timer computes one Frame with
 // the same code the audio thread uses and hands it to the visible view.
 class PluginEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
@@ -38,7 +39,7 @@ private:
 
     juce::ComboBox genre;
     juce::AudioProcessorValueTreeState::ComboBoxAttachment genreAttachment;
-    juce::TextButton performButton{"Perform"}, synthButton{"Synth"};
+    juce::TextButton performButton{"PERFORM"}, synthButton{"SYNTH"};
 
     ui::PerformView performView;
     ui::SynthView synthView;
@@ -46,10 +47,11 @@ private:
     ui::PlayStrip playStrip;
     ui::TempoPill tempoPill;
     ui::PianoKeyboard keyboard;
+    ui::KeysPanel keysPanel;
 
     bool synthShown = false;
     juce::String characterText;
-    juce::Rectangle<int> headerArea, characterArea, contentArea;
+    juce::Rectangle<int> headerArea, presetArea, presetDisplay, contentArea, playArea, keysCaption;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginEditor)
 };

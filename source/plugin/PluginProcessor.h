@@ -54,6 +54,12 @@ public:
     bool isTempoFromHost() const noexcept { return tempoFromHost.load(); }
     int getPlayStep() const noexcept { return playStep.load(); } // -1 when idle
     int getGateStep() const noexcept { return gateStep.load(); } // -1 when off
+
+    // The on-screen wheels. Pitch -1..1 (springs back), mod 0..1. Sent to the engine as MIDI.
+    void setScreenPitchWheel(float value) noexcept { screenPitch.store(value); }
+    void setScreenModWheel(float value) noexcept { screenMod.store(value); }
+    float getPitchWheel() const noexcept { return pitchWheelShown.load(); }
+    float getModWheel() const noexcept { return modWheelShown.load(); }
     const ParameterSnapshot& getSnapshot() const noexcept { return snapshot; }
 
     static constexpr bool isDevBuild = ELEMENTARY_IS_DEV != 0;
@@ -71,6 +77,9 @@ private:
     std::atomic<double> currentBpm{fallbackBpm};
     std::atomic<bool> tempoFromHost{false};
     std::atomic<int> playStep{-1}, gateStep{-1};
+    std::atomic<float> screenPitch{0.0f}, screenMod{-1.0f}; // -1: the mod wheel was never touched
+    std::atomic<float> pitchWheelShown{0.0f}, modWheelShown{0.0f};
+    float sentPitch = 0.0f, sentMod = -1.0f;
     dsp::PatternPlayer patternPlayer;
     juce::MidiBuffer patternMidi;
     const std::atomic<float>* internalTempo = nullptr;

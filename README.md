@@ -4,7 +4,7 @@ A synth built around musical roles instead of presets. Pick an element
 (Bassline, Acid, Lead, Pad), shape it with five high-level Factors, and open
 the full synth only when you want to.
 
-Status: **v0.4, play strip**. Five Bassline Factors drive the Shape knobs and
+Status: **v0.5, the final look**. Five Bassline Factors drive the Shape knobs and
 more; the Synth view shows the whole synth as a signal flow with a trance gate;
 the play strip plays hand-made SEQ and ARP patterns from the key you hold.
 

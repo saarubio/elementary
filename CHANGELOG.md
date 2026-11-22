@@ -2,6 +2,26 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v0.5.0 (phase 5, the final look)
+
+- **Hardware restyle** to the final design: a cream front panel divided by black rules, one
+  embedded monospace face (JetBrains Mono, so it looks the same on every Mac), uppercase panel
+  lettering, square switches with LEDs and pale green LCD displays for the sound's name, the
+  tempo, the filter and envelope graphs and the pattern preview.
+- **Knobs** are black hardware knobs with tick rings. A knob the Factors drive has a cap in that
+  Factor's colour; a black cap means it is yours. The small square by its label is the link:
+  filled = linked, empty = yours, press it to relink.
+- **Factor bays** with long-throw faders and the value in a black tag.
+- **Header**: element tabs with LEDs, Genre, and a tempo display that says where the tempo comes
+  from (Cubase, host or internal). The preset row shows the sound's description and the
+  Perform / Synth switch.
+- **Trance gate** gets a playhead lane, step numbers, a 16 / 32 switch, sliders, and lights the
+  preset the steps match.
+- **Keys**: OCT - / OCT + with an octave readout, a pitch wheel (springs back, uses Bend range)
+  and a mod wheel. The keyboard shows C1 to C5 with the playable keys in blue.
+- **Mod wheel** (on screen or your controller's CC 1) opens the filter by up to 3 octaves.
+- Sound is unchanged: a v0.4 project renders bit-identical. No parameter changes.
+
 ## v0.4.0 (phase 4, play strip)
 
 - **Play strip** under both views: SEQ A / B / C with a live preview of the pattern, ARP A / B / C,

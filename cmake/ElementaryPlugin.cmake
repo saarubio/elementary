@@ -18,10 +18,12 @@ set(ELEMENTARY_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/../source/plugin/PluginProcessor.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/plugin/PluginEditor.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/Controls.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../source/ui/KeysPanel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/ModRow.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/PerformView.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/PlayStrip.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/../source/ui/SynthView.cpp)
+    ${CMAKE_CURRENT_LIST_DIR}/../source/ui/SynthView.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../source/ui/Theme.cpp)
 
 function(elementary_add_plugin)
     cmake_parse_arguments(EP "" "TARGET;PRODUCT_NAME;PLUGIN_CODE;BUNDLE_ID;IS_DEV" "" ${ARGN})
@@ -54,6 +56,7 @@ function(elementary_add_plugin)
 
     target_link_libraries(${EP_TARGET}
         PRIVATE
+            ElementaryResources
             juce::juce_audio_utils
             juce::juce_dsp
         PUBLIC

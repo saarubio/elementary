@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
 # The single source of truth for the version. JUCE reports it to the host.
-project(Elementary VERSION 0.4.0 LANGUAGES C CXX)
+project(Elementary VERSION 0.5.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -22,6 +22,13 @@ FetchContent_Declare(JUCE
     GIT_TAG        8.0.17-security
     GIT_SHALLOW    TRUE)
 FetchContent_MakeAvailable(JUCE)
+
+# Fonts and other resources, compiled into the plugin (shared by both flavours).
+juce_add_binary_data(ElementaryResources
+    NAMESPACE elementary_resources
+    SOURCES
+        resources/fonts/JetBrainsMono-Regular.ttf
+        resources/fonts/JetBrainsMono-Bold.ttf)
 
 include(cmake/ElementaryPlugin.cmake)
 

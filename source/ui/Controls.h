@@ -90,7 +90,7 @@ public:
 private:
     Look look;
     bool linked = true;
-    juce::Colour colour = colours::title;
+    juce::Colour colour = colours::ink;
 };
 
 // A rotary knob with a name and a value. Two looks:
@@ -115,8 +115,9 @@ public:
     void paint(juce::Graphics& g) override;
     void resized() override;
 
-    static constexpr int synthWidth = 48;
-    static constexpr int synthHeight = 64;
+    static constexpr int synthWidth = 50;
+    static constexpr int synthHeight = 66;
+    static constexpr int synthKnobSize = 38;
 
 private:
     void toggleLink();
@@ -160,6 +161,24 @@ private:
     std::unique_ptr<LinkButton> linkButton;
     const Frame* lastFrame = nullptr;
     bool updating = false;
+};
+
+// A horizontal slider with its name and value above it, attached to a parameter.
+class LabelledSlider final : public juce::Component
+{
+public:
+    LabelledSlider(juce::AudioProcessorValueTreeState& parameters, const char* parameterId,
+                   const juce::String& name);
+
+    void paint(juce::Graphics& g) override;
+    void resized() override;
+    void refresh(); // repaints the value when it changed
+
+private:
+    juce::String name, shownText;
+    juce::RangedAudioParameter& parameter;
+    juce::Slider slider{juce::Slider::LinearHorizontal, juce::Slider::NoTextBox};
+    juce::AudioProcessorValueTreeState::SliderAttachment attachment;
 };
 
 } // namespace elementary::ui

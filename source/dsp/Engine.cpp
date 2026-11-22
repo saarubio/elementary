@@ -74,11 +74,13 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
         {
             const int eventPosition = juce::jlimit(0, length, (*event).samplePosition - chunkStart);
             context.pitchBendSemitones = voices.pitchBendSemitones();
+            context.modWheel = voices.modWheelValue();
             voices.render(left.data(), right.data(), position, eventPosition - position, context);
             voices.handle((*event).getMessage());
             position = eventPosition;
         }
         context.pitchBendSemitones = voices.pitchBendSemitones();
+        context.modWheel = voices.modWheelValue();
         voices.render(left.data(), right.data(), position, length - position, context);
 
         // Gate before the effects, so delay and reverb tails ring through the gaps.

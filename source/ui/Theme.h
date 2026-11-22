@@ -3,63 +3,81 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <cstdint>
+#include <optional>
+
+// Elementary's look: a piece of studio hardware. A warm cream panel divided by
+// black rules, one monospace face, black knobs whose caps take the colour of the
+// Factor driving them, pale green LCD displays and square switches with LEDs.
 
 namespace elementary::ui
 {
 
 namespace colours
 {
-const juce::Colour background{0xffeceef2}; // page behind the cards
-const juce::Colour card{0xffffffff};
-const juce::Colour cardInset{0xfff3f4f7};
-const juce::Colour title{0xff1d5fd1};
-const juce::Colour text{0xff15161a};
-const juce::Colour quiet{0xff5a5f6b};
-const juce::Colour line{0xffdfe4ec};
-const juce::Colour devBadge{0xfff6ad73};
+const juce::Colour panel{0xffece8df};    // the cream front panel
+const juce::Colour paper{0xfff7f5ef};    // buttons, menus, white keys
+const juce::Colour ink{0xff16171b};      // rules, text, knobs
+const juce::Colour quiet{0xff5e5c55};    // secondary text
+const juce::Colour lcd{0xffd3dbcb};      // display glass
+const juce::Colour lcdInk{0xff222a24};   // display text and curves
+const juce::Colour lcdShade{0xffb9c2b1}; // filled areas on a display
+const juce::Colour accent{0xff2552d9};   // keys in play, slider thumbs, gate steps
+const juce::Colour ledOn{0xfff08a4b};
+const juce::Colour ledOff{0xffcbc7bc};
+const juce::Colour liveLed{0xff35b257}; // tempo from the host
 
-const juce::Colour oscillators{0xfff3e36b};
-const juce::Colour filter{0xffa8cdee};
-const juce::Colour envelopes{0xffa6dc7c};
-const juce::Colour lfos{0xffc3adf5};
-const juce::Colour effects{0xfff6ad73};
+const juce::Colour oscillators{0xfff3e37c};
+const juce::Colour filter{0xffa9ccef};
+const juce::Colour envelopes{0xffafe28c};
+const juce::Colour lfos{0xffc9b6f2};
+const juce::Colour effects{0xfff5b07d};
 
-// The five Factor cards (backgrounds) and the ring colour that marks a knob they drive.
-const juce::Colour factorCards[5] = {juce::Colour(0xfff3e36b), juce::Colour(0xffa8cdee),
-                                     juce::Colour(0xffa6dc7c), juce::Colour(0xffc9b5f5),
-                                     juce::Colour(0xfff6ad73)};
-const juce::Colour factorInk[5] = {juce::Colour(0xffc2a800), juce::Colour(0xff4f8fd1),
-                                   juce::Colour(0xff4c9a2a), juce::Colour(0xff8e6ad8),
-                                   juce::Colour(0xffe0782f)};
-const juce::Colour liveDot{0xff35b257};
+// The five Factor colours, in slot order. The same colour always means the same slot.
+const juce::Colour factors[5] = {oscillators, filter, envelopes, lfos, effects};
 } // namespace colours
+
+namespace sizes
+{
+inline constexpr int rule = 2; // black panel rules
+} // namespace sizes
+
+// The interface font (JetBrains Mono, embedded).
+juce::Font font(float height, bool bold = false);
+
+// Uppercase, letter-spaced panel lettering.
+juce::Font labelFont(float height, bool bold = true);
 
 // " · " between values. Source files stay ASCII, so non-ASCII text is built from UTF-8 bytes.
 inline juce::String separator()
 {
     return juce::String::fromUTF8(" \xc2\xb7 ");
 }
-
-// Numbers use a monospace face so values do not jitter while they change.
-inline juce::Font numberFont(float height, bool bold = false)
+inline juce::String arrowRight()
 {
-    return juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), height,
-                             bold ? juce::Font::bold : juce::Font::plain);
+    return juce::String::fromUTF8("\xe2\x86\x92");
+}
+inline juce::String triangleRight()
+{
+    return juce::String::fromUTF8("\xe2\x96\xb8");
 }
 
-inline juce::Font uiFont(float height, bool bold = false)
+inline int textWidth(const juce::Font& f, const juce::String& text)
 {
-    return juce::FontOptions(height, bold ? juce::Font::bold : juce::Font::plain);
+    return juce::GlyphArrangement::getStringWidthInt(f, text);
 }
 
 // The colour of the Factor that drives a control: the first Factor in the mask.
-inline juce::Colour driverInk(std::uint8_t mask)
-{
-    for (int i = 0; i < 5; ++i)
-        if ((mask & (1u << i)) != 0)
-            return colours::factorInk[i];
-    return colours::text;
-}
+std::optional<juce::Colour> driverColour(std::uint8_t mask);
+
+// Panel drawing helpers.
+void drawLcd(juce::Graphics& g, juce::Rectangle<float> area);
+void drawTag(juce::Graphics& g, juce::Rectangle<float> area, const juce::String& text, float height = 11.0f);
+void drawLed(juce::Graphics& g, juce::Rectangle<float> square, bool on,
+             juce::Colour onColour = colours::ledOn);
+void drawPanelLabel(juce::Graphics& g, const juce::String& text, juce::Rectangle<int> area,
+                    juce::Justification justification = juce::Justification::centredLeft,
+                    float height = 11.0f, juce::Colour colour = colours::ink);
+void drawFrame(juce::Graphics& g, juce::Rectangle<float> area, float thickness = 2.0f);
 
 // Controls never take keyboard focus: it stays on the piano keyboard, so the
 // computer keys keep playing notes while you turn knobs.
@@ -77,145 +95,44 @@ inline void neverTakeFocusDeep(juce::Component& component)
         neverTakeFocusDeep(*child);
 }
 
-// Knobs and menus drawn to sit on the coloured rows: dark ink on colour.
+// Marks a button as one with a small LED square before its text.
+inline void giveLed(juce::Button& button)
+{
+    button.getProperties().set("led", true);
+}
+
+// The look and feel for every standard JUCE control used by Elementary.
+//  - Rotary sliders are hardware knobs. A knob's rotarySliderFillColourId sets its cap:
+//    colours::ink draws an all-black knob, any other colour a coloured cap.
+//  - Vertical sliders are the long-throw Factor faders; horizontal ones a line and a thumb.
 class Theme final : public juce::LookAndFeel_V4
 {
 public:
-    Theme()
-    {
-        setColour(juce::Slider::textBoxTextColourId, colours::text);
-        setColour(juce::Slider::rotarySliderFillColourId, colours::text);
-        setColour(juce::Slider::backgroundColourId, juce::Colours::white);
-        setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
-        setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
-        setColour(juce::Slider::textBoxHighlightColourId, colours::title.withAlpha(0.2f));
-        setColour(juce::Label::outlineColourId, juce::Colours::transparentBlack);
-        setColour(juce::Label::textColourId, colours::text);
-        setColour(juce::ComboBox::backgroundColourId, juce::Colours::white);
-        setColour(juce::ComboBox::textColourId, colours::text);
-        setColour(juce::ComboBox::outlineColourId, colours::text.withAlpha(0.2f));
-        setColour(juce::ComboBox::arrowColourId, colours::quiet);
-        setColour(juce::PopupMenu::backgroundColourId, juce::Colours::white);
-        setColour(juce::PopupMenu::textColourId, colours::text);
-        setColour(juce::PopupMenu::highlightedBackgroundColourId, colours::title.withAlpha(0.15f));
-        setColour(juce::PopupMenu::highlightedTextColourId, colours::text);
-    }
+    Theme();
+
+    juce::Typeface::Ptr getTypefaceForFont(const juce::Font& font) override;
 
     void drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height, float position,
-                          float startAngle, float endAngle, juce::Slider& slider) override
-    {
-        const auto bounds = juce::Rectangle<int>(x, y, width, height).toFloat().reduced(2.0f);
-        const float radius = juce::jmin(bounds.getWidth(), bounds.getHeight()) * 0.5f;
-        const float lineWidth = juce::jmax(3.0f, radius * 0.18f);
-        const float arcRadius = radius - lineWidth * 0.5f;
-        const auto centre = bounds.getCentre();
-        const float angle = startAngle + position * (endAngle - startAngle);
+                          float startAngle, float endAngle, juce::Slider& slider) override;
 
-        juce::Path track;
-        track.addCentredArc(centre.x, centre.y, arcRadius, arcRadius, 0.0f, startAngle, endAngle, true);
-        g.setColour(colours::text.withAlpha(0.15f));
-        g.strokePath(track, juce::PathStrokeType(lineWidth, juce::PathStrokeType::curved,
-                                                 juce::PathStrokeType::rounded));
-
-        juce::Path value;
-        value.addCentredArc(centre.x, centre.y, arcRadius, arcRadius, 0.0f, startAngle, angle, true);
-        const auto ink = slider.findColour(juce::Slider::rotarySliderFillColourId);
-        g.setColour(ink);
-        g.strokePath(value, juce::PathStrokeType(lineWidth, juce::PathStrokeType::curved,
-                                                 juce::PathStrokeType::rounded));
-
-        g.setColour(slider.findColour(juce::Slider::backgroundColourId));
-        g.fillEllipse(
-            juce::Rectangle<float>(radius * 2.0f - lineWidth * 2.4f, radius * 2.0f - lineWidth * 2.4f)
-                .withCentre(centre));
-
-        const float pointerLength = arcRadius - lineWidth * 1.2f;
-        const juce::Point<float> tip(centre.x + pointerLength * std::sin(angle),
-                                     centre.y - pointerLength * std::cos(angle));
-        g.setColour(colours::text);
-        g.drawLine({centre, tip}, juce::jmax(1.5f, radius * 0.1f));
-    }
-
-    // Vertical sliders are the Factor faders: a ruled track and a solid handle.
-    int getSliderThumbRadius(juce::Slider& slider) override
-    {
-        return slider.isVertical() ? faderHandleHeight / 2 : LookAndFeel_V4::getSliderThumbRadius(slider);
-    }
-
+    int getSliderThumbRadius(juce::Slider& slider) override;
     void drawLinearSlider(juce::Graphics& g, int x, int y, int width, int height, float sliderPos,
                           float minPos, float maxPos, juce::Slider::SliderStyle style,
-                          juce::Slider& slider) override
-    {
-        if (style != juce::Slider::LinearVertical)
-        {
-            LookAndFeel_V4::drawLinearSlider(g, x, y, width, height, sliderPos, minPos, maxPos, style,
-                                             slider);
-            return;
-        }
+                          juce::Slider& slider) override;
 
-        const auto bounds = juce::Rectangle<int>(x, y, width, height).toFloat();
-        const auto track = bounds.withSizeKeepingCentre(juce::jmin(46.0f, bounds.getWidth()),
-                                                        bounds.getHeight() + faderHandleHeight - 8.0f);
-        g.setColour(colours::text.withAlpha(0.08f));
-        g.fillRoundedRectangle(track, 10.0f);
-        g.setColour(colours::text.withAlpha(0.07f));
-        for (float lineY = track.getY() + 8.0f; lineY < track.getBottom() - 4.0f; lineY += 9.0f)
-            g.drawHorizontalLine(juce::roundToInt(lineY), track.getX() + 6.0f, track.getRight() - 6.0f);
+    void drawButtonBackground(juce::Graphics& g, juce::Button& button, const juce::Colour& background,
+                              bool highlighted, bool down) override;
+    void drawButtonText(juce::Graphics& g, juce::TextButton& button, bool highlighted, bool down) override;
+    juce::Font getTextButtonFont(juce::TextButton&, int) override { return labelFont(11.5f); }
 
-        auto filled = track.withTop(sliderPos);
-        g.setColour(colours::text.withAlpha(0.10f));
-        g.fillRoundedRectangle(filled, 10.0f);
+    juce::Font getComboBoxFont(juce::ComboBox&) override { return labelFont(11.5f, false); }
+    void drawComboBox(juce::Graphics& g, int width, int height, bool down, int, int, int, int,
+                      juce::ComboBox& box) override;
+    void positionComboBoxText(juce::ComboBox& box, juce::Label& label) override;
+    juce::Font getPopupMenuFont() override { return font(13.0f); }
+    void drawPopupMenuBackground(juce::Graphics& g, int width, int height) override;
 
-        const auto handle =
-            juce::Rectangle<float>(track.getWidth() - 4.0f, static_cast<float>(faderHandleHeight))
-                .withCentre({track.getCentreX(), sliderPos});
-        g.setColour(colours::text);
-        g.fillRoundedRectangle(handle, 9.0f);
-        g.setColour(juce::Colours::white);
-        g.fillRoundedRectangle(
-            handle.withSizeKeepingCentre(handle.getWidth() - 16.0f, 4.0f).withY(handle.getY() + 9.0f), 2.0f);
-    }
-
-    static constexpr int faderHandleHeight = 52;
-
-    juce::Font getComboBoxFont(juce::ComboBox&) override
-    {
-        return juce::FontOptions(11.5f, juce::Font::bold);
-    }
-
-    // Compact menus: a small chevron, so short names fit in narrow cells.
-    void drawComboBox(juce::Graphics& g, int width, int height, bool, int, int, int, int,
-                      juce::ComboBox& box) override
-    {
-        const auto bounds = juce::Rectangle<int>(width, height).toFloat().reduced(0.5f);
-        g.setColour(box.findColour(juce::ComboBox::backgroundColourId)
-                        .withMultipliedAlpha(box.isEnabled() ? 1.0f : 0.5f));
-        g.fillRoundedRectangle(bounds, 6.0f);
-        g.setColour(box.findColour(juce::ComboBox::outlineColourId));
-        g.drawRoundedRectangle(bounds, 6.0f, 1.0f);
-
-        const float x = static_cast<float>(width) - 11.0f;
-        const float y = static_cast<float>(height) * 0.5f;
-        juce::Path chevron;
-        chevron.startNewSubPath(x - 3.5f, y - 1.5f);
-        chevron.lineTo(x, y + 2.0f);
-        chevron.lineTo(x + 3.5f, y - 1.5f);
-        g.setColour(box.findColour(juce::ComboBox::arrowColourId).withAlpha(box.isEnabled() ? 1.0f : 0.4f));
-        g.strokePath(chevron,
-                     juce::PathStrokeType(1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    }
-
-    void positionComboBoxText(juce::ComboBox& box, juce::Label& label) override
-    {
-        label.setBounds(1, 1, box.getWidth() - 18, box.getHeight() - 2);
-        label.setFont(getComboBoxFont(box));
-        label.setBorderSize({1, 6, 1, 1});
-    }
-    juce::Font getTextButtonFont(juce::TextButton&, int) override
-    {
-        return juce::FontOptions(12.5f, juce::Font::bold);
-    }
-    juce::Font getPopupMenuFont() override { return juce::FontOptions(13.0f); }
+    static constexpr int faderCapHeight = 30;
 };
 
 } // namespace elementary::ui

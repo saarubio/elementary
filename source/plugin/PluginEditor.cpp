@@ -8,33 +8,38 @@ namespace
 {
 
 constexpr int editorWidth = 1260;
-constexpr int editorHeight = 880;
-constexpr int margin = 16;
-constexpr int gap = 12;
-constexpr int headerHeight = 56;
-constexpr int characterHeight = 52;
-constexpr int keyboardHeight = 72;
+constexpr int editorHeight = 900;
+constexpr int headerHeight = 76;
+constexpr int presetHeight = 60;
+constexpr int keysHeight = 150;
+constexpr int keysPanelWidth = 300;
+constexpr int keysCaptionHeight = 34;
+constexpr int rule = ui::sizes::rule;
 constexpr const char* viewProperty = "ui.view"; // saved with the project, like the parameters
 
 struct ElementTab
 {
     const char* name;
     const char* role;
-    juce::Colour dot;
 };
-const ElementTab elementTabs[] = {{"Bassline", "Rhythm", ui::colours::factorCards[0]},
-                                  {"Acid", "Sequence", ui::colours::envelopes},
-                                  {"Lead", "Theme", ui::colours::lfos},
-                                  {"Pad", "Mood", ui::colours::filter}};
+constexpr ElementTab elementTabs[] = {
+    {"BASSLINE", "rhythm"}, {"ACID", "sequence"}, {"LEAD", "theme"}, {"PAD", "mood"}};
 
-void styleToggle(juce::TextButton& button)
+juce::String hostName()
 {
-    button.setClickingTogglesState(false);
-    button.setColour(juce::TextButton::buttonColourId, ui::colours::cardInset);
-    button.setColour(juce::TextButton::buttonOnColourId, ui::colours::card);
-    button.setColour(juce::TextButton::textColourOffId, ui::colours::quiet);
-    button.setColour(juce::TextButton::textColourOnId, ui::colours::text);
-    button.setColour(juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
+    const juce::PluginHostType host;
+    if (host.isCubase() || host.isNuendo())
+        return "Cubase";
+    return "Host";
+}
+
+void paintScrew(juce::Graphics& g, juce::Point<float> centre)
+{
+    const auto screw = juce::Rectangle<float>(13.0f, 13.0f).withCentre(centre);
+    g.setColour(ui::colours::ledOff);
+    g.fillEllipse(screw);
+    g.setColour(ui::colours::ink.withAlpha(0.6f));
+    g.drawEllipse(screw, 1.2f);
 }
 
 } // namespace
@@ -46,8 +51,9 @@ PluginEditor::PluginEditor(PluginProcessor& processorToEdit)
     , performView(processorToEdit.getParameters())
     , synthView(processorToEdit.getParameters())
     , playStrip(processorToEdit.getParameters())
-    , tempoPill(*processorToEdit.getParameters().getParameter(ids::internalTempo))
+    , tempoPill(*processorToEdit.getParameters().getParameter(ids::internalTempo), hostName())
     , keyboard(processorToEdit.getKeyboardState())
+    , keysPanel(keyboard)
 {
     setLookAndFeel(&theme);
     ui::neverTakeFocus(*this);
@@ -59,14 +65,13 @@ PluginEditor::PluginEditor(PluginProcessor& processorToEdit)
     genre.setTooltip("Genre voices the Factors: the same Punch sounds different in Goa and in techno");
     addAndMakeVisible(genre);
 
-    styleToggle(performButton);
-    styleToggle(synthButton);
-    performButton.setConnectedEdges(juce::Button::ConnectedOnRight);
-    synthButton.setConnectedEdges(juce::Button::ConnectedOnLeft);
+    for (auto* button : {&performButton, &synthButton})
+    {
+        ui::giveLed(*button);
+        addAndMakeVisible(*button);
+    }
     performButton.onClick = [this] { showView(false); };
     synthButton.onClick = [this] { showView(true); };
-    addAndMakeVisible(performButton);
-    addAndMakeVisible(synthButton);
 
     performView.onOpenSynth = [this] { showView(true); };
     addChildComponent(performView);
@@ -74,13 +79,14 @@ PluginEditor::PluginEditor(PluginProcessor& processorToEdit)
     synthScroller.setViewedComponent(&synthView, false);
     synthScroller.setScrollBarsShown(true, false);
     synthScroller.setScrollBarThickness(8);
-    synthScroller.getVerticalScrollBar().setColour(juce::ScrollBar::thumbColourId,
-                                                   ui::colours::quiet.withAlpha(0.35f));
     addChildComponent(synthScroller);
     addAndMakeVisible(playStrip);
     addAndMakeVisible(tempoPill);
 
-    keyboard.setAvailableRange(24, 96);
+    keysPanel.pitch.onChange = [this](float value) { processor.setScreenPitchWheel(value); };
+    keysPanel.mod.onChange = [this](float value) { processor.setScreenModWheel(value); };
+    addAndMakeVisible(keysPanel);
+    keyboard.setAvailableRange(36, 84); // C1 to C5
     addAndMakeVisible(keyboard);
 
     for (auto* child : getChildren())
@@ -110,7 +116,7 @@ void PluginEditor::showView(bool synth)
         synthView.refresh(frame, false);
     else
         performView.refresh(frame, false);
-    repaint(characterArea);
+    repaint(presetArea);
 }
 
 void PluginEditor::keepKeyboardFocus()
@@ -142,6 +148,8 @@ void PluginEditor::timerCallback()
     frame.gateStep = processor.getGateStep();
     playStrip.refresh(frame);
     tempoPill.setState(bpm, processor.isTempoFromHost());
+    keysPanel.pitch.setValue(processor.getPitchWheel());
+    keysPanel.mod.setValue(processor.getModWheel());
 
     if (synthShown)
         synthView.refresh(frame, true);
@@ -152,124 +160,132 @@ void PluginEditor::timerCallback()
     if (character != characterText)
     {
         characterText = character;
-        repaint(characterArea);
+        repaint(presetArea);
     }
 }
 
 void PluginEditor::paint(juce::Graphics& g)
 {
     using namespace ui;
-    g.fillAll(colours::background);
+    g.fillAll(colours::panel);
 
-    // Header card
-    g.setColour(colours::card);
-    g.fillRoundedRectangle(headerArea.toFloat(), 14.0f);
-    auto header = headerArea.reduced(16, 0);
+    // Rules between the rows.
+    g.setColour(colours::ink);
+    for (const auto& area : {headerArea, presetArea, contentArea, playArea})
+        g.fillRect(0, area.getBottom(), getWidth(), rule);
+    g.fillRect(keysPanel.getRight(), keysPanel.getY(), rule, keysPanel.getHeight());
+    g.drawRect(getLocalBounds(), rule);
 
-    auto logo = header.removeFromLeft(26).withSizeKeepingCentre(26, 22);
-    const float barHeights[] = {0.55f, 0.85f, 0.65f, 1.0f, 0.75f};
-    for (int i = 0; i < 5; ++i)
+    // Header: screws, the name over the five Factor colours, the element tabs.
+    auto header = headerArea.reduced(14, 0);
+    paintScrew(g, {static_cast<float>(header.getX() + 8), static_cast<float>(header.getCentreY())});
+    paintScrew(g, {static_cast<float>(header.getRight() - 8), static_cast<float>(header.getCentreY())});
+    header.removeFromLeft(30);
+    auto name = header.removeFromLeft(252).withSizeKeepingCentre(252, 44);
+    g.setColour(colours::ink);
+    g.setFont(font(27.0f, true).withExtraKerningFactor(0.32f));
+    g.drawText("ELEMENTARY", name.removeFromTop(34), juce::Justification::centredLeft);
+    auto bars = name.removeFromTop(5).withWidth(236);
+    for (const auto colour : colours::factors)
     {
-        const auto bar = logo.removeFromLeft(4);
-        logo.removeFromLeft(1);
-        const float h = static_cast<float>(bar.getHeight()) * barHeights[i];
-        g.setColour(colours::factorCards[i].darker(0.15f));
-        g.fillRoundedRectangle(bar.toFloat().withTop(static_cast<float>(bar.getBottom()) - h), 1.5f);
+        g.setColour(colour);
+        g.fillRect(bars.removeFromLeft(46));
+        bars.removeFromLeft(2);
     }
-    header.removeFromLeft(8);
-    g.setColour(colours::title);
-    g.setFont(uiFont(18.0f, true).withExtraKerningFactor(0.14f));
-    g.drawText("ELEMENTARY", header.removeFromLeft(150), juce::Justification::centredLeft);
+    if (PluginProcessor::isDevBuild)
+        drawTag(g, header.removeFromLeft(44).withSizeKeepingCentre(40, 18).toFloat(), "DEV", 9.5f);
+    g.setColour(colours::ink);
+    g.fillRect(header.removeFromLeft(18).withSizeKeepingCentre(rule, 44));
 
-    // Element tabs: Bassline now; Acid, Lead and Pad arrive in later versions.
-    auto tabs = header.removeFromLeft(4 * 104 + 8).withSizeKeepingCentre(4 * 104 + 8, 42);
-    g.setColour(colours::cardInset);
-    g.fillRoundedRectangle(tabs.toFloat(), 10.0f);
-    tabs.reduce(4, 4);
     for (int i = 0; i < 4; ++i)
     {
-        auto tab = tabs.removeFromLeft(104);
-        const bool active = i == 0;
-        if (active)
-        {
-            g.setColour(colours::card);
-            g.fillRoundedRectangle(tab.toFloat(), 8.0f);
-        }
-        const float alpha = active ? 1.0f : 0.45f;
-        auto inner = tab.reduced(10, 3);
-        g.setColour(elementTabs[i].dot.withAlpha(alpha));
-        g.fillEllipse(inner.removeFromLeft(8).withSizeKeepingCentre(8, 8).toFloat().translated(0.0f, -6.0f));
-        inner.removeFromLeft(8);
-        g.setColour(colours::text.withAlpha(alpha));
-        g.setFont(uiFont(12.5f, true));
-        g.drawText(elementTabs[i].name, inner.removeFromTop(inner.getHeight() / 2 + 2),
+        auto tab = header.removeFromLeft(118).withSizeKeepingCentre(110, 52).toFloat();
+        const bool active = i == 0; // Acid, Lead and Pad arrive in later versions
+        g.setColour(active ? colours::ink : colours::paper);
+        g.fillRect(tab);
+        drawFrame(g, tab);
+        drawLed(g,
+                juce::Rectangle<float>(10.0f, 10.0f).withPosition(tab.getRight() - 18.0f, tab.getY() + 8.0f),
+                active, colours::factors[0]);
+        auto text = tab.reduced(12.0f, 7.0f);
+        g.setColour(active ? colours::panel : colours::ink.withAlpha(0.55f));
+        g.setFont(labelFont(13.0f));
+        g.drawText(elementTabs[i].name, text.removeFromTop(text.getHeight() / 2),
                    juce::Justification::bottomLeft);
-        g.setColour(colours::quiet.withAlpha(alpha));
-        g.setFont(uiFont(9.5f));
-        g.drawText(active ? juce::String(elementTabs[i].role) : "soon", inner, juce::Justification::topLeft);
+        g.setFont(font(11.0f));
+        g.drawText(elementTabs[i].role, text, juce::Justification::topLeft);
     }
 
-    // DEV badge, right aligned (the tempo pill is its own component)
-    auto right = headerArea.reduced(16, 0);
-    if (PluginProcessor::isDevBuild)
-    {
-        auto badge = right.removeFromRight(44).withSizeKeepingCentre(44, 20).toFloat();
-        g.setColour(colours::devBadge);
-        g.fillRoundedRectangle(badge, 10.0f);
-        g.setColour(colours::text);
-        g.setFont(uiFont(10.0f, true));
-        g.drawText("DEV", badge, juce::Justification::centred);
-        right.removeFromRight(10);
-    }
-    g.setColour(colours::quiet);
-    g.setFont(uiFont(11.5f));
-    g.drawText("Genre", genre.getBounds().withX(genre.getX() - 48).withWidth(42),
-               juce::Justification::centredRight);
+    drawPanelLabel(g, "Genre", genre.getBounds().withY(genre.getY() - 18).withHeight(16),
+                   juce::Justification::bottomLeft, 10.0f);
 
-    // Character line
-    auto character = characterArea;
-    g.setColour(colours::title);
-    g.setFont(uiFont(10.5f, true).withExtraKerningFactor(0.14f));
-    g.drawText("BASSLINE", character.removeFromLeft(84), juce::Justification::centredLeft);
-    g.setColour(colours::text);
-    g.setFont(uiFont(21.0f, true));
-    g.drawText(characterText, character.removeFromLeft(520), juce::Justification::centredLeft);
-    character.removeFromRight(performButton.getWidth() + synthButton.getWidth() + 12);
-    g.setColour(colours::quiet);
-    g.setFont(uiFont(11.5f));
-    g.drawText(synthShown
-                   ? "Coloured dots mark knobs a Factor drives" + ui::separator() + "tap one to relink"
-                   : juce::String::fromUTF8("Drag a Factor \xe2\x80\x94 the linked Shape knobs follow"),
-               character, juce::Justification::centredRight);
+    // Preset row: the sound's name on a display, the view switch on the right.
+    auto preset = presetArea.reduced(24, 0);
+    drawPanelLabel(g, "Preset", preset.removeFromLeft(100), juce::Justification::centredLeft, 11.5f);
+    const auto display = presetDisplay.toFloat();
+    drawLcd(g, display);
+    auto inside = presetDisplay.reduced(18, 0);
+    drawPanelLabel(g, "Bassline", inside.removeFromLeft(100), juce::Justification::centredLeft, 12.0f,
+                   colours::lcdInk);
+    g.setColour(colours::lcdInk);
+    g.fillRect(inside.removeFromLeft(14).withSizeKeepingCentre(rule, 24));
+    if (synthShown)
+        drawPanelLabel(g, "Synth page", inside.removeFromRight(110), juce::Justification::centredRight, 10.5f,
+                       colours::lcdInk);
+    g.setColour(colours::lcdInk);
+    g.setFont(font(17.0f, true));
+    g.drawText(characterText, inside, juce::Justification::centredLeft);
+    drawPanelLabel(g, "View", performButton.getBounds().withX(performButton.getX() - 72).withWidth(60),
+                   juce::Justification::centredRight, 11.5f);
+
+    // Keys caption.
+    drawPanelLabel(g, "Keys", keysCaption.withWidth(60), juce::Justification::centredLeft, 11.5f);
+    g.setColour(colours::ink);
+    g.setFont(font(12.0f));
+    g.drawText("highlighted octave plays the engine" + separator() + "Z / X shift it",
+               keysCaption.withTrimmedLeft(62), juce::Justification::centredLeft);
 }
 
 void PluginEditor::resized()
 {
-    auto area = getLocalBounds().reduced(margin, gap);
+    auto area = getLocalBounds();
     headerArea = area.removeFromTop(headerHeight);
-    characterArea = area.removeFromTop(characterHeight).reduced(4, 0);
-    keyboard.setBounds(area.removeFromBottom(keyboardHeight));
-    keyboard.setKeyWidth(static_cast<float>(keyboard.getWidth()) /
-                         43.0f); // C1..C7: 43 white keys fill the width
-    area.removeFromBottom(gap - 2);
-    playStrip.setBounds(area.removeFromBottom(ui::PlayStrip::preferredHeight));
-    area.removeFromBottom(gap);
+    area.removeFromTop(rule);
+    presetArea = area.removeFromTop(presetHeight);
+    area.removeFromTop(rule);
+
+    auto keys = area.removeFromBottom(keysHeight);
+    area.removeFromBottom(rule);
+    playArea = area.removeFromBottom(ui::PlayStrip::preferredHeight);
+    playStrip.setBounds(playArea);
+    area.removeFromBottom(rule);
     contentArea = area;
 
-    auto header = headerArea.reduced(16, 0);
-    if (PluginProcessor::isDevBuild)
-        header.removeFromRight(54);
-    tempoPill.setBounds(header.removeFromRight(132).withSizeKeepingCentre(132, 40));
-    header.removeFromRight(16);
-    genre.setBounds(header.removeFromRight(176).withSizeKeepingCentre(176, 30));
+    keysPanel.setBounds(keys.removeFromLeft(keysPanelWidth));
+    keys.removeFromLeft(rule);
+    keysCaption = keys.removeFromTop(keysCaptionHeight).reduced(24, 0);
+    keyboard.setBounds(keys.withTrimmedBottom(rule).withTrimmedRight(rule));
+    keyboard.setKeyWidth(static_cast<float>(keyboard.getWidth()) / 29.0f); // C1..C5: 29 white keys
 
-    auto toggle = characterArea.withLeft(characterArea.getRight() - 160).withSizeKeepingCentre(160, 30);
-    performButton.setBounds(toggle.removeFromLeft(80));
-    synthButton.setBounds(toggle);
+    auto header = headerArea.reduced(14, 0);
+    header.removeFromRight(26); // screw
+    tempoPill.setBounds(header.removeFromRight(178).withSizeKeepingCentre(178, 52));
+    header.removeFromRight(18);
+    genre.setBounds(header.removeFromRight(184).withSizeKeepingCentre(184, 34).translated(0, 9));
+
+    auto preset = presetArea.reduced(24, 0);
+    auto toggle = preset.removeFromRight(260).withSizeKeepingCentre(260, 42);
+    performButton.setBounds(toggle.removeFromLeft(130));
+    synthButton.setBounds(toggle.translated(-rule, 0).withWidth(130 + rule));
+    preset.removeFromLeft(100);
+    preset.removeFromRight(96);
+    presetDisplay = preset.withSizeKeepingCentre(preset.getWidth(), 42);
 
     performView.setBounds(contentArea);
-    synthScroller.setBounds(contentArea.withTrimmedRight(-10)); // the scroll bar sits in the margin
-    synthView.setSize(contentArea.getWidth(), juce::jmax(contentArea.getHeight(), synthView.heightNeeded()));
+    synthScroller.setBounds(contentArea);
+    const bool scrolls = synthView.heightNeeded() > contentArea.getHeight();
+    synthView.setSize(contentArea.getWidth() - (scrolls ? synthScroller.getScrollBarThickness() : 0),
+                      juce::jmax(contentArea.getHeight(), synthView.heightNeeded()));
 }
 
 } // namespace elementary

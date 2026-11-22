@@ -5,55 +5,50 @@
 namespace elementary::ui
 {
 
-// The tempo in the header. It follows the host; with no host tempo (the standalone
-// app) drag it up or down to set our own tempo, double-click for 145.
+// The tempo display in the header. It follows the host; with no host tempo (the
+// standalone app) drag it up or down to set our own tempo, double-click for 145.
 class TempoPill final : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    explicit TempoPill(juce::RangedAudioParameter& internalTempo)
+    TempoPill(juce::RangedAudioParameter& internalTempo, juce::String hostName)
         : tempo(internalTempo)
+        , host(std::move(hostName))
     {
         neverTakeFocus(*this);
     }
 
     void setState(double bpm, bool fromHost)
     {
-        const int rounded = juce::roundToInt(bpm);
-        if (rounded == shownBpm && fromHost == hostTempo)
+        const int tenths = juce::roundToInt(bpm * 10.0);
+        if (tenths == shownTenths && fromHost == hostTempo)
             return;
-        shownBpm = rounded;
+        shownTenths = tenths;
         hostTempo = fromHost;
         setMouseCursor(hostTempo ? juce::MouseCursor::NormalCursor : juce::MouseCursor::UpDownResizeCursor);
-        setTooltip(hostTempo ? "Tempo from the host"
+        setTooltip(hostTempo ? "Tempo from " + host
                              : "Drag up or down to set the tempo; double-click for 145");
         repaint();
     }
 
     void paint(juce::Graphics& g) override
     {
-        auto pill = getLocalBounds();
-        g.setColour(colours::cardInset);
-        g.fillRoundedRectangle(pill.toFloat(), 10.0f);
-        if (!hostTempo && isMouseOverOrDragging())
-        {
-            g.setColour(colours::title.withAlpha(0.4f));
-            g.drawRoundedRectangle(pill.toFloat().reduced(0.5f), 10.0f, 1.0f);
-        }
-        pill.reduce(12, 0);
-        g.setColour(hostTempo ? colours::liveDot : colours::quiet.withAlpha(0.5f));
-        g.fillEllipse(pill.removeFromLeft(8).withSizeKeepingCentre(8, 8).toFloat());
-        pill.removeFromLeft(8);
-        g.setColour(colours::text);
-        g.setFont(numberFont(16.0f, true));
-        g.drawText(juce::String(shownBpm), pill.removeFromLeft(36), juce::Justification::centredLeft);
-        g.setColour(colours::quiet);
-        g.setFont(uiFont(9.5f));
-        g.drawText("BPM", pill.removeFromTop(pill.getHeight() / 2 + 1), juce::Justification::bottomLeft);
-        g.drawText(hostTempo ? "from host" : "drag to set", pill, juce::Justification::topLeft);
-    }
+        const auto area = getLocalBounds();
+        drawLcd(g, area.toFloat());
+        auto inner = area.reduced(14, 6);
+        auto right = inner.removeFromRight(78);
+        g.setColour(colours::lcdInk);
+        g.setFont(font(26.0f, true));
+        g.drawText(juce::String(shownTenths / 10) + "." + juce::String(shownTenths % 10), inner,
+                   juce::Justification::centredLeft);
 
-    void mouseEnter(const juce::MouseEvent&) override { repaint(); }
-    void mouseExit(const juce::MouseEvent&) override { repaint(); }
+        drawPanelLabel(g, "BPM", right.removeFromTop(right.getHeight() / 2), juce::Justification::bottomLeft,
+                       10.5f, colours::lcdInk);
+        drawLed(g, right.removeFromLeft(8).withSizeKeepingCentre(8, 8).toFloat().translated(0.0f, -1.0f),
+                true, hostTempo ? colours::liveLed : colours::ledOn);
+        right.removeFromLeft(5);
+        drawPanelLabel(g, hostTempo ? host : juce::String("internal"), right.translated(0, -1),
+                       juce::Justification::centredLeft, 10.0f, colours::lcdInk);
+    }
 
     void mouseDown(const juce::MouseEvent&) override
     {
@@ -89,7 +84,8 @@ public:
 
 private:
     juce::RangedAudioParameter& tempo;
-    int shownBpm = 0;
+    juce::String host;
+    int shownTenths = 0;
     bool hostTempo = false;
     bool dragging = false;
     float dragStart = 145.0f;

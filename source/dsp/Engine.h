@@ -35,6 +35,10 @@ public:
     // The trance gate step playing now (0..31), or -1 when the gate is off. For the UI.
     int gateStep() const noexcept { return gate.step(); }
 
+    // The wheels as the engine last heard them (from the UI or a controller). For the UI.
+    float modWheel() const noexcept { return voices.modWheelValue(); }
+    float pitchBend() const noexcept { return voices.pitchBendNormalised(); }
+
 private:
     void computeModulation(int length, double ppqAtChunk, double ppqPerSample,
                            const EngineSettings& settings) noexcept;
