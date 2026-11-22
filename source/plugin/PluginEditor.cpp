@@ -8,12 +8,12 @@ namespace
 {
 
 constexpr int editorWidth = 1260;
-constexpr int editorHeight = 896;
+constexpr int editorHeight = 880;
 constexpr int margin = 16;
 constexpr int gap = 12;
 constexpr int headerHeight = 56;
 constexpr int characterHeight = 52;
-constexpr int keyboardHeight = 96;
+constexpr int keyboardHeight = 72;
 constexpr const char* viewProperty = "ui.view"; // saved with the project, like the parameters
 
 struct ElementTab
@@ -45,6 +45,8 @@ PluginEditor::PluginEditor(PluginProcessor& processorToEdit)
     , genreAttachment(processorToEdit.getParameters(), ids::genre, genre)
     , performView(processorToEdit.getParameters())
     , synthView(processorToEdit.getParameters())
+    , playStrip(processorToEdit.getParameters())
+    , tempoPill(*processorToEdit.getParameters().getParameter(ids::internalTempo))
     , keyboard(processorToEdit.getKeyboardState())
 {
     setLookAndFeel(&theme);
@@ -68,7 +70,15 @@ PluginEditor::PluginEditor(PluginProcessor& processorToEdit)
 
     performView.onOpenSynth = [this] { showView(true); };
     addChildComponent(performView);
-    addChildComponent(synthView);
+    // The Synth view scrolls when the window is shorter than it (the window becomes resizable in v1.0).
+    synthScroller.setViewedComponent(&synthView, false);
+    synthScroller.setScrollBarsShown(true, false);
+    synthScroller.setScrollBarThickness(8);
+    synthScroller.getVerticalScrollBar().setColour(juce::ScrollBar::thumbColourId,
+                                                   ui::colours::quiet.withAlpha(0.35f));
+    addChildComponent(synthScroller);
+    addAndMakeVisible(playStrip);
+    addAndMakeVisible(tempoPill);
 
     keyboard.setAvailableRange(24, 96);
     addAndMakeVisible(keyboard);
@@ -92,7 +102,7 @@ void PluginEditor::showView(bool synth)
 {
     synthShown = synth;
     performView.setVisible(!synth);
-    synthView.setVisible(synth);
+    synthScroller.setVisible(synth);
     performButton.setToggleState(!synth, juce::dontSendNotification);
     synthButton.setToggleState(synth, juce::dontSendNotification);
     processor.getParameters().state.setProperty(viewProperty, synth ? "synth" : "perform", nullptr);
@@ -128,20 +138,16 @@ void PluginEditor::timerCallback()
     snapshot.read(frame.effective, bpm);
     for (int i = 0; i < factors::numLinkables; ++i)
         frame.linked[static_cast<size_t>(i)] = snapshot.isLinked(factors::linkableAt(i));
+    frame.playStep = processor.getPlayStep();
+    frame.gateStep = processor.getGateStep();
+    playStrip.refresh(frame);
+    tempoPill.setState(bpm, processor.isTempoFromHost());
 
     if (synthShown)
         synthView.refresh(frame, true);
     else
         performView.refresh(frame, true);
 
-    const auto text = juce::String(juce::roundToInt(bpm));
-    const auto source = processor.isTempoFromHost() ? juce::String("from host") : juce::String("internal");
-    if (text != bpmText || source != bpmSource)
-    {
-        bpmText = text;
-        bpmSource = source;
-        repaint(headerArea);
-    }
     const auto character = factors::describe(frame.inputs);
     if (character != characterText)
     {
@@ -203,7 +209,7 @@ void PluginEditor::paint(juce::Graphics& g)
         g.drawText(active ? juce::String(elementTabs[i].role) : "soon", inner, juce::Justification::topLeft);
     }
 
-    // Tempo pill, right aligned
+    // DEV badge, right aligned (the tempo pill is its own component)
     auto right = headerArea.reduced(16, 0);
     if (PluginProcessor::isDevBuild)
     {
@@ -215,21 +221,6 @@ void PluginEditor::paint(juce::Graphics& g)
         g.drawText("DEV", badge, juce::Justification::centred);
         right.removeFromRight(10);
     }
-    auto pill = right.removeFromRight(132).withSizeKeepingCentre(132, 40);
-    g.setColour(colours::cardInset);
-    g.fillRoundedRectangle(pill.toFloat(), 10.0f);
-    pill.reduce(12, 0);
-    g.setColour(processor.isTempoFromHost() ? colours::liveDot : colours::quiet.withAlpha(0.5f));
-    g.fillEllipse(pill.removeFromLeft(8).withSizeKeepingCentre(8, 8).toFloat());
-    pill.removeFromLeft(8);
-    g.setColour(colours::text);
-    g.setFont(numberFont(16.0f, true));
-    g.drawText(bpmText, pill.removeFromLeft(36), juce::Justification::centredLeft);
-    g.setColour(colours::quiet);
-    g.setFont(uiFont(9.5f));
-    g.drawText("BPM", pill.removeFromTop(pill.getHeight() / 2 + 1), juce::Justification::bottomLeft);
-    g.drawText(bpmSource, pill, juce::Justification::topLeft);
-
     g.setColour(colours::quiet);
     g.setFont(uiFont(11.5f));
     g.drawText("Genre", genre.getBounds().withX(genre.getX() - 48).withWidth(42),
@@ -260,13 +251,16 @@ void PluginEditor::resized()
     keyboard.setBounds(area.removeFromBottom(keyboardHeight));
     keyboard.setKeyWidth(static_cast<float>(keyboard.getWidth()) /
                          43.0f); // C1..C7: 43 white keys fill the width
+    area.removeFromBottom(gap - 2);
+    playStrip.setBounds(area.removeFromBottom(ui::PlayStrip::preferredHeight));
     area.removeFromBottom(gap);
     contentArea = area;
 
     auto header = headerArea.reduced(16, 0);
     if (PluginProcessor::isDevBuild)
         header.removeFromRight(54);
-    header.removeFromRight(132 + 16);
+    tempoPill.setBounds(header.removeFromRight(132).withSizeKeepingCentre(132, 40));
+    header.removeFromRight(16);
     genre.setBounds(header.removeFromRight(176).withSizeKeepingCentre(176, 30));
 
     auto toggle = characterArea.withLeft(characterArea.getRight() - 160).withSizeKeepingCentre(160, 30);
@@ -274,7 +268,8 @@ void PluginEditor::resized()
     synthButton.setBounds(toggle);
 
     performView.setBounds(contentArea);
-    synthView.setBounds(contentArea);
+    synthScroller.setBounds(contentArea.withTrimmedRight(-10)); // the scroll bar sits in the margin
+    synthView.setSize(contentArea.getWidth(), juce::jmax(contentArea.getHeight(), synthView.heightNeeded()));
 }
 
 } // namespace elementary

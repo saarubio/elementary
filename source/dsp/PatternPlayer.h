@@ -26,8 +26,8 @@ public:
     void prepare(double newSampleRate) noexcept;
     void reset() noexcept;
 
-    void process(const juce::MidiBuffer& in, juce::MidiBuffer& out, int numSamples, const Transport& transport,
-                 const EngineSettings& settings) noexcept;
+    void process(const juce::MidiBuffer& in, juce::MidiBuffer& out, int numSamples,
+                 const Transport& transport, const EngineSettings& settings) noexcept;
 
     // The pattern step that last played (0..15), or -1 when idle. For the UI.
     int currentStep() const noexcept { return running ? lastPlayedStep : -1; }

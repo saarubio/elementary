@@ -18,6 +18,7 @@ constexpr int groupGap = 6;
 constexpr int columnPadding = 10;
 constexpr int columnHeaderHeight = 30;
 constexpr int columnGap = 8;
+constexpr int modRowHeight = 166;
 
 enum class Kind
 {
@@ -121,21 +122,6 @@ std::vector<ColumnSpec> columnTable()
     };
 }
 
-ColumnSpec modTable()
-{
-    using namespace ids;
-    std::vector<GroupSpec> lfos;
-    const char* names[numLfos] = {"LFO 1", "LFO 2", "LFO 3"};
-    for (int i = 0; i < numLfos; ++i)
-        lfos.push_back({names[i],
-                        {{lfoShape[i], "Shape", Kind::menu},
-                         {lfoRate[i], "Rate", Kind::menu},
-                         {lfoDepth[i], "Depth"},
-                         {lfoTarget[i], "Target", Kind::menu}},
-                        true});
-    return {"LFOs", "tempo-synced", colours::lfos, {lfos}};
-}
-
 int cellWidth(Kind kind)
 {
     return kind == Kind::menu ? menuWidth : knobWidth;
@@ -196,6 +182,8 @@ struct SynthView::Column
 };
 
 SynthView::SynthView(juce::AudioProcessorValueTreeState& parameters)
+    : gatePanel(parameters)
+    , lfoPanel(parameters)
 {
     neverTakeFocus(*this);
 
@@ -234,7 +222,8 @@ SynthView::SynthView(juce::AudioProcessorValueTreeState& parameters)
         return column;
     };
 
-    modRow = build(modTable(), 0);
+    addAndMakeVisible(gatePanel);
+    addAndMakeVisible(lfoPanel);
     const auto table = columnTable();
     for (size_t i = 0; i < table.size(); ++i)
         columns.push_back(build(table[i], static_cast<int>(i) + 1));
@@ -258,7 +247,8 @@ void SynthView::refresh(const Frame& frame, bool animate)
                         cell.menu->refresh(frame);
                 }
     };
-    refreshColumn(*modRow);
+    gatePanel.refresh(frame, animate);
+    lfoPanel.refresh(frame, animate);
     for (auto& column : columns)
         refreshColumn(*column);
 
@@ -285,7 +275,6 @@ void SynthView::paint(juce::Graphics& g)
         g.fillRoundedRectangle(column.bounds.toFloat(), 14.0f);
 
         auto header = column.bounds.reduced(columnPadding, 0).removeFromTop(columnHeaderHeight);
-        if (column.number > 0)
         {
             const auto badge = header.removeFromLeft(18).withSizeKeepingCentre(18, 18).toFloat();
             g.setColour(colours::text);
@@ -293,16 +282,6 @@ void SynthView::paint(juce::Graphics& g)
             g.setColour(juce::Colours::white);
             g.setFont(numberFont(10.5f, true));
             g.drawText(juce::String(column.number), badge, juce::Justification::centred);
-            header.removeFromLeft(8);
-        }
-        else
-        {
-            const auto badge = header.removeFromLeft(34).withSizeKeepingCentre(34, 16).toFloat();
-            g.setColour(colours::text);
-            g.fillRoundedRectangle(badge, 4.0f);
-            g.setColour(juce::Colours::white);
-            g.setFont(numberFont(9.0f, true));
-            g.drawText("MOD", badge, juce::Justification::centred);
             header.removeFromLeft(8);
         }
         g.setColour(colours::text);
@@ -334,14 +313,31 @@ void SynthView::paint(juce::Graphics& g)
             }
     };
 
-    paintColumn(*modRow);
     for (const auto& column : columns)
         paintColumn(*column);
 }
 
+int SynthView::heightNeeded() const
+{
+    int tallest = 0;
+    for (const auto& column : columns)
+    {
+        int height = columnHeaderHeight + columnPadding;
+        for (const auto& line : column->lines)
+        {
+            int lineHeight = 0;
+            for (const auto& group : line)
+                lineHeight = juce::jmax(lineHeight, group.height());
+            height += lineHeight + groupGap;
+        }
+        tallest = juce::jmax(tallest, height - groupGap);
+    }
+    return modRowHeight + columnGap + tallest;
+}
+
 void SynthView::resized()
 {
-    auto layoutColumn = [](Column& column, juce::Rectangle<int> bounds, bool spreadLine)
+    auto layoutColumn = [](Column& column, juce::Rectangle<int> bounds)
     {
         column.bounds = bounds;
         auto area = bounds.reduced(columnPadding, 0);
@@ -354,19 +350,12 @@ void SynthView::resized()
             auto lineArea = area.removeFromTop(lineHeight);
             area.removeFromTop(groupGap);
 
-            // Groups share the line; the last one (or each one, when spreading) takes the slack.
-            const int count = static_cast<int>(line.size());
-            int natural = 0;
-            for (const auto& group : line)
-                natural += group.width();
-            const int slack = juce::jmax(0, lineArea.getWidth() - natural - groupGap * (count - 1));
+            // Groups share the line; the last one takes the slack.
             for (size_t i = 0; i < line.size(); ++i)
             {
                 auto& group = line[i];
                 int width = group.width();
-                if (spreadLine)
-                    width += slack / count;
-                else if (i + 1 == line.size())
+                if (i + 1 == line.size())
                     width = lineArea.getWidth();
                 group.bounds = lineArea.removeFromLeft(width).withHeight(lineHeight);
                 lineArea.removeFromLeft(groupGap);
@@ -387,8 +376,10 @@ void SynthView::resized()
     };
 
     auto area = getLocalBounds();
-    const int modHeight = columnHeaderHeight + groupPadding * 2 + cellHeight + columnPadding;
-    layoutColumn(*modRow, area.removeFromTop(modHeight), true);
+    auto mod = area.removeFromTop(modRowHeight);
+    gatePanel.setBounds(mod.removeFromLeft(mod.getWidth() * 58 / 100));
+    mod.removeFromLeft(columnGap);
+    lfoPanel.setBounds(mod);
     area.removeFromTop(columnGap);
 
     // Natural widths, with any extra width shared out evenly.
@@ -399,7 +390,7 @@ void SynthView::resized()
     const int extra = juce::jmax(0, area.getWidth() - natural - columnGap * (count - 1)) / count;
     for (auto& column : columns)
     {
-        layoutColumn(*column, area.removeFromLeft(column->width() + extra), false);
+        layoutColumn(*column, area.removeFromLeft(column->width() + extra));
         area.removeFromLeft(columnGap);
     }
 }

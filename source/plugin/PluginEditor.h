@@ -4,7 +4,9 @@
 #include "ui/Controls.h"
 #include "ui/PerformView.h"
 #include "ui/PianoKeyboard.h"
+#include "ui/PlayStrip.h"
 #include "ui/SynthView.h"
+#include "ui/TempoPill.h"
 #include "ui/Theme.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -40,10 +42,13 @@ private:
 
     ui::PerformView performView;
     ui::SynthView synthView;
+    juce::Viewport synthScroller;
+    ui::PlayStrip playStrip;
+    ui::TempoPill tempoPill;
     ui::PianoKeyboard keyboard;
 
     bool synthShown = false;
-    juce::String bpmText, bpmSource, characterText;
+    juce::String characterText;
     juce::Rectangle<int> headerArea, characterArea, contentArea;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginEditor)

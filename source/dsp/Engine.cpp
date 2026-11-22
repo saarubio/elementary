@@ -49,7 +49,8 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
     const int numChannels = buffer.getNumChannels();
     const double ppqPerSample = transport.bpm / 60.0 / sampleRate;
 
-    masterGain.setTargetValue(juce::Decibels::decibelsToGain(settings.gainDb + settings.factorTrimDb, -48.0f));
+    masterGain.setTargetValue(
+        juce::Decibels::decibelsToGain(settings.gainDb + settings.factorTrimDb, -48.0f));
     voices.update(settings);
 
     auto event = midi.cbegin();

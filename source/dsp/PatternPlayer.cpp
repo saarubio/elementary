@@ -13,8 +13,8 @@ constexpr double slideOverlap = 0.03;    // a slide holds into the next step for
 
 bool isSeq(choices::PlayPattern pattern) noexcept
 {
-    return pattern == choices::PlayPattern::seqA || pattern == choices::PlayPattern::seqB
-           || pattern == choices::PlayPattern::seqC;
+    return pattern == choices::PlayPattern::seqA || pattern == choices::PlayPattern::seqB ||
+           pattern == choices::PlayPattern::seqC;
 }
 
 int patternIndex(choices::PlayPattern pattern) noexcept
@@ -120,9 +120,9 @@ void PatternPlayer::process(const juce::MidiBuffer& in, juce::MidiBuffer& out, i
     lastLatch = settings.play.latch;
 
     // A jump in time (loop, locate, start or stop): end what sounds and re-lock to the grid.
-    if (running && hasHistory
-        && (transport.playing != wasHostPlaying
-            || std::abs(transport.ppqAtStart - expectedPpq) > block.ppqPerSample * 4.0 + 1.0e-9))
+    if (running && hasHistory &&
+        (transport.playing != wasHostPlaying ||
+         std::abs(transport.ppqAtStart - expectedPpq) > block.ppqPerSample * 4.0 + 1.0e-9))
     {
         releaseAll(block, 0);
         const auto g = grid(settings);
@@ -213,8 +213,9 @@ void PatternPlayer::advanceTo(Block& block, int endSample) noexcept
         const double when = stepFirst ? nextStep : nextOff;
         // Host positions carry tiny rounding errors: a step due at 30000.0000001 samples plays at 30000.
         const int limit = juce::jmax(block.position, juce::jmin(endSample, block.lastSample));
-        const int sample = juce::jlimit(block.position, limit,
-                                        static_cast<int>(std::ceil((when - block.ppqStart) / block.ppqPerSample - 1.0e-4)));
+        const int sample =
+            juce::jlimit(block.position, limit,
+                         static_cast<int>(std::ceil((when - block.ppqStart) / block.ppqPerSample - 1.0e-4)));
         if (stepFirst)
         {
             ++lastStep;
@@ -235,7 +236,8 @@ void PatternPlayer::triggerStep(Block& block, std::int64_t index, int sample) no
 {
     const auto& s = *block.settings;
     const auto g = grid(s);
-    const auto step = static_cast<int>(index - StepGrid::floorDiv(index, patterns::numSteps) * patterns::numSteps);
+    const auto step =
+        static_cast<int>(index - StepGrid::floorDiv(index, patterns::numSteps) * patterns::numSteps);
     const double start = anchor + g.startOf(index);
     const double stepLength = g.startOf(index + 1) - g.startOf(index);
     lastPlayedStep = step;

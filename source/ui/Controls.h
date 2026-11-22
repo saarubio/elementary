@@ -20,7 +20,17 @@ struct Frame
     factors::Derived derived;
     dsp::EngineSettings effective; // every value as the engine will use it
     std::array<bool, factors::numLinkables> linked{};
+    int playStep = -1; // pattern step playing now, -1 when idle
+    int gateStep = -1; // trance gate step playing now, -1 when off
 };
+
+// Sets a parameter as one complete user gesture (for buttons and step clicks).
+inline void setAsGesture(juce::RangedAudioParameter& parameter, float plainValue)
+{
+    parameter.beginChangeGesture();
+    parameter.setValueNotifyingHost(parameter.convertTo0to1(plainValue));
+    parameter.endChangeGesture();
+}
 
 // Binds a control to one host parameter and, for Factor-driven parameters, to its
 // Link switch. Implements the ownership rule:
@@ -91,8 +101,9 @@ class Knob final : public juce::Component, public juce::SettableTooltipClient
 public:
     enum class Style
     {
-        synth,
-        shape
+        synth,  // label above, value below
+        shape,  // Shape strip card
+        compact // small knob with its value on the right, for one-line rows
     };
 
     Knob(juce::AudioProcessorValueTreeState& parameters, const char* parameterId, const juce::String& name,

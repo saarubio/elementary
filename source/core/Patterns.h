@@ -132,7 +132,8 @@ inline constexpr std::array<std::array<SeqPattern, 3>, 3> bassSeq{{
       seq("Rolling melody", "Walks up a minor third and fourth", ". 0! 0 0  . 0! 0 3  . 0! 0 0  . 5! 3 0")}},
     // Melodic techno: sparser, under the sidechain, with slides.
     {{seq("Driving", "Two 16ths after the kick", ". 0! 0 .  . 0! 0 .  . 0! 0 .  . 0! 0 ."),
-      seq("Slide groove", "Off-grid groove, slides into the third", ". 0! . 0  . 0! . 12  . 0! . 0  . 0~ 3! 0"),
+      seq("Slide groove", "Off-grid groove, slides into the third",
+          ". 0! . 0  . 0! . 12  . 0! . 0  . 0~ 3! 0"),
       seq("Sparse", "Long notes with slides and a fifth", ". . 0!~ 0  . . . 7  . . 0!~ 0  . 3 . 5")}},
     // Trance: the offbeat family.
     {{seq("Offbeat", "The classic offbeat 8th", ". . 0! .  . . 0! .  . . 0! .  . . 0! ."),

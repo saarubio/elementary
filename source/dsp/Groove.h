@@ -74,7 +74,8 @@ public:
         const int steps = s.steps == 32 ? 32 : 16;
         const double beatsPerSecond = juce::jmax(1.0e-6, ppqPerSample * sampleRate);
         const double stepSeconds = s.rateBeats / beatsPerSecond;
-        const auto minEdge = static_cast<float>(juce::jlimit(0.001, 0.5, 0.001 / stepSeconds)); // at least 1 ms
+        const auto minEdge =
+            static_cast<float>(juce::jlimit(0.001, 0.5, 0.001 / stepSeconds)); // at least 1 ms
         const float attack = juce::jmax(minEdge, s.attack * 0.5f);
         const float release = juce::jmax(minEdge, s.release * 0.5f);
 
@@ -89,7 +90,8 @@ public:
                 currentStep = step;
                 const float level = 0.5f * static_cast<float>(s.levels[static_cast<size_t>(step)]);
                 const auto phase = static_cast<float>(grid.phaseAt(beats, index));
-                const float shape = juce::jmin(1.0f, phase / attack) * juce::jmin(1.0f, (1.0f - phase) / release);
+                const float shape =
+                    juce::jmin(1.0f, phase / attack) * juce::jmin(1.0f, (1.0f - phase) / release);
                 const float gated = 1.0f - s.depth * (1.0f - level * shape);
                 target = 1.0f - s.mix * (1.0f - gated);
             }

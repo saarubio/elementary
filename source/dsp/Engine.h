@@ -1,8 +1,8 @@
 #pragma once
 
 #include "dsp/Effects.h"
-#include "dsp/Groove.h"
 #include "dsp/EngineSettings.h"
+#include "dsp/Groove.h"
 #include "dsp/Lfo.h"
 #include "dsp/VoiceManager.h"
 

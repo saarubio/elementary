@@ -309,6 +309,15 @@ void Knob::paint(juce::Graphics& g)
         return;
     }
 
+    if (style == Style::compact)
+    {
+        area.removeFromLeft(area.getHeight() + 4);
+        g.setFont(numberFont(10.5f));
+        g.setColour(colours::text.withAlpha(alpha));
+        g.drawText(shownText, area, juce::Justification::centredLeft);
+        return;
+    }
+
     g.setColour(colours::cardInset);
     g.fillRoundedRectangle(area.toFloat(), 10.0f);
 
@@ -339,6 +348,12 @@ void Knob::resized()
             linkButton->setBounds(area.getRight() - 12, area.getY() - 2, 12, 12);
         slider.setBounds(area.withSizeKeepingCentre(juce::jmin(area.getWidth(), area.getHeight()),
                                                     juce::jmin(area.getWidth(), area.getHeight())));
+        return;
+    }
+
+    if (style == Style::compact)
+    {
+        slider.setBounds(area.removeFromLeft(area.getHeight()).reduced(1));
         return;
     }
 
