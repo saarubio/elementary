@@ -60,6 +60,20 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         return;
 
     keyboardState.processNextMidiBuffer(midi, 0, numSamples, true);
+
+    // On-screen wheels: only changes are sent, so a controller's own wheels keep working.
+    if (const float pitch = screenPitch.load(); std::abs(pitch - sentPitch) > 1.0e-4f)
+    {
+        sentPitch = pitch;
+        midi.addEvent(juce::MidiMessage::pitchWheel(
+                          1, juce::jlimit(0, 16383, juce::roundToInt(8192.0f + pitch * 8191.0f))),
+                      0);
+    }
+    if (const float mod = screenMod.load(); mod >= 0.0f && std::abs(mod - sentMod) > 1.0e-4f)
+    {
+        sentMod = mod;
+        midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, juce::roundToInt(mod * 127.0f)), 0);
+    }
     // Musical time: Cubase's position while it plays, our own running clock otherwise.
     dsp::Transport transport;
     transport.bpm = juce::jlimit(20.0, 999.0, static_cast<double>(internalTempo->load()));
@@ -90,6 +104,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     engine.process(buffer, patternMidi, settings, transport);
     playStep.store(patternPlayer.currentStep());
     gateStep.store(engine.gateStep());
+    pitchWheelShown.store(engine.pitchBend());
+    modWheelShown.store(engine.modWheel());
 
     freeRunningPpq = transport.ppqAtStart + numSamples * transport.bpm / 60.0 / sampleRate;
     currentBpm.store(transport.bpm);

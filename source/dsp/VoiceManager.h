@@ -32,6 +32,7 @@ public:
         heldKeys.clear();
         sustainPedal = false;
         pitchWheel = 8192;
+        modWheel = 0.0f;
     }
 
     // Call once per chunk before handling MIDI.
@@ -51,11 +52,16 @@ public:
                 voices[static_cast<size_t>(i)].release();
     }
 
+    float pitchBendNormalised() const noexcept { return static_cast<float>(pitchWheel - 8192) / 8192.0f; }
+
     float pitchBendSemitones() const noexcept
     {
         const float normalised = static_cast<float>(pitchWheel - 8192) / 8192.0f;
         return normalised * static_cast<float>(settings != nullptr ? settings->bendRangeSemitones : 2);
     }
+
+    // The mod wheel (CC 1), 0..1. It opens the filter: up to +3 octaves of cutoff.
+    float modWheelValue() const noexcept { return modWheel; }
 
     void handle(const juce::MidiMessage& message) noexcept
     {
@@ -65,6 +71,8 @@ public:
             noteOff(message.getNoteNumber());
         else if (message.isPitchWheel())
             pitchWheel = message.getPitchWheelValue();
+        else if (message.isControllerOfType(1))
+            modWheel = static_cast<float>(message.getControllerValue()) / 127.0f;
         else if (message.isSustainPedalOn())
             sustainPedal = true;
         else if (message.isSustainPedalOff())
@@ -202,6 +210,7 @@ private:
     juce::uint32 counter = 0;
     int pitchWheel = 8192;
     bool sustainPedal = false;
+    float modWheel = 0.0f;
 };
 
 } // namespace elementary::dsp

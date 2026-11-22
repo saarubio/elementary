@@ -28,6 +28,7 @@ struct VoiceContext
     const EngineSettings* settings = nullptr;
     ModulationBuffers modulation;
     float pitchBendSemitones = 0.0f;
+    float modWheel = 0.0f; // 0..1, opens the filter
 };
 
 // Up to seven detuned copies of one oscillator, spread across the stereo field.
@@ -106,6 +107,8 @@ private:
 class Voice
 {
 public:
+    static constexpr float modWheelOctaves = 3.0f;
+
     int note = -1;
     bool keyDown = false;   // the key is physically held
     bool sustained = false; // released while the sustain pedal was down
@@ -229,7 +232,7 @@ public:
             float pitch = currentNote + driftSemitones + context.pitchBendSemitones + mod.pitchSemitones[i];
             float oscMix = mod.oscMix[i];
             float noiseLevel = s.noiseLevel;
-            float cutoffOctaves = mod.cutoffOctaves[i];
+            float cutoffOctaves = mod.cutoffOctaves[i] + context.modWheel * modWheelOctaves;
             switch (s.modTarget)
             {
             case choices::ModEnvTarget::pitch:
