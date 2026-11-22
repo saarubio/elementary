@@ -58,11 +58,15 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     dsp::Transport transport;
     transport.bpm = fallbackBpm;
     bool hostPlaying = false;
+    bool hostTempo = false;
     if (auto* hostPlayHead = getPlayHead())
         if (const auto position = hostPlayHead->getPosition())
         {
             if (const auto bpm = position->getBpm(); bpm && *bpm > 0.0)
+            {
                 transport.bpm = *bpm;
+                hostTempo = true;
+            }
             if (const auto ppq = position->getPpqPosition(); ppq && position->getIsPlaying())
             {
                 transport.ppqAtStart = *ppq;
@@ -78,6 +82,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     freeRunningPpq = transport.ppqAtStart + numSamples * transport.bpm / 60.0 / sampleRate;
     currentBpm.store(transport.bpm);
+    tempoFromHost.store(hostTempo);
 }
 
 double PluginProcessor::getTailLengthSeconds() const
