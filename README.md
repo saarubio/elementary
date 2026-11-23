@@ -4,8 +4,8 @@ A synth built around musical roles instead of presets. Pick an element
 (Bassline, Acid, Lead, Pad), shape it with five high-level Factors, and open
 the full synth only when you want to.
 
-Status: **v0.9, the phase pass** (phase control everywhere, 2x oversampled oscillators and
-filter, Health and Match scores in the Lab). Five Bassline Factors drive the Shape knobs and
+Status: **v0.10** (random start phase and a wave display per oscillator, after the v0.9
+phase pass: 2x oversampled oscillators and filter, Health and Match scores in the Lab). Five Bassline Factors drive the Shape knobs and
 more; the Synth view shows the whole synth as a signal flow with a trance gate;
 the play strip plays hand-made SEQ and ARP patterns from the key you hold.
 
