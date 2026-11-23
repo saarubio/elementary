@@ -4,13 +4,15 @@
 
 #include <juce_core/juce_core.h>
 
+#include <array>
 #include <cmath>
 
 namespace elementary::dsp
 {
 
 // Band-limited oscillator. Saw and square use PolyBLEP to suppress aliasing;
-// triangle and sine are naturally soft enough without it.
+// triangle and sine are naturally soft enough without it. Voices run it at twice the
+// host rate and decimate (HalfBandDecimator), which pushes aliasing down another ~18 dB.
 class Oscillator
 {
 public:
@@ -69,6 +71,73 @@ private:
     double phase = 0.0;
     double increment = 0.0;
 };
+
+// Halves the rate of a 2x-oversampled signal (v0.9). A 39-tap half-band FIR: flat to
+// 20 kHz, at least 59 dB down from 28 kHz at a 48 kHz host rate. Only the centre tap and
+// the taps an odd distance from it are non-zero. Delay: 9.5 output samples.
+class HalfBandDecimator
+{
+public:
+    static constexpr int length = 39;
+    static constexpr int centre = length / 2;
+
+    void reset() noexcept
+    {
+        history.fill(0.0f);
+        position = 0;
+    }
+
+    // Takes two consecutive input samples (older first) and returns one output sample.
+    float process(float first, float second) noexcept
+    {
+        push(first);
+        push(second);
+
+        // window[j] = history[position + j], oldest first; the copy at +length keeps it contiguous.
+        const float* window = history.data() + position;
+        float out = centreTap * window[centre];
+        for (size_t k = 0; k < sideTaps.size(); ++k)
+        {
+            const auto offset = static_cast<int>(2 * k + 1);
+            out += sideTaps[k] * (window[centre - offset] + window[centre + offset]);
+        }
+        return out;
+    }
+
+private:
+    void push(float sample) noexcept
+    {
+        history[static_cast<size_t>(position)] = sample;
+        history[static_cast<size_t>(position + length)] = sample;
+        position = position + 1 == length ? 0 : position + 1;
+    }
+
+    static constexpr float centreTap = 0.5005095691f;
+    static constexpr std::array<float, 10> sideTaps = {
+        0.3168701155f,  -0.1010074180f, 0.0553677174f,  -0.0344294040f, 0.0221346215f,
+        -0.0141179433f, 0.0087051198f,  -0.0050498376f, 0.0026682817f,  -0.0013960377f};
+    std::array<float, 2 * length> history{};
+    int position = 0;
+};
+
+// Where a wave crosses zero going up, as a phase: the Phase knob's 0 degrees, so a note that
+// starts at 0 degrees starts from silence instead of with a step. (Square has no zero
+// crossing; it starts at the top.)
+inline double zeroCrossingPhase(choices::OscWave wave) noexcept
+{
+    switch (wave)
+    {
+    case choices::OscWave::saw:
+    case choices::OscWave::supersaw:
+        return 0.5;
+    case choices::OscWave::triangle:
+        return 0.75;
+    case choices::OscWave::square:
+    case choices::OscWave::sine:
+        break;
+    }
+    return 0.0;
+}
 
 // Maps a sub-oscillator wave to the matching oscillator shape.
 inline choices::OscWave toOscWave(choices::SubWave wave) noexcept

@@ -41,13 +41,14 @@ public:
     float pitchBend() const noexcept { return voices.pitchBendNormalised(); }
 
 private:
-    void computeModulation(int length, double ppqAtChunk, double ppqPerSample,
-                           const EngineSettings& settings) noexcept;
+    void computeModulation(int length, double ppqAtChunk, double ppqPerSample, const EngineSettings& settings,
+                           const juce::MidiBuffer& midi, int chunkStart) noexcept;
     void applyEffects(int length, double bpm, const EngineSettings& settings) noexcept;
 
     double sampleRate = 44100.0;
     VoiceManager voices;
     std::array<Lfo, 3> lfos;
+    double noteStartPpq = 0.0; // where the latest note started, for retriggered LFOs
     TranceGate gate;
     Duck duck;
 
@@ -58,6 +59,7 @@ private:
     PlateReverb reverb;
     SpaceDucker ducker;
     Equaliser equaliser;
+    LowMono lowMono;
     juce::SmoothedValue<float> masterGain;
 
     std::vector<float> left, right, dryLeft, dryRight;

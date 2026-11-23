@@ -19,6 +19,7 @@ inline constexpr int introducedIn_0_3 = 3;
 inline constexpr int introducedIn_0_4 = 4;
 inline constexpr int introducedIn_0_6 = 6;
 inline constexpr int introducedIn_0_7 = 7;
+inline constexpr int introducedIn_0_9 = 9;
 
 // Master (v0.1)
 inline constexpr const char* masterGain = "master.gain";
@@ -157,5 +158,15 @@ inline constexpr const char* spaceDuck = "fx.space.duck"; // delay and reverb di
 
 // v0.7: the ARP octave range
 inline constexpr const char* arpOctaves = "play.arpOctaves";
+
+// v0.9: phase
+inline constexpr const char* osc1PhaseReset = "osc1.phaseReset"; // on: every note starts at osc1.phase
+inline constexpr const char* osc1Phase = "osc1.phase";           // degrees
+inline constexpr const char* osc2PhaseReset = "osc2.phaseReset";
+inline constexpr const char* osc2Phase = "osc2.phase";
+inline constexpr const char* lfoRetrigger[numLfos] = {"lfo1.retrigger", "lfo2.retrigger", "lfo3.retrigger"};
+inline constexpr const char* lfoPhase[numLfos] = {"lfo1.phase", "lfo2.phase", "lfo3.phase"};
+inline constexpr const char* lowMono = "fx.lowMono";     // Hz, 0 = off
+inline constexpr const char* duckOffset = "duck.offset"; // ms
 
 } // namespace elementary::ids

@@ -51,10 +51,12 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     sustain = get(ids::shapeSustain);
     release = get(ids::shapeRelease);
 
-    osc1 = {get(ids::osc1Wave),  get(ids::osc1Octave), get(ids::osc1Semi),   get(ids::osc1Fine),
-            get(ids::osc1Level), get(ids::osc1Unison), get(ids::osc1Detune), get(ids::osc1Width)};
-    osc2 = {get(ids::osc2Wave),  get(ids::osc2Octave), get(ids::osc2Semi),   get(ids::osc2Fine),
-            get(ids::osc2Level), get(ids::osc2Unison), get(ids::osc2Detune), get(ids::osc2Width)};
+    osc1 = {get(ids::osc1Wave),       get(ids::osc1Octave), get(ids::osc1Semi),   get(ids::osc1Fine),
+            get(ids::osc1Level),      get(ids::osc1Unison), get(ids::osc1Detune), get(ids::osc1Width),
+            get(ids::osc1PhaseReset), get(ids::osc1Phase)};
+    osc2 = {get(ids::osc2Wave),       get(ids::osc2Octave), get(ids::osc2Semi),   get(ids::osc2Fine),
+            get(ids::osc2Level),      get(ids::osc2Unison), get(ids::osc2Detune), get(ids::osc2Width),
+            get(ids::osc2PhaseReset), get(ids::osc2Phase)};
 
     subWave = get(ids::subWave);
     subOctave = get(ids::subOctave);
@@ -83,8 +85,8 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     bendRange = get(ids::voiceBendRange);
 
     for (size_t i = 0; i < lfos.size(); ++i)
-        lfos[i] = {get(ids::lfoShape[i]), get(ids::lfoRate[i]), get(ids::lfoDepth[i]),
-                   get(ids::lfoTarget[i])};
+        lfos[i] = {get(ids::lfoShape[i]),  get(ids::lfoRate[i]),      get(ids::lfoDepth[i]),
+                   get(ids::lfoTarget[i]), get(ids::lfoRetrigger[i]), get(ids::lfoPhase[i])};
 
     driveType = get(ids::driveType);
     driveAmount = get(ids::driveAmount);
@@ -128,6 +130,8 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     delayPingPong = get(ids::delayPingPong);
     spaceDuck = get(ids::spaceDuck);
     arpOctaves = get(ids::arpOctaves);
+    lowMono = get(ids::lowMono);
+    duckOffset = get(ids::duckOffset);
 }
 
 factors::Inputs ParameterSnapshot::factorInputs(double bpm) const noexcept
@@ -169,6 +173,8 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm) const noexcept
         o.unison = asInt(v.unison);
         o.detuneCents = asFloat(v.detune);
         o.width = asFloat(v.width);
+        o.resetPhase = asFloat(v.phaseReset) >= 0.5f;
+        o.phase = asFloat(v.phase) / 360.0f;
     };
     readOscillator(osc1, s.osc1);
     readOscillator(osc2, s.osc2);
@@ -205,6 +211,8 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm) const noexcept
         s.lfos[i].beats = beatsFor(lfoRates, lfos[i].rate);
         s.lfos[i].depth = asFloat(lfos[i].depth);
         s.lfos[i].target = asEnum<LfoTarget>(lfos[i].target);
+        s.lfos[i].retrigger = asFloat(lfos[i].retrigger) >= 0.5f;
+        s.lfos[i].phase = asFloat(lfos[i].phase) / 360.0f;
     }
 
     s.driveType = asEnum<DriveType>(driveType);
@@ -225,6 +233,7 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm) const noexcept
     s.mobileAmount = asFloat(mobile);
     s.delayPingPong = asFloat(delayPingPong) >= 0.5f;
     s.spaceDuck = asFloat(spaceDuck);
+    s.lowMonoHz = asFloat(lowMono);
 
     s.element = asEnum<Element>(element);
     s.genre = asEnum<Genre>(genre);
@@ -234,6 +243,7 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm) const noexcept
     s.play.swing = asFloat(playSwing);
     s.play.arpOctaves = 1 + juce::jlimit(0, 2, asInt(arpOctaves));
     s.duckAmount = asFloat(duck);
+    s.duckOffsetMs = asFloat(duckOffset);
     s.gate.on = asFloat(gateOn) >= 0.5f;
     s.gate.steps = 16 << juce::jlimit(0, 2, asInt(gateSteps)); // 16, 32 or 64
     s.gate.rateBeats = beatsFor(gateRates, gateRate);
@@ -282,7 +292,6 @@ void ParameterSnapshot::applyFactors(dsp::EngineSettings& s, double bpm) const n
         anyLinked = anyLinked || isLinked(factors::linkableAt(i));
     s.factorTrimDb = anyLinked ? derived.trimDb : 0.0f;
     s.driftCents = anyLinked ? derived.driftCents : 0.0f;
-    s.resetPhaseOnNote = anyLinked && derived.resetPhase;
 }
 
 } // namespace elementary

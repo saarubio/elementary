@@ -73,7 +73,6 @@ struct Derived
     std::array<float, numLinkables> values{}; // plain parameter units (Hz, ms, 0..1, menu index)
     float trimDb = 0.0f;                      // loudness compensation, always applied
     float driftCents = 0.0f;                  // analog pitch drift per note (classic production)
-    bool resetPhase = false;                  // identical attack on every note (modern production)
 
     float operator[](Linkable linkable) const noexcept { return values[static_cast<size_t>(linkable)]; }
 };

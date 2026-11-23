@@ -126,20 +126,24 @@ class Duck
 public:
     void prepare(double newSampleRate) noexcept
     {
+        sampleRate = newSampleRate;
         smoothing = static_cast<float>(1.0 - std::exp(-1.0 / (0.0005 * newSampleRate)));
         gain = 1.0f;
     }
 
     void reset() noexcept { gain = 1.0f; }
 
-    void process(float* left, float* right, int length, double ppqStart, double ppqPerSample,
-                 float amount) noexcept
+    // offsetMs (v0.9) moves the dip after (+) or before (-) the beat, to sit with a kick
+    // that is not exactly on the grid.
+    void process(float* left, float* right, int length, double ppqStart, double ppqPerSample, float amount,
+                 float offsetMs) noexcept
     {
         if (amount < 0.0005f && std::abs(gain - 1.0f) < 1.0e-5f)
             return;
+        const double offsetBeats = offsetMs * 0.001 * sampleRate * ppqPerSample;
         for (int i = 0; i < length; ++i)
         {
-            const double beats = ppqStart + i * ppqPerSample;
+            const double beats = ppqStart + i * ppqPerSample - offsetBeats;
             const auto phase = static_cast<float>(beats - std::floor(beats));
             // Down within a few ms of the beat, then back up over about a third of it.
             const float dip = phase < 0.01f ? phase / 0.01f : std::exp(-(phase - 0.01f) / 0.13f);
@@ -151,6 +155,7 @@ public:
     }
 
 private:
+    double sampleRate = 44100.0;
     float smoothing = 0.05f;
     float gain = 1.0f;
 };
