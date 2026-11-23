@@ -2,6 +2,42 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v0.9.0 (the phase pass, and the Lab's bottom line)
+
+- **Every note can start the same way.** Each oscillator has a **RESET** switch (on by default)
+  and a **Phase** knob: with RESET on, every note starts at that point of the wave, so attacks are
+  identical (measured: bit-identical). 0 degrees is where the wave rises through zero, so a note
+  starts from silence instead of with a step. RESET off = free-running, every note a little
+  different, like analog. Unison voices start at fixed offsets from each other.
+- **The sub is locked to Osc 1**: it starts at the same point of its own cycle, so the low end
+  adds up the same way on every note.
+- **Production no longer switches phase reset** (it was hidden: modern = reset). It still sets
+  the analog drift. The RESET switches own phase now.
+- **LFO RTRG and Phase**: each LFO can restart on every note (instead of following the bar),
+  and its Phase knob sets where in the cycle it starts.
+- **Low mono** (Master, default 120 Hz): everything below is mono (24 dB/oct on the side signal
+  only). Wide unison no longer thins out or cancels in the low end. 0 = off.
+- **Duck Nudge** (play strip): moves the duck up to 20 ms earlier or 40 ms later than the beat,
+  to sit with a kick that is not exactly on the grid.
+- **Less aliasing**: oscillators, noise and filter run at twice the sample rate, then a 39-tap
+  half-band filter brings them back. A saw at 2.6 kHz through the ladder: -32 dB -> -42 dB
+  (target -40). Costs about 40% more CPU per voice (16 voices of dual supersaw: ~18% -> ~25% of
+  one core); a mono bass stays around 2%.
+- **Fix found by the Lab**: the filter and mod envelopes started each new note where the previous
+  note had left them, so the first note opened differently from the rest.
+- **LAB: Health and Match scores** at the top of the Lab, each out of 100 with the reasons it is
+  not 100 and the panel to look at.
+  - Health = is anything broken: aliasing (25), clicks away from note starts (15), a stereo sub
+    (15), note starts that differ when nothing should vary them (15), envelope timing (10),
+    zipper noise (10), DC and overs (10). Taste is not judged: a fuzzy, squeaky patch can score
+    100, and choices (free phase, drift, noise, accents, a bar-locked LFO) are left out, not marked
+    down. The self-tests now run when the Lab opens and every 3 s, so Health follows the knobs.
+  - Match = how close to the reference track: tone by octave (45), punch (20), low-end mono (15),
+    width (20). Loudness is shown but not scored: one synth is never as loud as a mastered mix.
+- New parameters (v0.9 version hint, appended): Osc 1/2 Phase Reset and Phase, LFO 1-3
+  Retrigger and Phase, Low Mono, Duck Nudge. Existing projects load, but sound different where the
+  new defaults apply (phase reset on, low mono at 120 Hz): sound is frozen only from v1.0.
+
 ## v0.8.0 (the Lab, Elementary Dev only)
 
 - **LAB view** (third switch next to Perform and Synth, dev build only; the stable plugin does

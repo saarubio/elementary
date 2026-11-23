@@ -50,6 +50,9 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
   offline renders.
 - Parameter changes are smoothed so automation never clicks.
 - Output only: mono or stereo. Zero latency. The tail length is reported.
+  (The oscillators run at twice the rate, v0.9; the half-band filter that brings
+  them back adds 0.2 ms between a note-on and its sound, too little to report or
+  compensate, and the same in real time and offline.)
 
 ## 5. Tempo and transport
 
@@ -59,7 +62,8 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
 - Patterns use the host's grid while it plays. A loop, locate, start or stop
   ends every pattern note first, so no note is ever left hanging.
 - Anything rhythmic (arp, sequencer, gate, LFOs) locks to the host's beat
-  position, so bouncing and real-time playback sound identical.
+  position, so bouncing and real-time playback sound identical. A retriggered
+  LFO (v0.9) restarts at each note start instead, which is just as repeatable.
 
 ## 6. Manual check before each version is tagged
 
