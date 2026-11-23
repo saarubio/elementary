@@ -67,7 +67,7 @@ private:
     void stop(Block& block, int sample) noexcept;
     void releaseAll(Block& block, int sample) noexcept;
     void noteOff(Block& block, int note, int sample) noexcept;
-    int collectTones(int* tones, int* played) const noexcept;
+    int collectTones(int* tones, int* played, bool impliedChord) const noexcept;
     int rootNote(int& velocity) const noexcept;
     StepGrid grid(const EngineSettings& settings) const noexcept { return {0.25, settings.play.swing}; }
     double beatsAt(const Block& block, int sample) const noexcept

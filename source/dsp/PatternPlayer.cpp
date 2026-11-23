@@ -31,6 +31,7 @@ int patternIndex(choices::PlayPattern pattern) noexcept
     case choices::PlayPattern::arpC:
         return 2;
     case choices::PlayPattern::off:
+    case choices::PlayPattern::arpPlain:
         break;
     }
     return 0;
@@ -262,14 +263,17 @@ void PatternPlayer::triggerStep(Block& block, std::int64_t index, int sample) no
     }
     else
     {
-        const auto& arp = patterns::arpPattern(s.element, s.genre, patternIndex(s.play.pattern));
+        const bool plain = s.play.pattern == choices::PlayPattern::arpPlain;
+        const auto& arp = plain ? patterns::plainArp
+                                : patterns::arpPattern(s.element, s.genre, patternIndex(s.play.pattern));
         const auto& arpStep = arp.steps[static_cast<size_t>(step)];
         if (!arpStep.on)
             return;
         std::array<int, maxHeld + 2> tones{};
         std::array<int, maxHeld + 2> played{};
-        const int count = collectTones(tones.data(), played.data());
-        note = patterns::arpNote(arp.order, tones.data(), played.data(), count, arpCounter++);
+        const int count = collectTones(tones.data(), played.data(), !plain);
+        note =
+            patterns::arpNote(arp.order, tones.data(), played.data(), count, arpCounter++, s.play.arpOctaves);
         accent = arpStep.accent;
     }
 
@@ -391,11 +395,11 @@ void PatternPlayer::releaseAll(Block& block, int sample) noexcept
         }
 }
 
-int PatternPlayer::collectTones(int* tones, int* played) const noexcept
+int PatternPlayer::collectTones(int* tones, int* played, bool impliedChord) const noexcept
 {
     if (numHeld == 0)
         return 0;
-    if (numHeld == 1)
+    if (numHeld == 1 && impliedChord)
     {
         // One key: its fifth and octave make the chord.
         const int root = held[0].note;

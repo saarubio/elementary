@@ -147,9 +147,12 @@ enum class PlayPattern
     seqC,
     arpA,
     arpB,
-    arpC
+    arpC,
+    arpPlain // v0.7
 };
-inline const juce::StringArray playPatternNames{"Off", "SEQ A", "SEQ B", "SEQ C", "ARP A", "ARP B", "ARP C"};
+inline const juce::StringArray playPatternNames{"Off",   "SEQ A", "SEQ B", "SEQ C",
+                                                "ARP A", "ARP B", "ARP C", "ARP Plain"}; // append only
+inline const juce::StringArray arpOctaveNames{"1 oct", "2 oct", "3 oct"};
 
 enum class GateLevel
 {

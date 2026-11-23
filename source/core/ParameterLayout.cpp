@@ -265,6 +265,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.addBool(ids::delayPingPong, "Delay Ping-Pong", true);
     b.addFloat(ids::spaceDuck, "Space Duck", Range(0.0f, 1.0f), 0.3f, formatPercent);
 
+    // ---- v0.7: ARP octave range ("ARP Plain" was appended to the Pattern menu) ----
+    b.setVersion(ids::introducedIn_0_7);
+    b.addChoice(ids::arpOctaves, "ARP Octaves", arpOctaveNames, 0);
+
     return b.take();
 }
 

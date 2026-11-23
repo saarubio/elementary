@@ -45,6 +45,7 @@ struct PlaySettings
     bool latch = false;
     float length = 0.6f; // of a step
     float swing = 0.0f;
+    int arpOctaves = 1; // 1..3
 };
 
 struct EngineSettings
