@@ -20,6 +20,7 @@ set(ELEMENTARY_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/Controls.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/KeysPanel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/ModRow.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../source/ui/OscDisplay.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/PerformView.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/PlayStrip.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/SynthView.cpp

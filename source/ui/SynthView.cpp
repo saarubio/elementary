@@ -18,6 +18,8 @@ constexpr int groupGap = 6; // a rule runs through the middle of this gap
 constexpr int columnPadding = 10;
 constexpr int columnHeaderHeight = 44;
 constexpr int modRowHeight = 200;
+constexpr int displayRowHeight = 40; // the oscillator wave display and its Wave menu
+constexpr int displayGap = 4;
 
 enum class Kind
 {
@@ -40,6 +42,8 @@ struct GroupSpec
     const char* toggleId = nullptr;    // an on/off switch under the inline name (Delay: Ping-pong),
     const char* toggleLabel = nullptr; // or beside the title (Osc: phase reset)
     const char* toggleTooltip = nullptr;
+    const char* waveId = nullptr; // a row above the cells: this Wave menu and the wave display
+    int oscillator = 0;           // which oscillator the display shows (1 or 2)
 };
 
 struct ColumnSpec
@@ -59,35 +63,39 @@ std::vector<ColumnSpec> columnTable()
          "VCO",
          colours::oscillators,
          {{{"Osc 1",
-            {{osc1Wave, "Wave", menu},
-             {osc1Octave, "Octave"},
+            {{osc1Octave, "Octave"},
              {osc1Semi, "Semi"},
              {osc1Fine, "Fine"},
              {osc1Level, "Level"},
              {osc1Unison, "Unison"},
              {osc1Detune, "Detune"},
              {osc1Width, "Width"},
-             {osc1Phase, "Phase"}},
+             {osc1Phase, "Phase"},
+             {osc1PhaseRandom, "Rand"}},
             false,
             osc1PhaseReset,
             "RESET",
-            "Reset: every note starts at the Phase knob, identical every time. Off: free-running, "
-            "every note a little different, like analog"}},
+            "Reset: every note starts at the Phase knob (spread by Rand). Off: free-running, "
+            "every note a little different, like analog",
+            osc1Wave,
+            1}},
           {{"Osc 2",
-            {{osc2Wave, "Wave", menu},
-             {osc2Octave, "Octave"},
+            {{osc2Octave, "Octave"},
              {osc2Semi, "Semi"},
              {osc2Fine, "Fine"},
              {osc2Level, "Level"},
              {osc2Unison, "Unison"},
              {osc2Detune, "Detune"},
              {osc2Width, "Width"},
-             {osc2Phase, "Phase"}},
+             {osc2Phase, "Phase"},
+             {osc2PhaseRandom, "Rand"}},
             false,
             osc2PhaseReset,
             "RESET",
-            "Reset: every note starts at the Phase knob, identical every time. Off: free-running, "
-            "every note a little different, like analog"}},
+            "Reset: every note starts at the Phase knob (spread by Rand). Off: free-running, "
+            "every note a little different, like analog",
+            osc2Wave,
+            2}},
           {{"Sub", {{subWave, "Wave", menu}, {subOctave, "Octave", menu}, {subLevel, "Level"}}},
            {"Noise", {{noiseType, "Type", menu}, {noiseLevel, "Level"}, {noiseHighPass, "Hi-pass"}}}}}},
         {"FILTER",
@@ -164,6 +172,9 @@ struct SynthView::Group
     bool inlineName = false;
     std::unique_ptr<juce::TextButton> toggle;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> toggleAttachment;
+    std::unique_ptr<Menu> waveMenu;
+    std::unique_ptr<OscDisplay> display;
+    int oscillator = 0;
     std::vector<Cell> cells;
     juce::Rectangle<int> bounds;
 
@@ -177,7 +188,8 @@ struct SynthView::Group
 
     int height() const
     {
-        return groupPadding * 2 + cellHeight + (inlineName || name.isEmpty() ? 0 : groupTitleHeight);
+        return groupPadding * 2 + cellHeight + (inlineName || name.isEmpty() ? 0 : groupTitleHeight) +
+               (display != nullptr ? displayRowHeight + displayGap : 0);
     }
 };
 
@@ -237,6 +249,17 @@ SynthView::SynthView(juce::AudioProcessorValueTreeState& parameters)
                             parameters, groupSpec.toggleId, *group.toggle);
                     addAndMakeVisible(*group.toggle);
                 }
+                if (groupSpec.waveId != nullptr)
+                {
+                    group.waveMenu = std::make_unique<Menu>(parameters, groupSpec.waveId, "Wave", false);
+                    group.display = std::make_unique<OscDisplay>();
+                    group.display->setTooltip(
+                        "One cycle of the wave from 0 degrees. Orange: where every note starts; shaded: the "
+                        "range Rand spreads it over");
+                    group.oscillator = groupSpec.oscillator;
+                    addAndMakeVisible(*group.waveMenu);
+                    addAndMakeVisible(*group.display);
+                }
                 for (const auto& cellSpec : groupSpec.cells)
                 {
                     auto& cell = group.cells.emplace_back();
@@ -261,6 +284,10 @@ SynthView::SynthView(juce::AudioProcessorValueTreeState& parameters)
                         osc1Phase = cell.knob.get();
                     if (juce::String(cellSpec.id) == ids::osc2Phase)
                         osc2Phase = cell.knob.get();
+                    if (juce::String(cellSpec.id) == ids::osc1PhaseRandom)
+                        osc1Random = cell.knob.get();
+                    if (juce::String(cellSpec.id) == ids::osc2PhaseRandom)
+                        osc2Random = cell.knob.get();
                 }
             }
         }
@@ -284,6 +311,13 @@ void SynthView::refresh(const Frame& frame, bool animate)
     {
         for (auto& line : column.lines)
             for (auto& group : line)
+            {
+                if (group.waveMenu != nullptr)
+                {
+                    group.waveMenu->refresh(frame);
+                    group.display->refresh(group.oscillator == 1 ? frame.effective.osc1
+                                                                 : frame.effective.osc2);
+                }
                 for (auto& cell : group.cells)
                 {
                     if (cell.knob != nullptr)
@@ -291,6 +325,7 @@ void SynthView::refresh(const Frame& frame, bool animate)
                     else
                         cell.menu->refresh(frame);
                 }
+            }
     };
     gatePanel.refresh(frame, animate);
     lfoPanel.refresh(frame, animate);
@@ -311,19 +346,22 @@ void SynthView::refresh(const Frame& frame, bool animate)
     updateUnison(osc1Unison, frame.effective.osc1.wave);
     updateUnison(osc2Unison, frame.effective.osc2.wave);
 
-    // The Phase knob only matters when the oscillator resets.
-    auto updatePhase = [](Knob* knob, bool resets)
+    // Phase and Rand only matter when the oscillator resets.
+    auto updatePhase = [](Knob* knob, bool resets, const char* tooltip)
     {
         if (knob != nullptr && knob->isEnabled() != resets)
         {
             knob->setEnabled(resets);
             knob->setAlpha(resets ? 1.0f : 0.4f);
-            knob->setTooltip(resets ? "Where in the wave every note starts"
-                                    : "Free-running: turn RESET on to choose the start phase");
+            knob->setTooltip(resets ? tooltip : "Free-running: turn RESET on to choose the start phase");
         }
     };
-    updatePhase(osc1Phase, frame.effective.osc1.resetPhase);
-    updatePhase(osc2Phase, frame.effective.osc2.resetPhase);
+    constexpr auto phaseTip = "Where in the wave every note starts (0 = rising through zero)";
+    constexpr auto randomTip = "Moves each note's start by a random amount around Phase: 100% = anywhere";
+    updatePhase(osc1Phase, frame.effective.osc1.resetPhase, phaseTip);
+    updatePhase(osc2Phase, frame.effective.osc2.resetPhase, phaseTip);
+    updatePhase(osc1Random, frame.effective.osc1.resetPhase, randomTip);
+    updatePhase(osc2Random, frame.effective.osc2.resetPhase, randomTip);
 }
 
 void SynthView::paint(juce::Graphics& g)
@@ -442,6 +480,16 @@ void SynthView::resized()
                     cells.removeFromLeft(inlineNameWidth);
                 else if (group.name.isNotEmpty())
                     cells.removeFromTop(groupTitleHeight);
+                if (group.display != nullptr)
+                {
+                    auto row =
+                        cells.removeFromTop(displayRowHeight).withWidth(group.width() - 2 * groupPadding);
+                    cells.removeFromTop(displayGap);
+                    group.waveMenu->setBounds(
+                        row.removeFromLeft(menuWidth).withSizeKeepingCentre(menuWidth, 28));
+                    row.removeFromLeft(8);
+                    group.display->setBounds(row);
+                }
                 for (auto& cell : group.cells)
                 {
                     cell.component().setBounds(

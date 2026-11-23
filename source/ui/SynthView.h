@@ -2,6 +2,7 @@
 
 #include "ui/Controls.h"
 #include "ui/ModRow.h"
+#include "ui/OscDisplay.h"
 
 #include <memory>
 #include <vector>
@@ -38,6 +39,8 @@ private:
     Knob* osc2Unison = nullptr;
     Knob* osc1Phase = nullptr;
     Knob* osc2Phase = nullptr;
+    Knob* osc1Random = nullptr;
+    Knob* osc2Random = nullptr;
 };
 
 } // namespace elementary::ui
