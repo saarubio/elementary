@@ -55,6 +55,8 @@ juce::String startsAreAChoice(const dsp::EngineSettings& s)
 {
     if (!s.osc1.resetPhase || !s.osc2.resetPhase)
         return "free-running phase";
+    if (s.osc1.phaseRandom > 0.0005f || s.osc2.phaseRandom > 0.0005f)
+        return "random phase";
     if (s.driftCents > 0.5f)
         return "analog drift";
     if (s.noiseLevel > 0.01f)

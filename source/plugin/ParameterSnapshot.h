@@ -31,7 +31,7 @@ private:
 
     struct OscillatorValues
     {
-        Value wave, octave, semi, fine, level, unison, detune, width, phaseReset, phase;
+        Value wave, octave, semi, fine, level, unison, detune, width, phaseReset, phase, phaseRandom;
     };
     struct LfoValues
     {

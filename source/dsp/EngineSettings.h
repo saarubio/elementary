@@ -20,8 +20,9 @@ struct OscillatorSettings
     int unison = 1;
     float detuneCents = 15.0f;
     float width = 0.6f;
-    bool resetPhase = true; // v0.9: every note starts at `phase`; off = free-running, like analog
-    float phase = 0.0f;     // start phase, 0..1 of a cycle
+    bool resetPhase = true;   // v0.9: every note starts at `phase`; off = free-running, like analog
+    float phase = 0.0f;       // start phase, 0..1 of a cycle
+    float phaseRandom = 0.0f; // v0.10: each note starts up to this x half a cycle either side of `phase`
 };
 
 struct LfoSettings
