@@ -8,7 +8,9 @@ namespace elementary::dsp
 {
 
 // Analog-style ADSR with exponential segments: snappy plucks, natural tails.
-// Attack curves upward to the peak, decay and release fall exponentially.
+// Each stage reaches its target at the time shown on its knob (an exponential
+// aimed slightly past the target), so "Decay 200 ms" sounds like 200 ms.
+// Attack can be 0: the peak on the very first sample, the click of a hard bass.
 // Retriggering starts from the current level, so restarts never click.
 class Envelope
 {
@@ -89,12 +91,15 @@ private:
     void setSegment(float timeMs, float targetRatio, float& coefficient, float& base, float target) noexcept
     {
         const double samples = juce::jmax(1.0, static_cast<double>(timeMs) * 0.001 * sampleRate);
+        // The curve: how far past the target the exponential aims. Larger = straighter.
         coefficient = static_cast<float>(std::exp(-std::log((1.0 + targetRatio) / targetRatio) / samples));
         base = target * (1.0f - coefficient);
     }
 
     static constexpr float attackTargetRatio = 0.3f;
-    static constexpr float decayTargetRatio = 0.0001f;
+    // 0.03: about 3.5 time constants per stage, so the audible fall fills the stated time
+    // (0.0001, used before v0.6, finished 90% of a decay in a quarter of the time shown).
+    static constexpr float decayTargetRatio = 0.03f;
 
     double sampleRate = 44100.0;
     Stage stage = Stage::idle;
