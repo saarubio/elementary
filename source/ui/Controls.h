@@ -164,11 +164,12 @@ private:
 };
 
 // A horizontal slider with its name and value above it, attached to a parameter.
-class LabelledSlider final : public juce::Component
+class LabelledSlider final : public juce::Component, public juce::SettableTooltipClient
 {
 public:
+    // showParameterText: the value as the parameter prints it ("+12.0 ms") instead of 0..100.
     LabelledSlider(juce::AudioProcessorValueTreeState& parameters, const char* parameterId,
-                   const juce::String& name);
+                   const juce::String& name, bool showParameterText = false);
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -177,6 +178,7 @@ public:
 private:
     juce::String name, shownText;
     juce::RangedAudioParameter& parameter;
+    bool parameterText = false;
     juce::Slider slider{juce::Slider::LinearHorizontal, juce::Slider::NoTextBox};
     juce::AudioProcessorValueTreeState::SliderAttachment attachment;
 };

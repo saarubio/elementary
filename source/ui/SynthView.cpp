@@ -7,15 +7,15 @@ namespace elementary::ui
 namespace
 {
 
-constexpr int knobWidth = 46;
-constexpr int menuWidth = 80;
+constexpr int knobWidth = 44;
+constexpr int menuWidth = 76;
 constexpr int cellHeight = Knob::synthHeight;
-constexpr int cellGap = 2;
-constexpr int groupPadding = 5;
+constexpr int cellGap = 1;
+constexpr int groupPadding = 4;
 constexpr int groupTitleHeight = 18;
-constexpr int inlineNameWidth = 64;
+constexpr int inlineNameWidth = 58;
 constexpr int groupGap = 6; // a rule runs through the middle of this gap
-constexpr int columnPadding = 14;
+constexpr int columnPadding = 10;
 constexpr int columnHeaderHeight = 44;
 constexpr int modRowHeight = 200;
 
@@ -36,9 +36,10 @@ struct GroupSpec
 {
     const char* name; // empty: no title
     std::vector<CellSpec> cells;
-    bool inlineName = false;        // name at the left instead of on top (effects)
-    const char* toggleId = nullptr; // an on/off switch under the inline name (Delay: Ping-pong)
-    const char* toggleLabel = nullptr;
+    bool inlineName = false;           // name at the left instead of on top (effects)
+    const char* toggleId = nullptr;    // an on/off switch under the inline name (Delay: Ping-pong),
+    const char* toggleLabel = nullptr; // or beside the title (Osc: phase reset)
+    const char* toggleTooltip = nullptr;
 };
 
 struct ColumnSpec
@@ -65,7 +66,13 @@ std::vector<ColumnSpec> columnTable()
              {osc1Level, "Level"},
              {osc1Unison, "Unison"},
              {osc1Detune, "Detune"},
-             {osc1Width, "Width"}}}},
+             {osc1Width, "Width"},
+             {osc1Phase, "Phase"}},
+            false,
+            osc1PhaseReset,
+            "RESET",
+            "Reset: every note starts at the Phase knob, identical every time. Off: free-running, "
+            "every note a little different, like analog"}},
           {{"Osc 2",
             {{osc2Wave, "Wave", menu},
              {osc2Octave, "Octave"},
@@ -74,7 +81,13 @@ std::vector<ColumnSpec> columnTable()
              {osc2Level, "Level"},
              {osc2Unison, "Unison"},
              {osc2Detune, "Detune"},
-             {osc2Width, "Width"}}}},
+             {osc2Width, "Width"},
+             {osc2Phase, "Phase"}},
+            false,
+            osc2PhaseReset,
+            "RESET",
+            "Reset: every note starts at the Phase knob, identical every time. Off: free-running, "
+            "every note a little different, like analog"}},
           {{"Sub", {{subWave, "Wave", menu}, {subOctave, "Octave", menu}, {subLevel, "Level"}}},
            {"Noise", {{noiseType, "Type", menu}, {noiseLevel, "Level"}, {noiseHighPass, "Hi-pass"}}}}}},
         {"FILTER",
@@ -118,12 +131,14 @@ std::vector<ColumnSpec> columnTable()
             {{delayTime, "Time", menu}, {delayFeedback, "Fdbk"}, {delayMix, "Mix"}, {spaceDuck, "Duck"}},
             true,
             delayPingPong,
-            "PING"}},
+            "PING",
+            "Ping-pong: repeats alternate left and right"}},
           {{"Reverb",
             {{reverbSize, "Size"}, {reverbDamping, "Damp"}, {reverbPreDelay, "Pre-dly"}, {reverbMix, "Mix"}},
             true}},
           {{"EQ", {{eqLow, "Low"}, {eqMid, "Mid"}, {eqHigh, "High"}}, true}},
-          {{"Mobile", {{mobileAmount, "Amount"}}, true}, {"Master", {{masterGain, "Gain"}}, true}}}},
+          {{"Mobile", {{mobileAmount, "Amount"}}, true},
+           {"Master", {{lowMono, "Low mono"}, {masterGain, "Gain"}}, true}}}},
     };
 }
 
@@ -216,7 +231,7 @@ SynthView::SynthView(juce::AudioProcessorValueTreeState& parameters)
                     group.toggle->setColour(juce::TextButton::buttonOnColourId, colours::paper);
                     group.toggle->setColour(juce::TextButton::textColourOnId, colours::ink);
                     giveLed(*group.toggle);
-                    group.toggle->setTooltip("Ping-pong: repeats alternate left and right");
+                    group.toggle->setTooltip(groupSpec.toggleTooltip);
                     group.toggleAttachment =
                         std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
                             parameters, groupSpec.toggleId, *group.toggle);
@@ -235,10 +250,17 @@ SynthView::SynthView(juce::AudioProcessorValueTreeState& parameters)
                     if (juce::String(cellSpec.id) == ids::spaceDuck)
                         cell.knob->setTooltip(
                             "Dips the delay and reverb while the sound plays; they bloom in the gaps");
+                    if (juce::String(cellSpec.id) == ids::lowMono)
+                        cell.knob->setTooltip(
+                            "Everything below this is mono: a solid sub on any system. 0 = off");
                     if (juce::String(cellSpec.id) == ids::osc1Unison)
                         osc1Unison = cell.knob.get();
                     if (juce::String(cellSpec.id) == ids::osc2Unison)
                         osc2Unison = cell.knob.get();
+                    if (juce::String(cellSpec.id) == ids::osc1Phase)
+                        osc1Phase = cell.knob.get();
+                    if (juce::String(cellSpec.id) == ids::osc2Phase)
+                        osc2Phase = cell.knob.get();
                 }
             }
         }
@@ -288,6 +310,20 @@ void SynthView::refresh(const Frame& frame, bool animate)
     };
     updateUnison(osc1Unison, frame.effective.osc1.wave);
     updateUnison(osc2Unison, frame.effective.osc2.wave);
+
+    // The Phase knob only matters when the oscillator resets.
+    auto updatePhase = [](Knob* knob, bool resets)
+    {
+        if (knob != nullptr && knob->isEnabled() != resets)
+        {
+            knob->setEnabled(resets);
+            knob->setAlpha(resets ? 1.0f : 0.4f);
+            knob->setTooltip(resets ? "Where in the wave every note starts"
+                                    : "Free-running: turn RESET on to choose the start phase");
+        }
+    };
+    updatePhase(osc1Phase, frame.effective.osc1.resetPhase);
+    updatePhase(osc2Phase, frame.effective.osc2.resetPhase);
 }
 
 void SynthView::paint(juce::Graphics& g)
@@ -395,10 +431,13 @@ void SynthView::resized()
                 lineArea.removeFromLeft(groupGap);
 
                 auto cells = group.bounds.reduced(groupPadding);
-                if (group.toggle != nullptr)
+                if (group.toggle != nullptr && group.inlineName)
                     group.toggle->setBounds(cells.withWidth(inlineNameWidth - 6)
                                                 .withTrimmedTop(cells.getHeight() / 2 + 4)
                                                 .withHeight(24));
+                else if (group.toggle != nullptr) // beside the title
+                    group.toggle->setBounds(cells.getX() + textWidth(labelFont(10.5f), group.name) + 12,
+                                            cells.getY() - 3, 64, groupTitleHeight);
                 if (group.inlineName)
                     cells.removeFromLeft(inlineNameWidth);
                 else if (group.name.isNotEmpty())
@@ -415,7 +454,7 @@ void SynthView::resized()
 
     auto area = getLocalBounds();
     auto mod = area.removeFromTop(modRowHeight);
-    gatePanel.setBounds(mod.removeFromLeft(mod.getWidth() * 59 / 100));
+    gatePanel.setBounds(mod.removeFromLeft(mod.getWidth() * 55 / 100));
     mod.removeFromLeft(sizes::rule);
     lfoPanel.setBounds(mod);
     area.removeFromTop(sizes::rule);

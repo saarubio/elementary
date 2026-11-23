@@ -35,7 +35,7 @@ private:
     std::array<juce::TextButton, 3> octaves;
     juce::TextButton latch{"LATCH"};
     juce::AudioProcessorValueTreeState::ButtonAttachment latchAttachment;
-    std::array<std::unique_ptr<LabelledSlider>, 3> sliders;
+    std::array<std::unique_ptr<LabelledSlider>, 4> sliders;
 
     choices::PlayPattern current = choices::PlayPattern::off;
     choices::Element element = choices::Element::bassline;

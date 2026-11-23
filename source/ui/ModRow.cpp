@@ -185,9 +185,9 @@ void TranceGatePanel::resized()
     auto header = area.removeFromTop(headerHeight);
     header.removeFromLeft(140 + 12);
     onButton.setBounds(header.removeFromLeft(62).withSizeKeepingCentre(62, 30));
-    header.removeFromLeft(28);
+    header.removeFromLeft(18);
     for (auto& button : presets)
-        button.setBounds(header.removeFromLeft(84).withSizeKeepingCentre(86, 30));
+        button.setBounds(header.removeFromLeft(76).withSizeKeepingCentre(78, 30));
 
     area.removeFromTop(14); // playhead lane
     stepArea = area.removeFromTop(juce::jmax(36, area.getHeight() - 84));
@@ -241,9 +241,21 @@ LfoPanel::LfoPanel(juce::AudioProcessorValueTreeState& parameters)
         row.rate = std::make_unique<Menu>(parameters, ids::lfoRate[i], "Rate", false);
         row.depth = std::make_unique<Knob>(parameters, ids::lfoDepth[i], "Depth", Knob::Style::compact);
         row.target = std::make_unique<Menu>(parameters, ids::lfoTarget[i], "Target", false);
+        row.phase = std::make_unique<Knob>(parameters, ids::lfoPhase[i], "Phase", Knob::Style::compact);
+        row.phase->setTooltip("Where in its cycle the LFO is on the beat (or at each note with RTRG)");
+        row.retrigger = std::make_unique<juce::TextButton>("RTRG");
+        row.retrigger->setClickingTogglesState(true);
+        row.retrigger->setColour(juce::TextButton::buttonOnColourId, colours::paper);
+        row.retrigger->setColour(juce::TextButton::textColourOnId, colours::ink);
+        giveLed(*row.retrigger);
+        row.retrigger->setTooltip("Retrigger: the cycle restarts on every note. Off: it follows the bar");
+        row.retriggerAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+            parameters, ids::lfoRetrigger[i], *row.retrigger);
         for (juce::Component* c :
              {static_cast<juce::Component*>(row.shape.get()), static_cast<juce::Component*>(row.rate.get()),
               static_cast<juce::Component*>(row.depth.get()),
+              static_cast<juce::Component*>(row.retrigger.get()),
+              static_cast<juce::Component*>(row.phase.get()),
               static_cast<juce::Component*>(row.target.get())})
             addAndMakeVisible(*c);
     }
@@ -257,6 +269,7 @@ void LfoPanel::refresh(const Frame& frame, bool animate)
         row.shape->refresh(frame);
         row.rate->refresh(frame);
         row.depth->refresh(frame, animate);
+        row.phase->refresh(frame, animate);
         row.target->refresh(frame);
     }
 }
@@ -271,7 +284,9 @@ void LfoPanel::paint(juce::Graphics& g)
     g.setColour(colours::lfos);
     g.setFont(labelFont(11.5f));
     g.drawText("LFO", tag, juce::Justification::centred);
-    drawPanelLabel(g, "Shape" + separator() + "rate" + separator() + "depth " + arrowRight() + " dest",
+    drawPanelLabel(g,
+                   "Shape" + separator() + "rate" + separator() + "depth" + separator() + "phase " +
+                       arrowRight() + " dest",
                    header, juce::Justification::centredRight, 10.0f);
 
     for (size_t i = 0; i < rows.size(); ++i)
@@ -305,12 +320,17 @@ void LfoPanel::resized()
         row.bounds = area.removeFromTop(rowHeight).withTrimmedTop(6);
         auto line = row.bounds.withSizeKeepingCentre(row.bounds.getWidth(), 32);
         line.removeFromLeft(42);
-        const int menuWidth = juce::jmin(104, (line.getWidth() - 80 - 26) / 3);
+        constexpr int knobWidth = 70, buttonWidth = 56;
+        const int menuWidth = juce::jmin(104, (line.getWidth() - 2 * knobWidth - buttonWidth - 46) / 3);
         row.shape->setBounds(line.removeFromLeft(menuWidth));
         line.removeFromLeft(6);
         row.rate->setBounds(line.removeFromLeft(menuWidth));
-        line.removeFromLeft(8);
-        row.depth->setBounds(line.removeFromLeft(80));
+        line.removeFromLeft(6);
+        row.depth->setBounds(line.removeFromLeft(knobWidth));
+        line.removeFromLeft(4);
+        row.retrigger->setBounds(line.removeFromLeft(buttonWidth).withSizeKeepingCentre(buttonWidth, 26));
+        line.removeFromLeft(4);
+        row.phase->setBounds(line.removeFromLeft(knobWidth));
         line.removeFromLeft(26);
         row.target->setBounds(line.removeFromLeft(juce::jmax(menuWidth, line.getWidth())));
     }

@@ -36,6 +36,8 @@ private:
     LfoPanel lfoPanel;
     Knob* osc1Unison = nullptr;
     Knob* osc2Unison = nullptr;
+    Knob* osc1Phase = nullptr;
+    Knob* osc2Phase = nullptr;
 };
 
 } // namespace elementary::ui
