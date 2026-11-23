@@ -54,7 +54,7 @@ private:
     Value playPattern, playLatch, playLength, playSwing, duck;
     Value gateOn, gateSteps, gateRate, gateDepth, gateAttack, gateRelease, gateSwing, gateMix;
     std::array<Value, 64> gateLevels;
-    Value delayPingPong, spaceDuck;
+    Value delayPingPong, spaceDuck, arpOctaves;
 };
 
 } // namespace elementary

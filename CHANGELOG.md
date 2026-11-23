@@ -2,6 +2,16 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v0.7.0 (ARP: plain sequence and octaves)
+
+- **ARP PLAIN**: your held notes in the order you played them, on every 16th, nothing added
+  (one key = that note repeating). A fourth switch next to ARP A / B / C.
+- **OCT 1 / 2 / 3**: every ARP pattern can climb 1, 2 or 3 octaves; after each pass through the
+  notes it moves up an octave, then wraps back down.
+- Hover over a pattern switch or the pattern display to see the pattern's name and what it plays.
+- "ARP Plain" is appended to the Pattern menu and "ARP Octaves" is new (v0.7 version hint), so
+  existing projects load unchanged.
+
 ## v0.6.0 (sound pass, from listening to v0.5)
 
 - **Envelopes mean what they say.** Every stage now reaches its target at the time on its knob

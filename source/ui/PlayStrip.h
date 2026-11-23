@@ -9,15 +9,16 @@ namespace elementary::ui
 {
 
 // The play strip under both views, in three bays: SEQ A / B / C with an LCD
-// preview of the pattern; ARP A / B / C with Latch; note Length, Swing and Duck.
-// SEQ and ARP share one Pattern parameter, so only one runs; pressing the lit
-// switch again turns the pattern off.
-class PlayStrip final : public juce::Component
+// preview of the pattern; ARP A / B / C / Plain with Latch and the octave range;
+// note Length, Swing and Duck. SEQ and ARP share one Pattern parameter, so only one
+// runs; pressing the lit switch again turns the pattern off.
+class PlayStrip final : public juce::Component, public juce::TooltipClient
 {
 public:
     explicit PlayStrip(juce::AudioProcessorValueTreeState& parameters);
 
     void refresh(const Frame& frame);
+    juce::String getTooltip() override; // names the pattern under the mouse
     void paint(juce::Graphics& g) override;
     void resized() override;
     void mouseUp(const juce::MouseEvent& e) override;
@@ -25,10 +26,13 @@ public:
     static constexpr int preferredHeight = 78;
 
 private:
-    void paintSwitches(juce::Graphics& g, juce::Rectangle<int> area, int firstPattern) const;
+    void paintSwitches(juce::Graphics& g, juce::Rectangle<int> area, int firstPattern, int count) const;
+    juce::String patternName(choices::PlayPattern p, bool withDescription) const;
     void paintPreview(juce::Graphics& g, juce::Rectangle<int> area) const;
 
     juce::RangedAudioParameter& pattern;
+    juce::RangedAudioParameter& octavesParameter;
+    std::array<juce::TextButton, 3> octaves;
     juce::TextButton latch{"LATCH"};
     juce::AudioProcessorValueTreeState::ButtonAttachment latchAttachment;
     std::array<std::unique_ptr<LabelledSlider>, 3> sliders;
@@ -37,7 +41,8 @@ private:
     choices::Element element = choices::Element::bassline;
     choices::Genre genre = choices::Genre::goa;
     int playStep = -1;
-    juce::Rectangle<int> seqSwitches, arpSwitches, previewArea, descriptionArea, seqBay, arpBay, grooveBay;
+    int octaveRange = 1;
+    juce::Rectangle<int> seqSwitches, arpSwitches, previewArea, octaveLabel, seqBay, arpBay, grooveBay;
 };
 
 } // namespace elementary::ui

@@ -127,6 +127,7 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
         gateLevels[i] = get(ids::gateStep[i]);
     delayPingPong = get(ids::delayPingPong);
     spaceDuck = get(ids::spaceDuck);
+    arpOctaves = get(ids::arpOctaves);
 }
 
 factors::Inputs ParameterSnapshot::factorInputs(double bpm) const noexcept
@@ -231,6 +232,7 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm) const noexcept
     s.play.latch = asFloat(playLatch) >= 0.5f;
     s.play.length = asFloat(playLength);
     s.play.swing = asFloat(playSwing);
+    s.play.arpOctaves = 1 + juce::jlimit(0, 2, asInt(arpOctaves));
     s.duckAmount = asFloat(duck);
     s.gate.on = asFloat(gateOn) >= 0.5f;
     s.gate.steps = 16 << juce::jlimit(0, 2, asInt(gateSteps)); // 16, 32 or 64

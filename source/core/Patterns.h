@@ -33,7 +33,8 @@ enum class ArpOrder
     rootOctave, // the lowest note and its octave
     up,
     upDown,
-    asPlayed
+    asPlayed,
+    plain // the held notes in the order played, nothing added (v0.7)
 };
 
 struct SeqPattern
@@ -166,32 +167,60 @@ constexpr const ArpPattern& arpPattern(choices::Element, choices::Genre genre, i
     return detail::bassArp[static_cast<size_t>(genre)][static_cast<size_t>(index)];
 }
 
-// Which note an ARP plays for its count-th note. tones: the held notes ascending,
-// or (one held note) the note, its fifth and its octave. played: in pressing order.
-inline int arpNote(ArpOrder order, const int* tones, const int* played, int count, int counter) noexcept
+// The plain sequence: every 16th, no accents, the notes exactly as you hold them.
+inline constexpr ArpPattern plainArp =
+    detail::arp("Plain", "Your notes in order, every 16th", ArpOrder::plain, "xxxx xxxx xxxx xxxx");
+
+// How many notes one pass of an order takes, before the octave range moves up.
+inline int arpCycleLength(ArpOrder order, int count) noexcept
 {
-    if (count <= 0)
-        return -1;
     switch (order)
     {
     case ArpOrder::rootFifth:
-        return tones[(counter % 2) % count];
     case ArpOrder::rootOctave:
-        return tones[0] + (counter % 2 == 0 ? 0 : 12);
-    case ArpOrder::up:
-        return tones[counter % count];
+        return 2;
     case ArpOrder::upDown:
-    {
-        if (count == 1)
-            return tones[0];
-        const int period = 2 * count - 2;
-        const int position = counter % period;
-        return tones[position < count ? position : period - position];
-    }
+        return juce::jmax(1, 2 * count - 2);
+    case ArpOrder::up:
     case ArpOrder::asPlayed:
-        return played[counter % count];
+    case ArpOrder::plain:
+        break;
     }
-    return tones[0];
+    return juce::jmax(1, count);
+}
+
+// Which note an ARP plays for its count-th note. tones: the held notes ascending,
+// or (one held note, except for Plain) the note, its fifth and its octave. played: in
+// pressing order. octaves 1..3: after each full pass the ARP climbs an octave, then wraps.
+inline int arpNote(ArpOrder order, const int* tones, const int* played, int count, int counter,
+                   int octaves = 1) noexcept
+{
+    if (count <= 0)
+        return -1;
+    const int cycle = arpCycleLength(order, count);
+    const int octave = (counter / cycle) % juce::jlimit(1, 3, octaves);
+    counter %= cycle;
+    int note = tones[0];
+    switch (order)
+    {
+    case ArpOrder::rootFifth:
+        note = tones[counter % count];
+        break;
+    case ArpOrder::rootOctave:
+        note = tones[0] + (counter == 0 ? 0 : 12);
+        break;
+    case ArpOrder::up:
+        note = tones[counter];
+        break;
+    case ArpOrder::upDown:
+        note = count == 1 ? tones[0] : tones[counter < count ? counter : cycle - counter];
+        break;
+    case ArpOrder::asPlayed:
+    case ArpOrder::plain:
+        note = played[counter];
+        break;
+    }
+    return note + 12 * octave;
 }
 
 } // namespace elementary::patterns

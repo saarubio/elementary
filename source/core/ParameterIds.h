@@ -18,6 +18,7 @@ inline constexpr int introducedIn_0_2 = 2;
 inline constexpr int introducedIn_0_3 = 3;
 inline constexpr int introducedIn_0_4 = 4;
 inline constexpr int introducedIn_0_6 = 6;
+inline constexpr int introducedIn_0_7 = 7;
 
 // Master (v0.1)
 inline constexpr const char* masterGain = "master.gain";
@@ -153,5 +154,8 @@ inline constexpr const char* gateStep[numGateSteps] = {
 // v0.6: delay and reverb rebuilt
 inline constexpr const char* delayPingPong = "fx.delay.pingPong";
 inline constexpr const char* spaceDuck = "fx.space.duck"; // delay and reverb dip while the dry signal plays
+
+// v0.7: the ARP octave range
+inline constexpr const char* arpOctaves = "play.arpOctaves";
 
 } // namespace elementary::ids
