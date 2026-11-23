@@ -292,6 +292,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                    return (whole > 0 ? "+" : "") + juce::String(whole) + " ms";
                });
 
+    // ---- v0.10: random start phase ----
+    b.setVersion(ids::introducedIn_0_10);
+    b.addFloat(ids::osc1PhaseRandom, "Osc 1 Phase Random", Range(0.0f, 1.0f), 0.0f, formatPercent);
+    b.addFloat(ids::osc2PhaseRandom, "Osc 2 Phase Random", Range(0.0f, 1.0f), 0.0f, formatPercent);
+
     return b.take();
 }
 

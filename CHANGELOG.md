@@ -2,6 +2,21 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v0.10.0 (random phase and wave displays)
+
+- **Rand** knob per oscillator (next to Phase): each note starts at Phase moved by a random amount,
+  up to half a cycle either way at 100%. 0% = every note identical; in between = a controlled
+  touch of analog life while RESET stays on. Dims with Phase when RESET is off.
+- **Wave display** above each oscillator's knobs: one cycle of the wave from 0 degrees, an orange
+  marker where every note starts, a shaded band over the range Rand spreads it, "FREE" when
+  free-running and the voice count (x7) for unison and supersaw. The Wave menu moved up beside it,
+  which also gives the other columns more room.
+- Lab Health treats Rand as a choice: different note starts are not marked down when it is on.
+- New parameters (v0.10 version hint, appended): Osc 1 / Osc 2 Phase Random (default 0%), so
+  v0.9 projects sound the same.
+- Roadmap: hand-edited patterns move to v0.11; v0.12 makes the Perform graphs editable (drag the
+  filter peak for cutoff and resonance, drag the envelope corners for A/D/S/R).
+
 ## v0.9.0 (the phase pass, and the Lab's bottom line)
 
 - **Every note can start the same way.** Each oscillator has a **RESET** switch (on by default)

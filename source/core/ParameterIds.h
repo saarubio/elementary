@@ -20,6 +20,7 @@ inline constexpr int introducedIn_0_4 = 4;
 inline constexpr int introducedIn_0_6 = 6;
 inline constexpr int introducedIn_0_7 = 7;
 inline constexpr int introducedIn_0_9 = 9;
+inline constexpr int introducedIn_0_10 = 10;
 
 // Master (v0.1)
 inline constexpr const char* masterGain = "master.gain";
@@ -168,5 +169,9 @@ inline constexpr const char* lfoRetrigger[numLfos] = {"lfo1.retrigger", "lfo2.re
 inline constexpr const char* lfoPhase[numLfos] = {"lfo1.phase", "lfo2.phase", "lfo3.phase"};
 inline constexpr const char* lowMono = "fx.lowMono";     // Hz, 0 = off
 inline constexpr const char* duckOffset = "duck.offset"; // ms
+
+// v0.10: random start phase, spread around osc.phase (0..1 = up to half a cycle either way)
+inline constexpr const char* osc1PhaseRandom = "osc1.phaseRandom";
+inline constexpr const char* osc2PhaseRandom = "osc2.phaseRandom";
 
 } // namespace elementary::ids

@@ -51,12 +51,12 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     sustain = get(ids::shapeSustain);
     release = get(ids::shapeRelease);
 
-    osc1 = {get(ids::osc1Wave),       get(ids::osc1Octave), get(ids::osc1Semi),   get(ids::osc1Fine),
-            get(ids::osc1Level),      get(ids::osc1Unison), get(ids::osc1Detune), get(ids::osc1Width),
-            get(ids::osc1PhaseReset), get(ids::osc1Phase)};
-    osc2 = {get(ids::osc2Wave),       get(ids::osc2Octave), get(ids::osc2Semi),   get(ids::osc2Fine),
-            get(ids::osc2Level),      get(ids::osc2Unison), get(ids::osc2Detune), get(ids::osc2Width),
-            get(ids::osc2PhaseReset), get(ids::osc2Phase)};
+    osc1 = {get(ids::osc1Wave),       get(ids::osc1Octave), get(ids::osc1Semi),       get(ids::osc1Fine),
+            get(ids::osc1Level),      get(ids::osc1Unison), get(ids::osc1Detune),     get(ids::osc1Width),
+            get(ids::osc1PhaseReset), get(ids::osc1Phase),  get(ids::osc1PhaseRandom)};
+    osc2 = {get(ids::osc2Wave),       get(ids::osc2Octave), get(ids::osc2Semi),       get(ids::osc2Fine),
+            get(ids::osc2Level),      get(ids::osc2Unison), get(ids::osc2Detune),     get(ids::osc2Width),
+            get(ids::osc2PhaseReset), get(ids::osc2Phase),  get(ids::osc2PhaseRandom)};
 
     subWave = get(ids::subWave);
     subOctave = get(ids::subOctave);
@@ -175,6 +175,7 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm) const noexcept
         o.width = asFloat(v.width);
         o.resetPhase = asFloat(v.phaseReset) >= 0.5f;
         o.phase = asFloat(v.phase) / 360.0f;
+        o.phaseRandom = asFloat(v.phaseRandom);
     };
     readOscillator(osc1, s.osc1);
     readOscillator(osc2, s.osc2);

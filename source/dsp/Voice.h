@@ -158,19 +158,20 @@ public:
         }
 
         // A free-running oscillator keeps its phase while the voice is sounding (legato, retrigger)
-        // and starts at a random one otherwise; a reset one starts at its Phase on every note.
+        // and starts at a random one otherwise; a reset one starts at its Phase on every note,
+        // moved by up to Random x half a cycle either way.
         osc1.configure(s.osc1);
         osc2.configure(s.osc2);
         if (!wasActive || s.osc1.resetPhase)
         {
             const double zero1 = zeroCrossingPhase(s.osc1.wave);
             const double osc1Phase =
-                osc1.resetPhases(random, s.osc1.resetPhase, s.osc1.phase + zero1) - zero1;
+                osc1.resetPhases(random, s.osc1.resetPhase, startPhase(s.osc1) + zero1) - zero1;
             // The sub is locked to Osc 1's centre voice: at the same point of its own (slower) cycle.
             sub.reset(osc1Phase * subRatioFor(s) + zeroCrossingPhase(toOscWave(s.subWave)));
         }
         if (!wasActive || s.osc2.resetPhase)
-            osc2.resetPhases(random, s.osc2.resetPhase, s.osc2.phase + zeroCrossingPhase(s.osc2.wave));
+            osc2.resetPhases(random, s.osc2.resetPhase, startPhase(s.osc2) + zeroCrossingPhase(s.osc2.wave));
 
         note = newNote;
         keyDown = true;
@@ -315,6 +316,13 @@ public:
     }
 
 private:
+    double startPhase(const OscillatorSettings& o) noexcept
+    {
+        if (o.phaseRandom < 0.0005f)
+            return o.phase;
+        return o.phase + (random.nextDouble() - 0.5) * o.phaseRandom;
+    }
+
     static float subRatioFor(const EngineSettings& s) noexcept
     {
         return s.subOctaveIndex == 0 ? 0.5f : 0.25f;
