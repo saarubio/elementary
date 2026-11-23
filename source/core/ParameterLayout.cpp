@@ -269,6 +269,29 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.setVersion(ids::introducedIn_0_7);
     b.addChoice(ids::arpOctaves, "ARP Octaves", arpOctaveNames, 0);
 
+    // ---- v0.9: phase ----
+    b.setVersion(ids::introducedIn_0_9);
+    const auto degrees = [](float v, int)
+    { return juce::String(juce::roundToInt(v)) + juce::String(juce::CharPointer_UTF8("\xc2\xb0")); };
+    b.addBool(ids::osc1PhaseReset, "Osc 1 Phase Reset", true);
+    b.addFloat(ids::osc1Phase, "Osc 1 Phase", Range(0.0f, 360.0f, 1.0f), 0.0f, degrees);
+    b.addBool(ids::osc2PhaseReset, "Osc 2 Phase Reset", true);
+    b.addFloat(ids::osc2Phase, "Osc 2 Phase", Range(0.0f, 360.0f, 1.0f), 0.0f, degrees);
+    for (int i = 0; i < ids::numLfos; ++i)
+    {
+        const juce::String name = "LFO " + juce::String(i + 1);
+        b.addBool(ids::lfoRetrigger[i], name + " Retrigger", false);
+        b.addFloat(ids::lfoPhase[i], name + " Phase", Range(0.0f, 360.0f, 1.0f), 0.0f, degrees);
+    }
+    b.addFloat(ids::lowMono, "Low Mono", Range(0.0f, 300.0f, 1.0f), 120.0f,
+               [](float hz, int) { return hz < 1.0f ? juce::String("Off") : formatHertz(hz, 0); });
+    b.addFloat(ids::duckOffset, "Duck Nudge", Range(-20.0f, 40.0f, 1.0f), 0.0f,
+               [](float ms, int)
+               {
+                   const int whole = juce::roundToInt(ms);
+                   return (whole > 0 ? "+" : "") + juce::String(whole) + " ms";
+               });
+
     return b.take();
 }
 

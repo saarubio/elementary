@@ -9,6 +9,7 @@ using namespace ui;
 
 constexpr int headerHeight = 30;
 constexpr int inset = 14;
+constexpr int scoreHeight = 106;
 
 enum Panel
 {
@@ -92,11 +93,7 @@ LabView::LabView(LabTap& tapToRead)
     loadButton.setTooltip("Load a reference track (WAV or AIFF, up to 60 s) to compare against");
     loadButton.onClick = [this] { loadReference(); };
     testButton.setTooltip("Render test signals with the current patch and measure them");
-    testButton.onClick = [this]
-    {
-        tests = analysis.runSelfTests(settings);
-        repaint(panels[testsPanel]);
-    };
+    testButton.onClick = [this] { runTests(); };
     for (auto* b : {&resetButton, &loadButton, &testButton})
         addAndMakeVisible(*b);
     neverTakeFocusDeep(*this);
@@ -121,6 +118,7 @@ void LabView::visibilityChanged()
         listening = true;
         tap.setOpen(true);
         analysis.open();
+        lastTestsMs = 0.0; // run them on the first update, once the settings are known
         startTimerHz(30);
     }
     else if (!isVisible() && listening)
@@ -131,9 +129,21 @@ void LabView::visibilityChanged()
     }
 }
 
+void LabView::runTests()
+{
+    tests = analysis.runSelfTests(settings);
+    lastTestsMs = juce::Time::getMillisecondCounterHiRes();
+    repaint();
+}
+
 void LabView::timerCallback()
 {
     analysis.update();
+    // About 35 ms of rendering, so not every frame: often enough to follow the knobs.
+    if (juce::Time::getMillisecondCounterHiRes() - lastTestsMs > 3000.0)
+        runTests();
+    health = healthScore(analysis, tests, settings);
+    match = matchScore(analysis);
     repaint();
 }
 
@@ -161,6 +171,11 @@ void LabView::paint(juce::Graphics& g)
         if (p.getRight() < getWidth() - 2)
             g.fillRect(p.getRight(), p.getY(), sizes::rule, p.getHeight());
 
+    g.fillRect(0, healthArea.getBottom(), getWidth(), sizes::rule);
+    g.fillRect(healthArea.getRight(), healthArea.getY(), sizes::rule, healthArea.getHeight());
+    paintScore(g, healthArea, "Health", health, "is anything broken? taste is not judged");
+    paintScore(g, matchArea, "Match", match, "how close to the reference track");
+
     paintSpectrum(g, panels[spectrumPanel]);
     paintPhase(g, panels[phasePanel]);
     paintLevels(g, panels[levelsPanel]);
@@ -169,6 +184,38 @@ void LabView::paint(juce::Graphics& g)
     paintEnvelope(g, panels[envelopePanel]);
     paintClicksAndCpu(g, panels[clicksPanel]);
     paintTests(g, panels[testsPanel]);
+}
+
+void LabView::paintScore(juce::Graphics& g, juce::Rectangle<int> area, const juce::String& title,
+                         const Score& score, const juce::String& explanation) const
+{
+    auto screen = panelScreen(g, area, title, explanation);
+
+    // The number, big, with a bar under it.
+    auto left = screen.removeFromLeft(118.0f);
+    screen.removeFromLeft(12.0f);
+    const bool warn = score.valid && score.value < 80.0f;
+    screenText(g, score.valid ? juce::String(juce::roundToInt(score.value)) : juce::String("--"),
+               left.removeFromTop(left.getHeight() - 12.0f), juce::Justification::centredLeft, 30.0f, true);
+    auto bar = left.withHeight(8.0f);
+    g.setColour(colours::lcdShade);
+    g.fillRect(bar);
+    g.setColour(warn ? colours::ledOn.darker(0.2f) : colours::lcdInk);
+    g.fillRect(bar.withWidth(bar.getWidth() * (score.valid ? score.value : 0.0f) / 100.0f));
+
+    // Why it is not 100 (or why there is no score yet), with the panel to look at.
+    auto reasons = score.valid ? score.topReasons(3) : std::vector<juce::String>{};
+    if (score.status.isNotEmpty())
+        reasons.insert(reasons.begin(), score.status);
+    if (reasons.empty())
+        reasons.push_back("Nothing to fix");
+    const float lineHeight = juce::jmin(15.0f, screen.getHeight() / static_cast<float>(reasons.size()));
+    for (size_t i = 0; i < reasons.size(); ++i)
+    {
+        const bool isStatus = i == 0 && score.status.isNotEmpty();
+        screenText(g, (isStatus ? "" : "- ") + reasons[i], screen.removeFromTop(lineHeight),
+                   juce::Justification::centredLeft, 9.5f, isStatus);
+    }
 }
 
 void LabView::paintSpectrum(juce::Graphics& g, juce::Rectangle<int> area) const
@@ -516,6 +563,12 @@ void LabView::paintTests(juce::Graphics& g, juce::Rectangle<int> area) const
 void LabView::resized()
 {
     auto area = getLocalBounds();
+    auto scores = area.removeFromTop(scoreHeight);
+    area.removeFromTop(sizes::rule);
+    healthArea = scores.removeFromLeft((scores.getWidth() - sizes::rule) / 2);
+    scores.removeFromLeft(sizes::rule);
+    matchArea = scores;
+
     auto top = area.removeFromTop((area.getHeight() - sizes::rule) / 2);
     area.removeFromTop(sizes::rule);
     auto bottom = area;

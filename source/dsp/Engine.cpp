@@ -20,6 +20,7 @@ void Engine::prepare(double newSampleRate)
     reverb.prepare(sampleRate);
     ducker.prepare(sampleRate, chunkSize);
     equaliser.prepare(sampleRate);
+    lowMono.prepare(sampleRate);
     gate.prepare(sampleRate);
     duck.prepare(sampleRate);
     masterGain.reset(sampleRate, 0.05);
@@ -34,6 +35,7 @@ void Engine::prepare(double newSampleRate)
 void Engine::reset() noexcept
 {
     voices.reset();
+    noteStartPpq = 0.0;
     drive.reset();
     mobile.reset();
     chorus.reset();
@@ -41,6 +43,7 @@ void Engine::reset() noexcept
     reverb.reset();
     ducker.reset();
     equaliser.reset();
+    lowMono.reset();
     gate.reset();
     duck.reset();
 }
@@ -64,7 +67,7 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
 
         std::fill(left.begin(), left.begin() + length, 0.0f);
         std::fill(right.begin(), right.begin() + length, 0.0f);
-        computeModulation(length, ppqAtChunk, ppqPerSample, settings);
+        computeModulation(length, ppqAtChunk, ppqPerSample, settings, midi, chunkStart);
 
         VoiceContext context;
         context.settings = &settings;
@@ -89,7 +92,8 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
         // Gate before the effects, so delay and reverb tails ring through the gaps.
         gate.process(left.data(), right.data(), length, ppqAtChunk, ppqPerSample, settings.gate);
         applyEffects(length, transport.bpm, settings);
-        duck.process(left.data(), right.data(), length, ppqAtChunk, ppqPerSample, settings.duckAmount);
+        duck.process(left.data(), right.data(), length, ppqAtChunk, ppqPerSample, settings.duckAmount,
+                     settings.duckOffsetMs);
 
         for (int i = 0; i < length; ++i)
         {
@@ -114,8 +118,26 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
 }
 
 void Engine::computeModulation(int length, double ppqAtChunk, double ppqPerSample,
-                               const EngineSettings& settings) noexcept
+                               const EngineSettings& settings, const juce::MidiBuffer& midi,
+                               int chunkStart) noexcept
 {
+    // Note starts in this chunk, for retriggered LFOs (a few per chunk at most; extras are skipped).
+    std::array<int, 16> noteStarts{};
+    int numNoteStarts = 0;
+    for (auto it = midi.findNextSamplePosition(chunkStart); it != midi.cend(); ++it)
+    {
+        const auto metadata = *it;
+        const int position = metadata.samplePosition - chunkStart;
+        if (position >= length)
+            break;
+        if (position >= 0 && metadata.getMessage().isNoteOn() &&
+            numNoteStarts < static_cast<int>(noteStarts.size()))
+            noteStarts[static_cast<size_t>(numNoteStarts++)] = position;
+    }
+    const double startPpqBefore = noteStartPpq;
+    if (numNoteStarts > 0)
+        noteStartPpq = ppqAtChunk + noteStarts[static_cast<size_t>(numNoteStarts - 1)] * ppqPerSample;
+
     std::fill(modCutoff.begin(), modCutoff.begin() + length, 0.0f);
     std::fill(modPitch.begin(), modPitch.begin() + length, 0.0f);
     std::fill(modOscMix.begin(), modOscMix.begin() + length, 0.0f);
@@ -125,10 +147,20 @@ void Engine::computeModulation(int length, double ppqAtChunk, double ppqPerSampl
     for (size_t l = 0; l < lfos.size(); ++l)
     {
         const auto& lfo = settings.lfos[l];
+        double anchor = startPpqBefore;
+        int nextStart = 0;
         for (int i = 0; i < length; ++i)
         {
+            const double ppq = ppqAtChunk + i * ppqPerSample;
+            for (; nextStart < numNoteStarts && noteStarts[static_cast<size_t>(nextStart)] <= i; ++nextStart)
+            {
+                anchor = ppq;
+                if (lfo.retrigger)
+                    lfos[l].restart();
+            }
             // Always advance the LFO so its smoothing stays continuous.
-            const float raw = lfos[l].valueAt(ppqAtChunk + i * ppqPerSample, lfo.beats, lfo.shape);
+            const float raw =
+                lfos[l].valueAt(lfo.retrigger ? ppq - anchor : ppq, lfo.beats, lfo.shape, lfo.phase);
             if (lfo.depth < 0.0005f)
                 continue;
 
@@ -184,6 +216,7 @@ void Engine::applyEffects(int length, double bpm, const EngineSettings& settings
     reverb.process(dryLeft.data(), dryRight.data(), l, r, length, settings.reverbSize, settings.reverbDamping,
                    settings.reverbPreDelayMs, settings.reverbMix, ducker.data());
     equaliser.process(l, r, length, settings.eqLowDb, settings.eqMidDb, settings.eqHighDb);
+    lowMono.process(l, r, length, settings.lowMonoHz);
 }
 
 double Engine::tailSeconds(const EngineSettings& settings) const noexcept

@@ -20,6 +20,8 @@ struct OscillatorSettings
     int unison = 1;
     float detuneCents = 15.0f;
     float width = 0.6f;
+    bool resetPhase = true; // v0.9: every note starts at `phase`; off = free-running, like analog
+    float phase = 0.0f;     // start phase, 0..1 of a cycle
 };
 
 struct LfoSettings
@@ -28,6 +30,8 @@ struct LfoSettings
     double beats = 4.0;
     float depth = 0.0f;
     choices::LfoTarget target = choices::LfoTarget::cutoff;
+    bool retrigger = false; // v0.9: restart the cycle on every note instead of following the bar
+    float phase = 0.0f;     // 0..1 of a cycle
 };
 
 struct GateSettings
@@ -95,18 +99,19 @@ struct EngineSettings
     bool delayPingPong = true;
     float spaceDuck = 0.3f;
     float mobileAmount = 0.0f;
+    float lowMonoHz = 120.0f; // v0.9: everything below is mono; 0 = off
 
     // Play strip and trance gate
     choices::Element element = choices::Element::bassline;
     choices::Genre genre = choices::Genre::goa;
     PlaySettings play;
     float duckAmount = 0.0f;
+    float duckOffsetMs = 0.0f; // v0.9: moves the dip later (+) or earlier (-) than the beat
     GateSettings gate;
 
     // Set by the Factors (always applied, not linkable)
-    float factorTrimDb = 0.0f;     // loudness compensation
-    float driftCents = 0.0f;       // random pitch offset per note: classic production
-    bool resetPhaseOnNote = false; // identical attack on every note: modern production
+    float factorTrimDb = 0.0f; // loudness compensation
+    float driftCents = 0.0f;   // random pitch offset per note: classic production
 };
 
 // Where we are in musical time at the start of a block.

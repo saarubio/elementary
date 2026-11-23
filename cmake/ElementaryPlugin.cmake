@@ -29,6 +29,7 @@ set(ELEMENTARY_SOURCES
 # plugin used in real tracks never contains it.
 set(ELEMENTARY_LAB_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/../source/lab/LabAnalysis.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../source/lab/LabScore.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/lab/LabView.cpp)
 
 function(elementary_add_plugin)

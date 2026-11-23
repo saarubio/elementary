@@ -31,11 +31,11 @@ private:
 
     struct OscillatorValues
     {
-        Value wave, octave, semi, fine, level, unison, detune, width;
+        Value wave, octave, semi, fine, level, unison, detune, width, phaseReset, phase;
     };
     struct LfoValues
     {
-        Value shape, rate, depth, target;
+        Value shape, rate, depth, target, retrigger, phase;
     };
 
     Value gain;
@@ -54,7 +54,7 @@ private:
     Value playPattern, playLatch, playLength, playSwing, duck;
     Value gateOn, gateSteps, gateRate, gateDepth, gateAttack, gateRelease, gateSwing, gateMix;
     std::array<Value, 64> gateLevels;
-    Value delayPingPong, spaceDuck, arpOctaves;
+    Value delayPingPong, spaceDuck, arpOctaves, lowMono, duckOffset;
 };
 
 } // namespace elementary

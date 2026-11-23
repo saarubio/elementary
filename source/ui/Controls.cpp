@@ -417,9 +417,10 @@ void Menu::resized()
 // LabelledSlider
 
 LabelledSlider::LabelledSlider(juce::AudioProcessorValueTreeState& parameters, const char* parameterId,
-                               const juce::String& sliderName)
+                               const juce::String& sliderName, bool showParameterText)
     : name(sliderName)
     , parameter(*parameters.getParameter(parameterId))
+    , parameterText(showParameterText)
     , attachment(parameters, parameterId, slider)
 {
     slider.setScrollWheelEnabled(false);
@@ -430,7 +431,8 @@ LabelledSlider::LabelledSlider(juce::AudioProcessorValueTreeState& parameters, c
 void LabelledSlider::refresh()
 {
     // Values as plain numbers on the panel: "58", "100".
-    const auto text = juce::String(juce::roundToInt(parameter.getValue() * 100.0f));
+    const auto text = parameterText ? parameter.getCurrentValueAsText().removeCharacters(" ")
+                                    : juce::String(juce::roundToInt(parameter.getValue() * 100.0f));
     if (text != shownText)
     {
         shownText = text;

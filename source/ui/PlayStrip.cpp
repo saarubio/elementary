@@ -63,13 +63,15 @@ PlayStrip::PlayStrip(juce::AudioProcessorValueTreeState& parameters)
         "Keep playing after you let go of the keys. The next key you press starts a new pattern");
     addAndMakeVisible(latch);
 
-    const char* sliderIds[] = {ids::playLength, ids::playSwing, ids::duckAmount};
-    const char* sliderNames[] = {"Length", "Swing", "Duck"};
+    const char* sliderIds[] = {ids::playLength, ids::playSwing, ids::duckAmount, ids::duckOffset};
+    const char* sliderNames[] = {"Length", "Swing", "Duck", "Nudge"};
     for (size_t i = 0; i < sliders.size(); ++i)
     {
-        sliders[i] = std::make_unique<LabelledSlider>(parameters, sliderIds[i], sliderNames[i]);
+        sliders[i] = std::make_unique<LabelledSlider>(parameters, sliderIds[i], sliderNames[i],
+                                                      sliderIds[i] == ids::duckOffset);
         addAndMakeVisible(*sliders[i]);
     }
+    sliders[3]->setTooltip("Nudges the duck later (+) or earlier (-) than the beat, to sit with your kick");
     neverTakeFocusDeep(*this);
 }
 
@@ -207,20 +209,14 @@ void PlayStrip::paint(juce::Graphics& g)
     paintSwitches(g, arpSwitches, static_cast<int>(choices::PlayPattern::arpA), 4);
     paintPreview(g, previewArea);
     drawPanelLabel(g, "Oct", octaveLabel, juce::Justification::centredLeft, 11.0f);
-
-    auto label = grooveBay.reduced(20, 0).withWidth(52);
-    drawPanelLabel(g, "Gate", label.withTrimmedBottom(label.getHeight() / 2), juce::Justification::bottomLeft,
-                   11.0f);
-    drawPanelLabel(g, "Duck", label.withTrimmedTop(label.getHeight() / 2), juce::Justification::topLeft,
-                   11.0f);
 }
 
 void PlayStrip::resized()
 {
     auto area = getLocalBounds();
-    seqBay = area.removeFromLeft(area.getWidth() * 30 / 100);
+    seqBay = area.removeFromLeft(area.getWidth() * 26 / 100);
     area.removeFromLeft(sizes::rule);
-    arpBay = area.removeFromLeft(area.getWidth() * 63 / 100);
+    arpBay = area.removeFromLeft(530); // what the switches, Latch and Oct need
     area.removeFromLeft(sizes::rule);
     grooveBay = area;
 
@@ -245,11 +241,10 @@ void PlayStrip::resized()
         octaveArea.translate(-sizes::rule, 0);
     }
 
-    auto groove = grooveBay.reduced(20, 0);
-    groove.removeFromLeft(56);
+    auto groove = grooveBay.reduced(14, 0);
     const int each = groove.getWidth() / static_cast<int>(sliders.size());
     for (auto& slider : sliders)
-        slider->setBounds(groove.removeFromLeft(each).withSizeKeepingCentre(each - 16, 40));
+        slider->setBounds(groove.removeFromLeft(each).withSizeKeepingCentre(each - 12, 40));
 }
 
 void PlayStrip::mouseUp(const juce::MouseEvent& e)

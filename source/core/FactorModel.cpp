@@ -172,7 +172,6 @@ Derived evaluate(const Inputs& in) noexcept
     // Compensation: more Punch and Sub sound louder, so pull the level back.
     d.trimDb = -3.0f * (p - 0.5f) - 2.0f * (s - 0.5f);
     d.driftCents = 6.0f * (1.0f - pr);
-    d.resetPhase = pr > 0.5f;
     return d;
 }
 

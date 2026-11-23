@@ -38,13 +38,26 @@ class UnisonOscillator
 public:
     static constexpr int maxVoices = 7;
 
-    void resetPhases(juce::Random& random, bool toZero) noexcept
+    // Free: random phases, every note slightly different, like analog.
+    // Reset: the centre voice starts exactly at startPhase and the others at fixed offsets
+    // (golden-ratio steps), so every note starts identically. Returns the centre voice's phase.
+    double resetPhases(juce::Random& random, bool toStart, double startPhase) noexcept
     {
-        for (auto& oscillator : oscillators)
-            oscillator.reset(toZero ? 0.0 : random.nextDouble());
+        static constexpr double goldenStep = 0.6180339887498949;
+        const int centreVoice = (voices - 1) / 2; // configure() first, so the count is current
+        double centrePhase = 0.0;
+        for (int k = 0; k < maxVoices; ++k)
+        {
+            const double phase = toStart ? startPhase + goldenStep * static_cast<double>(k - centreVoice)
+                                         : random.nextDouble();
+            oscillators[static_cast<size_t>(k)].reset(phase);
+            if (k == centreVoice)
+                centrePhase = phase - std::floor(phase);
+        }
+        return centrePhase;
     }
 
-    // Recomputes detune ratios, gains and spread for this chunk.
+    // Recomputes detune ratios, gains and spread for this chunk (and before a phase reset).
     void configure(const OscillatorSettings& s) noexcept
     {
         wave = s.wave;
@@ -121,8 +134,7 @@ public:
         amp.setSampleRate(sampleRate);
         filterEnvelope.setSampleRate(sampleRate);
         modEnvelope.setSampleRate(sampleRate);
-        filterLeft.prepare(sampleRate);
-        filterRight.prepare(sampleRate);
+        filter.prepare(2.0 * sampleRate); // oversampled with the oscillators
         cutoff.reset(sampleRate, 0.03);
         random.setSeed(static_cast<juce::int64>(seed));
         noise.reset(seed * 2654435761u);
@@ -133,20 +145,32 @@ public:
     void start(int newNote, float newVelocity, juce::uint32 order, bool glide, const EngineSettings& s)
     {
         const bool wasActive = isActive();
-        if (!wasActive || s.resetPhaseOnNote)
-        {
-            // Classic: free-running phases, every note slightly different, like analog.
-            // Modern: every note starts identically.
-            osc1.resetPhases(random, s.resetPhaseOnNote);
-            osc2.resetPhases(random, s.resetPhaseOnNote);
-            sub.reset(0.0);
-        }
         if (!wasActive)
         {
-            filterLeft.reset();
-            filterRight.reset();
+            // The filter and mod envelopes stop where the amp envelope ended; a fresh note
+            // starts them from zero, or each note would open differently (found with the Lab).
+            filterEnvelope.reset();
+            modEnvelope.reset();
+            filter.reset();
+            decimatorLeft.reset();
+            decimatorRight.reset();
             cutoff.setCurrentAndTargetValue(s.cutoffHz);
         }
+
+        // A free-running oscillator keeps its phase while the voice is sounding (legato, retrigger)
+        // and starts at a random one otherwise; a reset one starts at its Phase on every note.
+        osc1.configure(s.osc1);
+        osc2.configure(s.osc2);
+        if (!wasActive || s.osc1.resetPhase)
+        {
+            const double zero1 = zeroCrossingPhase(s.osc1.wave);
+            const double osc1Phase =
+                osc1.resetPhases(random, s.osc1.resetPhase, s.osc1.phase + zero1) - zero1;
+            // The sub is locked to Osc 1's centre voice: at the same point of its own (slower) cycle.
+            sub.reset(osc1Phase * subRatioFor(s) + zeroCrossingPhase(toOscWave(s.subWave)));
+        }
+        if (!wasActive || s.osc2.resetPhase)
+            osc2.resetPhases(random, s.osc2.resetPhase, s.osc2.phase + zeroCrossingPhase(s.osc2.wave));
 
         note = newNote;
         keyDown = true;
@@ -201,9 +225,8 @@ public:
         const EngineSettings& s = *context.settings;
         const ModulationBuffers& mod = context.modulation;
         applyEnvelopeSettings(s);
-        filterLeft.setType(s.filterType);
-        filterRight.setType(s.filterType);
-        noise.setHighPass(s.noiseHighPassHz, sampleRate);
+        filter.setType(s.filterType);
+        noise.setHighPass(s.noiseHighPassHz, 2.0 * sampleRate);
         cutoff.setTargetValue(s.cutoffHz);
         osc1.configure(s.osc1);
         osc2.configure(s.osc2);
@@ -214,7 +237,7 @@ public:
                                  static_cast<float>(s.osc2.semitones) + s.osc2.fineCents / 100.0f;
         const float osc1Ratio = std::exp2(osc1Offset / 12.0f);
         const float osc2Ratio = std::exp2(osc2Offset / 12.0f);
-        const float subRatio = s.subOctaveIndex == 0 ? 0.5f : 0.25f;
+        const float subRatio = subRatioFor(s);
         const auto subShape = toOscWave(s.subWave);
         const bool glides = s.glideMs > 0.5f && s.voiceMode != choices::VoiceMode::poly;
         const float glideCoefficient =
@@ -249,28 +272,33 @@ public:
                 break;
             }
 
-            const float baseIncrement = 440.0f * std::exp2((pitch - 69.0f) / 12.0f) * invSampleRate;
-
-            float osc1Left = 0.0f, osc1Right = 0.0f, osc2Left = 0.0f, osc2Right = 0.0f;
-            osc1.next(baseIncrement * osc1Ratio, mod.width[i], osc1Left, osc1Right);
-            osc2.next(baseIncrement * osc2Ratio, mod.width[i], osc2Left, osc2Right);
-            sub.setIncrement(baseIncrement * osc1Ratio * subRatio);
-
-            const float level1 = juce::jlimit(0.0f, 1.0f, s.osc1.level - oscMix);
-            const float level2 = juce::jlimit(0.0f, 1.0f, s.osc2.level + oscMix);
-            const float centre = sub.next(subShape) * s.subLevel +
-                                 noise.next(s.noiseType) * juce::jlimit(0.0f, 1.0f, noiseLevel);
-
-            const float inputLeft = osc1Left * level1 + osc2Left * level2 + centre;
-            const float inputRight = osc1Right * level1 + osc2Right * level2 + centre;
-
             const float filterEnv = filterEnvelope.next();
             const float octaves = s.envAmount * 6.0f * filterEnv * accentScale +
                                   s.keyTrack * (currentNote - 60.0f) / 12.0f + cutoffOctaves;
             const float cutoffHz = juce::jlimit(20.0f, maxCutoff, cutoff.getNextValue() * std::exp2(octaves));
+            filter.setCoefficients(cutoffHz, s.resonance, s.filterDrive);
 
-            const float outLeft = filterLeft.process(inputLeft, cutoffHz, s.resonance, s.filterDrive);
-            const float outRight = filterRight.process(inputRight, cutoffHz, s.resonance, s.filterDrive);
+            // Oscillators, noise and filter run at twice the host rate, then are decimated:
+            // neither the waveforms nor the filter's saturation fold back as aliasing.
+            const float halfIncrement = 0.5f * 440.0f * std::exp2((pitch - 69.0f) / 12.0f) * invSampleRate;
+            const float level1 = juce::jlimit(0.0f, 1.0f, s.osc1.level - oscMix);
+            const float level2 = juce::jlimit(0.0f, 1.0f, s.osc2.level + oscMix);
+            // Noise at twice the rate spreads over twice the bandwidth: sqrt(2) keeps its level.
+            const float noiseGain = juce::jlimit(0.0f, 1.0f, noiseLevel) * juce::MathConstants<float>::sqrt2;
+            sub.setIncrement(halfIncrement * osc1Ratio * subRatio);
+            std::array<float, 2> fastLeft{}, fastRight{};
+            for (size_t k = 0; k < 2; ++k)
+            {
+                float osc1Left = 0.0f, osc1Right = 0.0f, osc2Left = 0.0f, osc2Right = 0.0f;
+                osc1.next(halfIncrement * osc1Ratio, mod.width[i], osc1Left, osc1Right);
+                osc2.next(halfIncrement * osc2Ratio, mod.width[i], osc2Left, osc2Right);
+                const float centre = sub.next(subShape) * s.subLevel + noise.next(s.noiseType) * noiseGain;
+                fastLeft[k] = osc1Left * level1 + osc2Left * level2 + centre;
+                fastRight[k] = osc1Right * level1 + osc2Right * level2 + centre;
+                filter.process(fastLeft[k], fastRight[k]);
+            }
+            const float outLeft = decimatorLeft.process(fastLeft[0], fastLeft[1]);
+            const float outRight = decimatorRight.process(fastRight[0], fastRight[1]);
 
             const float a = amp.next() * level * mod.volumeGain[i];
             left[i] += outLeft * a;
@@ -287,6 +315,11 @@ public:
     }
 
 private:
+    static float subRatioFor(const EngineSettings& s) noexcept
+    {
+        return s.subOctaveIndex == 0 ? 0.5f : 0.25f;
+    }
+
     void applyEnvelopeSettings(const EngineSettings& s) noexcept
     {
         amp.setParameters(s.ampAttackMs, s.ampDecayMs, s.ampSustain, s.ampReleaseMs);
@@ -297,8 +330,9 @@ private:
     double sampleRate = 44100.0;
     UnisonOscillator osc1, osc2;
     Oscillator sub;
+    HalfBandDecimator decimatorLeft, decimatorRight;
     NoiseSource noise;
-    MultiFilter filterLeft, filterRight;
+    StereoFilter filter;
     Envelope amp, filterEnvelope, modEnvelope;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> cutoff{1000.0f};
     juce::Random random;

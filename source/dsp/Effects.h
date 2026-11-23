@@ -32,6 +32,10 @@ public:
     {
         design(sampleRate, hz, q, 0.0f, Kind::lowPass);
     }
+    void setHighPass(double sampleRate, float hz, float q) noexcept
+    {
+        design(sampleRate, hz, q, 0.0f, Kind::highPass);
+    }
     void setBandPass(double sampleRate, float hz, float q) noexcept
     {
         design(sampleRate, hz, q, 0.0f, Kind::bandPass);
@@ -53,6 +57,7 @@ private:
     enum class Kind
     {
         lowPass,
+        highPass,
         bandPass,
         lowShelf,
         peak,
@@ -72,6 +77,10 @@ private:
         {
         case Kind::lowPass:
             nb0 = (1 - cosW) / 2, nb1 = 1 - cosW, nb2 = (1 - cosW) / 2;
+            na0 = 1 + alpha, na1 = -2 * cosW, na2 = 1 - alpha;
+            break;
+        case Kind::highPass:
+            nb0 = (1 + cosW) / 2, nb1 = -(1 + cosW), nb2 = (1 + cosW) / 2;
             na0 = 1 + alpha, na1 = -2 * cosW, na2 = 1 - alpha;
             break;
         case Kind::bandPass:
@@ -197,6 +206,55 @@ private:
 };
 
 // Three-band EQ: low shelf 120 Hz, bell 1 kHz, high shelf 6 kHz.
+// Low mono (v0.9): the side signal is high-passed (24 dB/oct Linkwitz-Riley), so
+// everything below the frequency is mono. Keeps the sub solid on club systems and
+// stops wide unison from cancelling in the low end.
+class LowMono
+{
+public:
+    void prepare(double newSampleRate)
+    {
+        sampleRate = newSampleRate;
+        lastHz = -1.0f;
+        reset();
+    }
+
+    void reset() noexcept
+    {
+        first.reset();
+        second.reset();
+    }
+
+    void process(float* left, float* right, int num, float hz) noexcept
+    {
+        if (hz < 1.0f)
+        {
+            if (lastHz >= 1.0f)
+                reset();
+            lastHz = hz;
+            return;
+        }
+        if (std::abs(hz - lastHz) > 0.5f)
+        {
+            first.setHighPass(sampleRate, hz, 0.70710678f);
+            second.setHighPass(sampleRate, hz, 0.70710678f);
+            lastHz = hz;
+        }
+        for (int i = 0; i < num; ++i)
+        {
+            const float mid = 0.5f * (left[i] + right[i]);
+            const float side = second.process(first.process(0.5f * (left[i] - right[i])));
+            left[i] = mid + side;
+            right[i] = mid - side;
+        }
+    }
+
+private:
+    double sampleRate = 44100.0;
+    float lastHz = -1.0f;
+    Biquad first, second;
+};
+
 class Equaliser
 {
 public:
