@@ -61,7 +61,7 @@ Range skewedRange(float min, float max, float centre)
 
 Range envelopeAttackRange()
 {
-    return skewedRange(0.5f, 10000.0f, 200.0f);
+    return skewedRange(0.0f, 10000.0f, 200.0f); // 0 = instant (v0.6; was 0.5 ms)
 }
 
 Range envelopeDecayRange()
@@ -201,7 +201,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.addChoice(ids::delayTime, "Delay Time", namesOf(delayTimes), 3); // 1/8.
     b.addFloat(ids::delayFeedback, "Delay Feedback", Range(0.0f, 0.95f), 0.35f, formatPercent);
     b.addFloat(ids::delayMix, "Delay Mix", Range(0.0f, 1.0f), 0.0f, formatPercent);
-    b.addFloat(ids::reverbSize, "Reverb Size", Range(0.0f, 1.0f), 0.6f, formatPercent);
+    b.addFloat(ids::reverbSize, "Reverb Size", Range(0.0f, 1.0f), 0.6f, [](float v, int)
+               { return juce::String(choices::reverbSeconds(v), 1) + " s"; }); // shown as decay time (v0.6)
     b.addFloat(ids::reverbDamping, "Reverb Damping", Range(0.0f, 1.0f), 0.4f, formatPercent);
     b.addFloat(ids::reverbPreDelay, "Reverb Pre-delay", Range(0.0f, 200.0f), 20.0f, formatMilliseconds);
     b.addFloat(ids::reverbMix, "Reverb Mix", Range(0.0f, 1.0f), 0.0f, formatPercent);
@@ -226,10 +227,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         b.addFloat(ids::factor[i], "Factor " + juce::String(i + 1), Range(0.0f, 100.0f), factorDefaults[i],
                    [](float v, int) { return juce::String(juce::roundToInt(v)); });
 
-    const char* linkNames[factors::numLinkables] = {"Cutoff",       "Resonance",      "Env Amount", "Attack",
-                                                    "Decay",        "Sustain",        "Release",    "Filter Decay",
-                                                    "Filter Sustain", "Filter Drive", "Sub Level",  "Glide",
-                                                    "Voice Mode",   "Mobile"};
+    const char* linkNames[factors::numLinkables] = {
+        "Cutoff",       "Resonance",      "Env Amount",   "Attack",    "Decay", "Sustain",    "Release",
+        "Filter Decay", "Filter Sustain", "Filter Drive", "Sub Level", "Glide", "Voice Mode", "Mobile"};
     for (int i = 0; i < factors::numLinkables; ++i)
         b.addBool(factors::linkIdFor(factors::linkableAt(i)), juce::String(linkNames[i]) + " Linked", true);
 
@@ -248,13 +248,22 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.addChoice(ids::gateSteps, "Gate Steps", gateStepCountNames, 0);
     b.addChoice(ids::gateRate, "Gate Rate", namesOf(gateRates), 1); // 1/16
     b.addFloat(ids::gateDepth, "Gate Depth", Range(0.0f, 1.0f), 1.0f, formatPercent);
-    b.addFloat(ids::gateAttack, "Gate Attack", Range(0.0f, 1.0f), 0.08f, formatPercent);
-    b.addFloat(ids::gateRelease, "Gate Release", Range(0.0f, 1.0f), 0.3f, formatPercent);
+    b.addFloat(ids::gateAttack, "Gate Attack", Range(0.0f, 1.0f), 0.0f, formatPercent);
+    b.addFloat(ids::gateRelease, "Gate Release", Range(0.0f, 1.0f), 0.35f, formatPercent);
     b.addFloat(ids::gateSwing, "Gate Swing", Range(0.0f, 1.0f), 0.0f, formatPercent);
     b.addFloat(ids::gateMix, "Gate Mix", Range(0.0f, 1.0f), 1.0f, formatPercent);
-    for (int i = 0; i < ids::numGateSteps; ++i) // default: the Classic preset, full on every other 16th
+    for (int i = 0; i < ids::numGateStepsV04; ++i) // default: the Classic preset, full on every other 16th
         b.addChoice(ids::gateStep[i], "Gate Step " + juce::String(i + 1), gateLevelNames,
                     static_cast<int>(i % 2 == 0 ? GateLevel::full : GateLevel::off));
+
+    // ---- v0.6: 64 gate steps, delay and reverb rebuilt ----
+    b.setVersion(ids::introducedIn_0_6);
+
+    for (int i = ids::numGateStepsV04; i < ids::numGateSteps; ++i)
+        b.addChoice(ids::gateStep[i], "Gate Step " + juce::String(i + 1), gateLevelNames,
+                    static_cast<int>(i % 2 == 0 ? GateLevel::full : GateLevel::off));
+    b.addBool(ids::delayPingPong, "Delay Ping-Pong", true);
+    b.addFloat(ids::spaceDuck, "Space Duck", Range(0.0f, 1.0f), 0.3f, formatPercent);
 
     return b.take();
 }

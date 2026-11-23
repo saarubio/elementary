@@ -17,6 +17,7 @@ inline constexpr int introducedIn_0_1 = 1;
 inline constexpr int introducedIn_0_2 = 2;
 inline constexpr int introducedIn_0_3 = 3;
 inline constexpr int introducedIn_0_4 = 4;
+inline constexpr int introducedIn_0_6 = 6;
 
 // Master (v0.1)
 inline constexpr const char* masterGain = "master.gain";
@@ -46,9 +47,9 @@ inline constexpr const char* osc2Octave = "osc2.octave";
 inline constexpr const char* osc2Semi = "osc2.semi";
 inline constexpr const char* osc2Fine = "osc2.fine";
 inline constexpr const char* osc2Level = "osc2.level";
-inline constexpr const char* osc2Unison = "osc2.unison";   // v0.3
-inline constexpr const char* osc2Detune = "osc2.detune";   // v0.3
-inline constexpr const char* osc2Width = "osc2.width";     // v0.3
+inline constexpr const char* osc2Unison = "osc2.unison"; // v0.3
+inline constexpr const char* osc2Detune = "osc2.detune"; // v0.3
+inline constexpr const char* osc2Width = "osc2.width";   // v0.3
 
 // Sub and noise
 inline constexpr const char* subWave = "sub.wave";
@@ -110,7 +111,8 @@ inline constexpr const char* mobileAmount = "fx.mobile.amount";
 inline constexpr const char* element = "global.element";
 inline constexpr const char* genre = "global.genre";
 inline constexpr int numFactors = 5;
-inline constexpr const char* factor[numFactors] = {"factor.1", "factor.2", "factor.3", "factor.4", "factor.5"};
+inline constexpr const char* factor[numFactors] = {"factor.1", "factor.2", "factor.3", "factor.4",
+                                                   "factor.5"};
 
 // Link switches (v0.3): one per Factor-driven parameter, "<parameter id>.linked".
 // On = the Factors drive that parameter and its own value is ignored; off = manual.
@@ -133,12 +135,23 @@ inline constexpr const char* gateAttack = "gate.attack";
 inline constexpr const char* gateRelease = "gate.release";
 inline constexpr const char* gateSwing = "gate.swing";
 inline constexpr const char* gateMix = "gate.mix";
-inline constexpr int numGateSteps = 32;
+inline constexpr int numGateSteps = 64;    // steps 33 to 64 arrived in v0.6
+inline constexpr int numGateStepsV04 = 32; // the steps v0.4 shipped with
 inline constexpr const char* gateStep[numGateSteps] = {
-    "gate.step.1",  "gate.step.2",  "gate.step.3",  "gate.step.4",  "gate.step.5",  "gate.step.6",  "gate.step.7",
-    "gate.step.8",  "gate.step.9",  "gate.step.10", "gate.step.11", "gate.step.12", "gate.step.13", "gate.step.14",
-    "gate.step.15", "gate.step.16", "gate.step.17", "gate.step.18", "gate.step.19", "gate.step.20", "gate.step.21",
-    "gate.step.22", "gate.step.23", "gate.step.24", "gate.step.25", "gate.step.26", "gate.step.27", "gate.step.28",
-    "gate.step.29", "gate.step.30", "gate.step.31", "gate.step.32"};
+    "gate.step.1",  "gate.step.2",  "gate.step.3",  "gate.step.4",  "gate.step.5",  "gate.step.6",
+    "gate.step.7",  "gate.step.8",  "gate.step.9",  "gate.step.10", "gate.step.11", "gate.step.12",
+    "gate.step.13", "gate.step.14", "gate.step.15", "gate.step.16", "gate.step.17", "gate.step.18",
+    "gate.step.19", "gate.step.20", "gate.step.21", "gate.step.22", "gate.step.23", "gate.step.24",
+    "gate.step.25", "gate.step.26", "gate.step.27", "gate.step.28", "gate.step.29", "gate.step.30",
+    "gate.step.31", "gate.step.32", "gate.step.33", "gate.step.34", "gate.step.35", "gate.step.36",
+    "gate.step.37", "gate.step.38", "gate.step.39", "gate.step.40", "gate.step.41", "gate.step.42",
+    "gate.step.43", "gate.step.44", "gate.step.45", "gate.step.46", "gate.step.47", "gate.step.48",
+    "gate.step.49", "gate.step.50", "gate.step.51", "gate.step.52", "gate.step.53", "gate.step.54",
+    "gate.step.55", "gate.step.56", "gate.step.57", "gate.step.58", "gate.step.59", "gate.step.60",
+    "gate.step.61", "gate.step.62", "gate.step.63", "gate.step.64"};
+
+// v0.6: delay and reverb rebuilt
+inline constexpr const char* delayPingPong = "fx.delay.pingPong";
+inline constexpr const char* spaceDuck = "fx.space.duck"; // delay and reverb dip while the dry signal plays
 
 } // namespace elementary::ids

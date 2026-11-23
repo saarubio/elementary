@@ -3,6 +3,7 @@
 #include <juce_core/juce_core.h>
 
 #include <array>
+#include <cmath>
 
 // Menu parameters: the enum order IS the saved value, so items are only ever
 // appended at the end (see docs/DAW_COMPATIBILITY.md).
@@ -157,9 +158,15 @@ enum class GateLevel
     full
 };
 inline const juce::StringArray gateLevelNames{"Off", "Half", "Full"};
-inline const juce::StringArray gateStepCountNames{"16", "32"};
+inline const juce::StringArray gateStepCountNames{"16", "32", "64"}; // "64" appended in v0.6
 
 inline constexpr std::array<TempoDivision, 3> gateRates{{{"1/8", 0.5}, {"1/16", 0.25}, {"1/32", 0.125}}};
+
+// Reverb Size 0..1 as a decay time (to -60 dB) in seconds: 0.4 s to 8 s.
+inline float reverbSeconds(float size) noexcept
+{
+    return 0.4f * std::pow(20.0f, juce::jlimit(0.0f, 1.0f, size));
+}
 
 template <size_t N>
 juce::StringArray namesOf(const std::array<TempoDivision, N>& divisions)

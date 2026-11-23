@@ -57,7 +57,7 @@ public:
     void prepare(double newSampleRate) noexcept
     {
         sampleRate = newSampleRate;
-        smoothing = static_cast<float>(1.0 - std::exp(-1.0 / (0.0007 * sampleRate))); // ~0.7 ms
+        smoothing = static_cast<float>(1.0 - std::exp(-1.0 / (0.0002 * sampleRate))); // de-click only
         reset();
     }
 
@@ -71,11 +71,11 @@ public:
                  const GateSettings& s) noexcept
     {
         const StepGrid grid{s.rateBeats, s.swing};
-        const int steps = s.steps == 32 ? 32 : 16;
+        const int steps = juce::jlimit(1, static_cast<int>(s.levels.size()), s.steps);
         const double beatsPerSecond = juce::jmax(1.0e-6, ppqPerSample * sampleRate);
         const double stepSeconds = s.rateBeats / beatsPerSecond;
         const auto minEdge =
-            static_cast<float>(juce::jlimit(0.001, 0.5, 0.001 / stepSeconds)); // at least 1 ms
+            static_cast<float>(juce::jlimit(0.0003, 0.5, 0.0003 / stepSeconds)); // at least 0.3 ms
         const float attack = juce::jmax(minEdge, s.attack * 0.5f);
         const float release = juce::jmax(minEdge, s.release * 0.5f);
 
@@ -88,10 +88,14 @@ public:
                 const auto index = grid.indexAt(beats);
                 const auto step = static_cast<int>(index - StepGrid::floorDiv(index, steps) * steps);
                 currentStep = step;
-                const float level = 0.5f * static_cast<float>(s.levels[static_cast<size_t>(step)]);
+                const auto levelIndex = s.levels[static_cast<size_t>(step)];
+                const float level = levelIndex == 2 ? 1.0f : (levelIndex == 1 ? halfLevel : 0.0f);
                 const auto phase = static_cast<float>(grid.phaseAt(beats, index));
-                const float shape =
-                    juce::jmin(1.0f, phase / attack) * juce::jmin(1.0f, (1.0f - phase) / release);
+                // Curved edges: the attack bows up, the release falls fast and tails off,
+                // like a VCA: the step hits hard and the gap is really silent.
+                const float rise = juce::jmin(1.0f, phase / attack);
+                const float fall = juce::jmin(1.0f, (1.0f - phase) / release);
+                const float shape = std::sqrt(rise) * fall * fall;
                 const float gated = 1.0f - s.depth * (1.0f - level * shape);
                 target = 1.0f - s.mix * (1.0f - gated);
             }
@@ -106,6 +110,8 @@ public:
     }
 
     int step() const noexcept { return currentStep; }
+
+    static constexpr float halfLevel = 0.4f; // a half step: about -8 dB
 
 private:
     double sampleRate = 44100.0;
