@@ -2,6 +2,9 @@
 
 #include "dsp/Engine.h"
 #include "dsp/PatternPlayer.h"
+#if ELEMENTARY_IS_DEV
+#include "lab/LabTap.h"
+#endif
 #include "plugin/ParameterSnapshot.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -60,6 +63,11 @@ public:
     void setScreenModWheel(float value) noexcept { screenMod.store(value); }
     float getPitchWheel() const noexcept { return pitchWheelShown.load(); }
     float getModWheel() const noexcept { return modWheelShown.load(); }
+    double getRunningSampleRate() const noexcept { return sampleRate; }
+
+#if ELEMENTARY_IS_DEV
+    lab::LabTap& getLabTap() noexcept { return labTap; }
+#endif
     const ParameterSnapshot& getSnapshot() const noexcept { return snapshot; }
 
     static constexpr bool isDevBuild = ELEMENTARY_IS_DEV != 0;
@@ -83,6 +91,9 @@ private:
     dsp::PatternPlayer patternPlayer;
     juce::MidiBuffer patternMidi;
     const std::atomic<float>* internalTempo = nullptr;
+#if ELEMENTARY_IS_DEV
+    lab::LabTap labTap; // the Lab's copy of the output (dev build only)
+#endif
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };
