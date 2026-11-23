@@ -8,8 +8,10 @@ namespace elementary::dsp
 {
 
 // Analog-style ADSR with exponential segments: snappy plucks, natural tails.
-// Each stage reaches its target at the time shown on its knob (an exponential
-// aimed slightly past the target), so "Decay 200 ms" sounds like 200 ms.
+// Each stage reaches its target exactly at the time shown on its knob: the
+// exponential aims past the target by a fixed share of the distance it travels,
+// so a decay to 20% and a decay to 90% both take the time shown (v0.8 fix; the
+// Lab's self-test measured 188 ms for a 200 ms decay before).
 // Attack can be 0: the peak on the very first sample, the click of a hard bass.
 // Retriggering starts from the current level, so restarts never click.
 class Envelope
@@ -20,17 +22,27 @@ public:
     void setParameters(float attackMs, float decayMs, float sustainLevel, float releaseMs) noexcept
     {
         sustain = juce::jlimit(0.0f, 1.0f, sustainLevel);
-        setSegment(attackMs, attackTargetRatio, attackCoefficient, attackBase, 1.0f + attackTargetRatio);
-        setSegment(decayMs, decayTargetRatio, decayCoefficient, decayBase, sustain - decayTargetRatio);
-        setSegment(releaseMs, decayTargetRatio, releaseCoefficient, releaseBase, -decayTargetRatio);
-        decayBase = (sustain - decayTargetRatio) * (1.0f - decayCoefficient);
+        attackCoefficient = coefficientFor(attackMs, attackTargetRatio);
+        decayCoefficient = coefficientFor(decayMs, decayTargetRatio);
+        releaseCoefficient = coefficientFor(releaseMs, decayTargetRatio);
+        updateBases();
     }
 
-    void noteOn() noexcept { stage = Stage::attack; }
+    void noteOn() noexcept
+    {
+        // Aim past the peak by a share of the distance from where we are now.
+        attackAim = 1.0f + attackTargetRatio * (1.0f - level);
+        stage = level >= 1.0f - 1.0e-4f ? Stage::decay : Stage::attack;
+        updateBases();
+    }
+
     void noteOff() noexcept
     {
-        if (stage != Stage::idle)
-            stage = Stage::release;
+        if (stage == Stage::idle)
+            return;
+        releaseAim = -decayTargetRatio * level;
+        stage = Stage::release;
+        updateBases();
     }
     void reset() noexcept
     {
@@ -68,7 +80,7 @@ public:
             break;
         case Stage::release:
             level = releaseBase + level * releaseCoefficient;
-            if (level <= 1.0e-5f)
+            if (level <= 0.0f)
             {
                 level = 0.0f;
                 stage = Stage::idle;
@@ -88,12 +100,19 @@ private:
         release
     };
 
-    void setSegment(float timeMs, float targetRatio, float& coefficient, float& base, float target) noexcept
+    // Per-sample coefficient so the curve covers its distance in timeMs. targetRatio is how
+    // far past the target it aims, as a share of the distance: larger = straighter.
+    float coefficientFor(float timeMs, float targetRatio) const noexcept
     {
         const double samples = juce::jmax(1.0, static_cast<double>(timeMs) * 0.001 * sampleRate);
-        // The curve: how far past the target the exponential aims. Larger = straighter.
-        coefficient = static_cast<float>(std::exp(-std::log((1.0 + targetRatio) / targetRatio) / samples));
-        base = target * (1.0f - coefficient);
+        return static_cast<float>(std::exp(-std::log((1.0 + targetRatio) / targetRatio) / samples));
+    }
+
+    void updateBases() noexcept
+    {
+        attackBase = attackAim * (1.0f - attackCoefficient);
+        decayBase = (sustain - decayTargetRatio * (1.0f - sustain)) * (1.0f - decayCoefficient);
+        releaseBase = releaseAim * (1.0f - releaseCoefficient);
     }
 
     static constexpr float attackTargetRatio = 0.3f;
@@ -108,6 +127,7 @@ private:
     float attackCoefficient = 0.0f, attackBase = 0.0f;
     float decayCoefficient = 0.0f, decayBase = 0.0f;
     float releaseCoefficient = 0.0f, releaseBase = 0.0f;
+    float attackAim = 1.0f + attackTargetRatio, releaseAim = 0.0f;
 };
 
 } // namespace elementary::dsp
