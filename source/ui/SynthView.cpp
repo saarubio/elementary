@@ -36,7 +36,9 @@ struct GroupSpec
 {
     const char* name; // empty: no title
     std::vector<CellSpec> cells;
-    bool inlineName = false; // name at the left instead of on top (effects)
+    bool inlineName = false;        // name at the left instead of on top (effects)
+    const char* toggleId = nullptr; // an on/off switch under the inline name (Delay: Ping-pong)
+    const char* toggleLabel = nullptr;
 };
 
 struct ColumnSpec
@@ -112,7 +114,11 @@ std::vector<ColumnSpec> columnTable()
          colours::effects,
          {{{"Drive", {{driveType, "Type", menu}, {driveAmount, "Amount"}}, true}},
           {{"Chorus", {{chorusRate, "Rate"}, {chorusDepth, "Depth"}, {chorusMix, "Mix"}}, true}},
-          {{"Delay", {{delayTime, "Time", menu}, {delayFeedback, "Fdbk"}, {delayMix, "Mix"}}, true}},
+          {{"Delay",
+            {{delayTime, "Time", menu}, {delayFeedback, "Fdbk"}, {delayMix, "Mix"}, {spaceDuck, "Duck"}},
+            true,
+            delayPingPong,
+            "PING"}},
           {{"Reverb",
             {{reverbSize, "Size"}, {reverbDamping, "Damp"}, {reverbPreDelay, "Pre-dly"}, {reverbMix, "Mix"}},
             true}},
@@ -141,6 +147,8 @@ struct SynthView::Group
 {
     juce::String name;
     bool inlineName = false;
+    std::unique_ptr<juce::TextButton> toggle;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> toggleAttachment;
     std::vector<Cell> cells;
     juce::Rectangle<int> bounds;
 
@@ -201,6 +209,19 @@ SynthView::SynthView(juce::AudioProcessorValueTreeState& parameters)
                 auto& group = line.emplace_back();
                 group.name = groupSpec.name;
                 group.inlineName = groupSpec.inlineName;
+                if (groupSpec.toggleId != nullptr)
+                {
+                    group.toggle = std::make_unique<juce::TextButton>(groupSpec.toggleLabel);
+                    group.toggle->setClickingTogglesState(true);
+                    group.toggle->setColour(juce::TextButton::buttonOnColourId, colours::paper);
+                    group.toggle->setColour(juce::TextButton::textColourOnId, colours::ink);
+                    giveLed(*group.toggle);
+                    group.toggle->setTooltip("Ping-pong: repeats alternate left and right");
+                    group.toggleAttachment =
+                        std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+                            parameters, groupSpec.toggleId, *group.toggle);
+                    addAndMakeVisible(*group.toggle);
+                }
                 for (const auto& cellSpec : groupSpec.cells)
                 {
                     auto& cell = group.cells.emplace_back();
@@ -211,6 +232,9 @@ SynthView::SynthView(juce::AudioProcessorValueTreeState& parameters)
                         cell.knob = std::make_unique<Knob>(parameters, cellSpec.id, cellSpec.label);
                     addAndMakeVisible(cell.component());
 
+                    if (juce::String(cellSpec.id) == ids::spaceDuck)
+                        cell.knob->setTooltip(
+                            "Dips the delay and reverb while the sound plays; they bloom in the gaps");
                     if (juce::String(cellSpec.id) == ids::osc1Unison)
                         osc1Unison = cell.knob.get();
                     if (juce::String(cellSpec.id) == ids::osc2Unison)
@@ -298,8 +322,13 @@ void SynthView::paint(juce::Graphics& g)
                 {
                     auto nameArea = group.bounds.reduced(groupPadding, groupPadding);
                     if (group.inlineName)
-                        drawPanelLabel(g, group.name, nameArea.removeFromLeft(inlineNameWidth),
-                                       juce::Justification::centredLeft, 10.5f);
+                        drawPanelLabel(g, group.name,
+                                       group.toggle != nullptr ? nameArea.removeFromLeft(inlineNameWidth)
+                                                                     .removeFromTop(nameArea.getHeight() / 2)
+                                                               : nameArea.removeFromLeft(inlineNameWidth),
+                                       group.toggle != nullptr ? juce::Justification::bottomLeft
+                                                               : juce::Justification::centredLeft,
+                                       10.5f);
                     else
                         drawPanelLabel(g, group.name, nameArea.removeFromTop(groupTitleHeight - 4),
                                        juce::Justification::topLeft, 10.5f);
@@ -366,6 +395,10 @@ void SynthView::resized()
                 lineArea.removeFromLeft(groupGap);
 
                 auto cells = group.bounds.reduced(groupPadding);
+                if (group.toggle != nullptr)
+                    group.toggle->setBounds(cells.withWidth(inlineNameWidth - 6)
+                                                .withTrimmedTop(cells.getHeight() / 2 + 4)
+                                                .withHeight(24));
                 if (group.inlineName)
                     cells.removeFromLeft(inlineNameWidth);
                 else if (group.name.isNotEmpty())

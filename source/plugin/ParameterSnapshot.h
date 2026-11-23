@@ -53,7 +53,8 @@ private:
     std::array<Value, factors::numLinkables> linkValues;
     Value playPattern, playLatch, playLength, playSwing, duck;
     Value gateOn, gateSteps, gateRate, gateDepth, gateAttack, gateRelease, gateSwing, gateMix;
-    std::array<Value, 32> gateLevels;
+    std::array<Value, 64> gateLevels;
+    Value delayPingPong, spaceDuck;
 };
 
 } // namespace elementary

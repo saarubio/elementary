@@ -125,6 +125,8 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     gateMix = get(ids::gateMix);
     for (size_t i = 0; i < gateLevels.size(); ++i)
         gateLevels[i] = get(ids::gateStep[i]);
+    delayPingPong = get(ids::delayPingPong);
+    spaceDuck = get(ids::spaceDuck);
 }
 
 factors::Inputs ParameterSnapshot::factorInputs(double bpm) const noexcept
@@ -220,6 +222,8 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm) const noexcept
     s.eqMidDb = asFloat(eqMid);
     s.eqHighDb = asFloat(eqHigh);
     s.mobileAmount = asFloat(mobile);
+    s.delayPingPong = asFloat(delayPingPong) >= 0.5f;
+    s.spaceDuck = asFloat(spaceDuck);
 
     s.element = asEnum<Element>(element);
     s.genre = asEnum<Genre>(genre);
@@ -229,7 +233,7 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm) const noexcept
     s.play.swing = asFloat(playSwing);
     s.duckAmount = asFloat(duck);
     s.gate.on = asFloat(gateOn) >= 0.5f;
-    s.gate.steps = asInt(gateSteps) == 1 ? 32 : 16;
+    s.gate.steps = 16 << juce::jlimit(0, 2, asInt(gateSteps)); // 16, 32 or 64
     s.gate.rateBeats = beatsFor(gateRates, gateRate);
     s.gate.depth = asFloat(gateDepth);
     s.gate.attack = asFloat(gateAttack);

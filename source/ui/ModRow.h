@@ -25,16 +25,16 @@ private:
     int matchingPreset() const;
     juce::Rectangle<int> stepBounds(int step) const;
 
-    std::array<juce::RangedAudioParameter*, 32> stepParameters{};
+    std::array<juce::RangedAudioParameter*, 64> stepParameters{};
     juce::RangedAudioParameter& stepsParameter;
     juce::TextButton onButton{"ON"};
     juce::AudioProcessorValueTreeState::ButtonAttachment onAttachment;
     std::array<juce::TextButton, 5> presets;
-    std::array<juce::TextButton, 2> stepChoice;
+    std::array<juce::TextButton, 3> stepChoice;
     std::unique_ptr<Menu> rate;
     std::vector<std::unique_ptr<LabelledSlider>> sliders;
 
-    std::array<std::uint8_t, 32> levels{};
+    std::array<std::uint8_t, 64> levels{};
     int stepCount = 16;
     int playing = -1;
     bool on = false;

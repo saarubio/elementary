@@ -16,14 +16,16 @@ void Engine::prepare(double newSampleRate)
     chorus.prepare({sampleRate, static_cast<juce::uint32>(chunkSize), 2});
     chorus.setCentreDelay(7.0f);
     chorus.setFeedback(0.0f);
-    delay.prepare(sampleRate, 4.0);
-    reverb.prepare(sampleRate, chunkSize);
+    delay.prepare(sampleRate, 6.0);
+    reverb.prepare(sampleRate);
+    ducker.prepare(sampleRate, chunkSize);
     equaliser.prepare(sampleRate);
     gate.prepare(sampleRate);
     duck.prepare(sampleRate);
     masterGain.reset(sampleRate, 0.05);
 
-    for (auto* v : {&left, &right, &modCutoff, &modPitch, &modOscMix, &modWidth, &modVolume})
+    for (auto* v :
+         {&left, &right, &dryLeft, &dryRight, &modCutoff, &modPitch, &modOscMix, &modWidth, &modVolume})
         v->assign(chunkSize, 0.0f);
 
     reset();
@@ -37,6 +39,7 @@ void Engine::reset() noexcept
     chorus.reset();
     delay.reset();
     reverb.reset();
+    ducker.reset();
     equaliser.reset();
     gate.reset();
     duck.reset();
@@ -171,21 +174,29 @@ void Engine::applyEffects(int length, double bpm, const EngineSettings& settings
         chorus.process(juce::dsp::ProcessContextReplacing<float>(block));
     }
 
+    // Delay and reverb are parallel sends from the same dry signal, ducked by it.
+    std::copy(l, l + length, dryLeft.begin());
+    std::copy(r, r + length, dryRight.begin());
+    ducker.analyse(dryLeft.data(), dryRight.data(), length, settings.spaceDuck);
     const double delaySeconds = settings.delayBeats * 60.0 / juce::jmax(20.0, bpm);
-    delay.process(l, r, length, delaySeconds, settings.delayFeedback, settings.delayMix);
-    reverb.process(l, r, length, settings.reverbSize, settings.reverbDamping, settings.reverbPreDelayMs,
-                   settings.reverbMix);
+    delay.process(dryLeft.data(), dryRight.data(), l, r, length, delaySeconds, settings.delayFeedback,
+                  settings.delayMix, settings.delayPingPong, ducker.data());
+    reverb.process(dryLeft.data(), dryRight.data(), l, r, length, settings.reverbSize, settings.reverbDamping,
+                   settings.reverbPreDelayMs, settings.reverbMix, ducker.data());
     equaliser.process(l, r, length, settings.eqLowDb, settings.eqMidDb, settings.eqHighDb);
 }
 
 double Engine::tailSeconds(const EngineSettings& settings) const noexcept
 {
     double tail = settings.ampReleaseMs / 1000.0;
+    double effects = 0.0;
     if (settings.delayMix > 0.0005f)
-        tail += 4.0;
+        // The tempo is not known here: assume a slow 80 BPM so the tail is never cut short.
+        effects = EchoDelay::tailSeconds(settings.delayBeats * 60.0 / 80.0, settings.delayFeedback);
     if (settings.reverbMix > 0.0005f)
-        tail += 3.0 + 7.0 * settings.reverbSize;
-    return tail;
+        effects = juce::jmax(effects, settings.reverbPreDelayMs / 1000.0 +
+                                          choices::reverbSeconds(settings.reverbSize));
+    return tail + effects;
 }
 
 } // namespace elementary::dsp

@@ -1,0 +1,363 @@
+#pragma once
+
+#include "core/Choices.h"
+
+#include <juce_core/juce_core.h>
+
+#include <array>
+#include <cmath>
+#include <vector>
+
+// Delay and reverb, built for bass and leads in dense dance mixes:
+//  - the lows are cut going in, so echoes and tails never muddy the sub
+//  - the dry signal always stays at full level; Mix only sets how much effect is added
+//  - both can duck: they dip while the dry signal plays and bloom in the gaps
+// Everything is allocation-free after prepare().
+
+namespace elementary::dsp
+{
+
+namespace space
+{
+
+// One-pole filters, the building blocks here.
+struct OnePoleLowPass
+{
+    float a = 1.0f, y = 0.0f;
+    void setCutoff(double hz, double sampleRate) noexcept
+    {
+        a = static_cast<float>(1.0 - std::exp(-juce::MathConstants<double>::twoPi * hz / sampleRate));
+    }
+    float process(float x) noexcept { return y += a * (x - y); }
+    void reset() noexcept { y = 0.0f; }
+};
+
+// 12 dB/oct low cut from two one-poles.
+struct LowCut
+{
+    OnePoleLowPass first, second;
+    void setCutoff(double hz, double sampleRate) noexcept
+    {
+        first.setCutoff(hz, sampleRate);
+        second.setCutoff(hz, sampleRate);
+    }
+    float process(float x) noexcept
+    {
+        const float once = x - first.process(x);
+        return once - second.process(once);
+    }
+    void reset() noexcept
+    {
+        first.reset();
+        second.reset();
+    }
+};
+
+// A delay line read at a fractional position (linear interpolation).
+class DelayLine
+{
+public:
+    void allocate(int maxSamples)
+    {
+        buffer.assign(static_cast<size_t>(juce::jmax(4, maxSamples + 2)), 0.0f);
+        reset();
+    }
+    void reset() noexcept
+    {
+        std::fill(buffer.begin(), buffer.end(), 0.0f);
+        writeIndex = 0;
+    }
+    float read(float delaySamples) const noexcept
+    {
+        const auto length = static_cast<int>(buffer.size());
+        float position =
+            static_cast<float>(writeIndex) - juce::jlimit(1.0f, static_cast<float>(length - 2), delaySamples);
+        if (position < 0.0f)
+            position += static_cast<float>(length);
+        const int i0 = static_cast<int>(position);
+        const int i1 = i0 + 1 == length ? 0 : i0 + 1;
+        const float fraction = position - static_cast<float>(i0);
+        return buffer[static_cast<size_t>(i0)] +
+               fraction * (buffer[static_cast<size_t>(i1)] - buffer[static_cast<size_t>(i0)]);
+    }
+    void write(float x) noexcept
+    {
+        buffer[static_cast<size_t>(writeIndex)] = x;
+        writeIndex = writeIndex + 1 == static_cast<int>(buffer.size()) ? 0 : writeIndex + 1;
+    }
+
+private:
+    std::vector<float> buffer;
+    int writeIndex = 0;
+};
+
+} // namespace space
+
+// Follows the dry signal and turns it into a gain for the effects (1 = no ducking).
+class SpaceDucker
+{
+public:
+    void prepare(double sampleRate, int maxBlock)
+    {
+        attack = static_cast<float>(1.0 - std::exp(-1.0 / (0.004 * sampleRate)));
+        release = static_cast<float>(1.0 - std::exp(-1.0 / (0.18 * sampleRate)));
+        gains.assign(static_cast<size_t>(maxBlock), 1.0f);
+        envelope = 0.0f;
+    }
+    void reset() noexcept { envelope = 0.0f; }
+
+    // Fills gains() from the dry signal. amount 0..1.
+    void analyse(const float* left, const float* right, int num, float amount) noexcept
+    {
+        for (int i = 0; i < num; ++i)
+        {
+            const float level = juce::jmax(std::abs(left[i]), std::abs(right[i]));
+            envelope += (level > envelope ? attack : release) * (level - envelope);
+            const float loudness = juce::jlimit(0.0f, 1.0f, envelope / 0.12f);
+            gains[static_cast<size_t>(i)] = 1.0f - 0.85f * amount * loudness;
+        }
+    }
+    const float* data() const noexcept { return gains.data(); }
+
+private:
+    std::vector<float> gains;
+    float envelope = 0.0f, attack = 0.1f, release = 0.01f;
+};
+
+// Tempo-synced echo. Ping-pong: the first repeat on the left, the next on the right, and so on.
+// The repeats lose highs and saturate gently each time round, like tape.
+class EchoDelay
+{
+public:
+    void prepare(double newSampleRate, double maxSeconds)
+    {
+        sampleRate = newSampleRate;
+        const int length = static_cast<int>(maxSeconds * sampleRate);
+        left.allocate(length);
+        right.allocate(length);
+        timeSmoothing = static_cast<float>(1.0 - std::exp(-1.0 / (0.08 * sampleRate)));
+        lowCut.setCutoff(220.0, sampleRate);
+        dampLeft.setCutoff(4500.0, sampleRate);
+        dampRight.setCutoff(4500.0, sampleRate);
+        reset();
+    }
+
+    void reset() noexcept
+    {
+        left.reset();
+        right.reset();
+        lowCut.reset();
+        dampLeft.reset();
+        dampRight.reset();
+        delaySamples = -1.0f;
+        feedbackLeft = feedbackRight = 0.0f;
+    }
+
+    // Reads the dry signal (inLeft/inRight) and adds the echoes to out.
+    void process(const float* inLeft, const float* inRight, float* l, float* r, int num, double delaySeconds,
+                 float feedback, float mix, bool pingPong, const float* duck) noexcept
+    {
+        const auto target = static_cast<float>(delaySeconds * sampleRate);
+        if (delaySamples < 0.0f)
+            delaySamples = target;
+        if (mix < 0.0005f)
+            return;
+
+        for (int i = 0; i < num; ++i)
+        {
+            delaySamples += (target - delaySamples) * timeSmoothing;
+            const float echoLeft = left.read(delaySamples);
+            const float echoRight = right.read(delaySamples);
+
+            const float input = lowCut.process(0.5f * (inLeft[i] + inRight[i]));
+            feedbackLeft = saturate(dampLeft.process(echoLeft)) * feedback;
+            feedbackRight = saturate(dampRight.process(echoRight)) * feedback;
+            if (pingPong)
+            {
+                left.write(input + feedbackRight);
+                right.write(feedbackLeft);
+            }
+            else
+            {
+                left.write(input + feedbackLeft);
+                right.write(input + feedbackRight);
+            }
+
+            const float wet = mix * duck[i];
+            l[i] += echoLeft * wet;
+            r[i] += echoRight * wet;
+        }
+    }
+
+    static double tailSeconds(double delaySeconds, float feedback) noexcept
+    {
+        // Repeats until about -60 dB.
+        const double repeats =
+            feedback > 0.01f ? std::log(0.001) / std::log(static_cast<double>(feedback)) : 1.0;
+        return delaySeconds * juce::jlimit(1.0, 60.0, repeats + 1.0);
+    }
+
+private:
+    static float saturate(float x) noexcept { return std::tanh(1.2f * x) / 1.2f; }
+
+    double sampleRate = 44100.0;
+    space::DelayLine left, right;
+    space::LowCut lowCut;
+    space::OnePoleLowPass dampLeft, dampRight;
+    float delaySamples = -1.0f, timeSmoothing = 0.001f;
+    float feedbackLeft = 0.0f, feedbackRight = 0.0f;
+};
+
+// Plate-style reverb: diffusers into an 8-line feedback delay network. Two slowly
+// moving lines keep the tail smooth instead of metallic; each line loses highs
+// (Damping) and decays to -60 dB in the time the Size knob shows.
+class PlateReverb
+{
+public:
+    static constexpr int numLines = 8;
+
+    void prepare(double newSampleRate)
+    {
+        sampleRate = newSampleRate;
+        const auto ms = [this](double milliseconds)
+        { return static_cast<int>(milliseconds * 0.001 * sampleRate); };
+        preDelay.allocate(ms(260.0));
+        const float diffusion[] = {0.7f, 0.7f, 0.6f, 0.6f};
+        for (size_t i = 0; i < diffusers.size(); ++i)
+        {
+            diffusers[i].line.allocate(ms(diffuserMs[i]) + 4);
+            diffusers[i].length = static_cast<float>(diffuserMs[i] * 0.001 * sampleRate);
+            diffusers[i].coefficient = diffusion[i];
+        }
+        for (auto& line : lines)
+            line.allocate(ms(maxLineMs * maxScale) + ms(2.0));
+        lowCut.setCutoff(180.0, sampleRate);
+        inputHighCut.setCutoff(9000.0, sampleRate);
+        reset();
+    }
+
+    void reset() noexcept
+    {
+        preDelay.reset();
+        lowCut.reset();
+        inputHighCut.reset();
+        for (auto& d : diffusers)
+            d.line.reset();
+        for (auto& line : lines)
+            line.reset();
+        for (auto& d : damping)
+            d.reset();
+        state.fill(0.0f);
+        modulationPhase = 0.0;
+    }
+
+    // Reads the dry signal (inLeft/inRight) and adds the reverb to out.
+    void process(const float* inLeft, const float* inRight, float* l, float* r, int num, float size,
+                 float dampingAmount, float preDelayMs, float mix, const float* duck) noexcept
+    {
+        if (mix < 0.0005f)
+            return;
+
+        // Calibrated so the measured decay (no damping) matches the seconds shown on the knob.
+        const float shown = choices::reverbSeconds(size);
+        const float seconds = shown * (1.0f + 0.04f * shown);
+        const float scale = 0.7f + 0.6f * juce::jlimit(0.0f, 1.0f, size);
+        std::array<float, numLines> lengths{}, gains{};
+        for (size_t k = 0; k < numLines; ++k)
+        {
+            lengths[k] = static_cast<float>(lineMs[k] * 0.001 * sampleRate) * scale;
+            gains[k] = std::pow(10.0f, -3.0f * lengths[k] / (seconds * static_cast<float>(sampleRate)));
+        }
+        const double cutoff =
+            14000.0 * std::pow(0.12, static_cast<double>(juce::jlimit(0.0f, 1.0f, dampingAmount)));
+        for (auto& d : damping)
+            d.setCutoff(cutoff, sampleRate);
+        const auto preDelaySamples =
+            static_cast<float>(juce::jlimit(0.0f, 250.0f, preDelayMs) * 0.001f * sampleRate);
+        const double modulationStep = juce::MathConstants<double>::twoPi * 0.31 / sampleRate;
+        const auto modulationDepth = static_cast<float>(0.0004 * sampleRate);
+
+        for (int i = 0; i < num; ++i)
+        {
+            // Input: mono, lows and harsh highs removed, pre-delayed, then smeared by the diffusers.
+            preDelay.write(inputHighCut.process(lowCut.process(0.5f * (inLeft[i] + inRight[i]))));
+            float x = preDelay.read(juce::jmax(1.0f, preDelaySamples));
+            for (auto& d : diffusers)
+                x = d.process(x);
+
+            // The network: read every line, mix through a Hadamard matrix, feed back.
+            modulationPhase += modulationStep;
+            if (modulationPhase > juce::MathConstants<double>::twoPi)
+                modulationPhase -= juce::MathConstants<double>::twoPi;
+            const auto wobble = static_cast<float>(std::sin(modulationPhase));
+            std::array<float, numLines> out{};
+            for (size_t k = 0; k < numLines; ++k)
+            {
+                float length = lengths[k];
+                if (k == 0)
+                    length += modulationDepth * wobble;
+                else if (k == 5)
+                    length -= modulationDepth * wobble;
+                out[k] = damping[k].process(lines[k].read(length)) * gains[k];
+            }
+            state = out;
+            hadamard(out);
+            for (size_t k = 0; k < numLines; ++k)
+                lines[k].write(out[k] + (k % 2 == 0 ? x : -x) * 0.5f);
+
+            const float wetLeft = 0.35f * (state[0] + state[2] + state[4] + state[6]);
+            const float wetRight = 0.35f * (state[1] + state[3] + state[5] + state[7]);
+            const float wet = mix * duck[i];
+            l[i] += wetLeft * wet;
+            r[i] += wetRight * wet;
+        }
+    }
+
+private:
+    struct Allpass
+    {
+        space::DelayLine line;
+        float length = 100.0f, coefficient = 0.6f;
+        float process(float x) noexcept
+        {
+            const float delayed = line.read(length);
+            const float v = x + coefficient * delayed;
+            line.write(v);
+            return delayed - coefficient * v;
+        }
+    };
+
+    // Fast 8-point Walsh-Hadamard transform, energy preserving.
+    static void hadamard(std::array<float, numLines>& v) noexcept
+    {
+        for (size_t width = 1; width < numLines; width *= 2)
+            for (size_t i = 0; i < numLines; i += 2 * width)
+                for (size_t j = i; j < i + width; ++j)
+                {
+                    const float a = v[j];
+                    const float b = v[j + width];
+                    v[j] = a + b;
+                    v[j + width] = a - b;
+                }
+        for (auto& x : v)
+            x *= 0.35355339f; // 1 / sqrt(8)
+    }
+
+    static constexpr std::array<double, numLines> lineMs{31.71, 37.11, 41.13, 43.71,
+                                                         53.03, 59.93, 67.73, 73.35};
+    static constexpr double maxLineMs = 73.35;
+    static constexpr double maxScale = 1.3;
+    static constexpr std::array<double, 4> diffuserMs{4.71, 3.59, 12.73, 9.31};
+
+    double sampleRate = 44100.0;
+    space::DelayLine preDelay;
+    space::LowCut lowCut;
+    space::OnePoleLowPass inputHighCut;
+    std::array<Allpass, 4> diffusers;
+    std::array<space::DelayLine, numLines> lines;
+    std::array<space::OnePoleLowPass, numLines> damping;
+    std::array<float, numLines> state{};
+    double modulationPhase = 0.0;
+};
+
+} // namespace elementary::dsp

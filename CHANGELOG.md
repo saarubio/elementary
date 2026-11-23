@@ -2,6 +2,26 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v0.6.0 (sound pass, from listening to v0.5)
+
+- **Envelopes mean what they say.** Every stage now reaches its target at the time on its knob
+  (before, a "200 ms" decay was 90% over in about 50 ms). Attack goes down to 0 ms: the peak on
+  the first sample, the hard click of a punchy bass.
+- **Punch retuned** for the real times: Punch 65 = a 1.5 ms attack and a ~110 ms pluck.
+- **Filter envelope** now sweeps for as long as its Decay shows (measured: the brightness boost
+  lasts ~120 ms instead of fading by 30 ms).
+- **Trance gate**: attack down to 0, a curved release that drops fast, gaps that are really silent,
+  half steps at about -8 dB (were -6 dB), and **64 steps**.
+- **Delay rebuilt**: ping-pong (switchable), the lows cut going in so echoes never muddy the sub,
+  repeats that darken and saturate like tape, and the dry signal always at full level.
+- **Reverb rebuilt**: a plate-style network instead of JUCE's stock reverb. Lows and harsh highs cut
+  going in, a smooth (not metallic) tail, and **Size in seconds** (0.4 to 8 s, measured within 5%).
+- **Duck**: delay and reverb dip while the sound plays and bloom in the gaps (Delay row, 30%).
+- Delay and reverb are now parallel sends from the dry signal.
+- Sound changes on purpose: patches from earlier versions sound different (envelope times, attack
+  range now 0 to 10 s, gate and effects). From v1.0 on, sound is frozen per the DAW rules.
+- 34 new parameters with the v0.6 version hint (gate steps 33 to 64, Ping-pong, Duck).
+
 ## v0.5.0 (phase 5, the final look)
 
 - **Hardware restyle** to the final design: a cream front panel divided by black rules, one

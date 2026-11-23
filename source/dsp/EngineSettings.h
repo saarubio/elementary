@@ -36,7 +36,7 @@ struct GateSettings
     int steps = 16;
     double rateBeats = 0.25;
     float depth = 1.0f, attack = 0.08f, release = 0.3f, swing = 0.0f, mix = 1.0f;
-    std::array<std::uint8_t, 32> levels{}; // 0 off, 1 half, 2 full
+    std::array<std::uint8_t, 64> levels{}; // 0 off, 1 half, 2 full
 };
 
 struct PlaySettings
@@ -91,6 +91,8 @@ struct EngineSettings
     float delayFeedback = 0.35f, delayMix = 0.0f;
     float reverbSize = 0.6f, reverbDamping = 0.4f, reverbPreDelayMs = 20.0f, reverbMix = 0.0f;
     float eqLowDb = 0.0f, eqMidDb = 0.0f, eqHighDb = 0.0f;
+    bool delayPingPong = true;
+    float spaceDuck = 0.3f;
     float mobileAmount = 0.0f;
 
     // Play strip and trance gate

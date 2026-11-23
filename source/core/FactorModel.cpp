@@ -150,8 +150,9 @@ Derived evaluate(const Inputs& in) noexcept
         juce::jlimit(20.0f, 20000.0f, voicing.baseCutoffHz * std::exp2(2.2f * p + 1.0f * pr)));
     set(Linkable::resonance, 0.10f + 0.35f * pr);
     set(Linkable::envAmount, 0.25f + 0.60f * p);
-    set(Linkable::attack, juce::jmax(0.5f, 15.0f - 11.0f * p));
-    set(Linkable::decay, 520.0f * std::exp2(-2.0f * p) * voicing.decayScale);
+    // Envelope times are real times (v0.6): Punch 65 = a 1.5 ms attack and a ~110 ms pluck.
+    set(Linkable::attack, 12.0f * (1.0f - p) * (1.0f - p));
+    set(Linkable::decay, 260.0f * std::exp2(-2.0f * p) * voicing.decayScale);
     set(Linkable::sustain, 0.80f - 0.70f * p);
     set(Linkable::filterEnvDecay, 420.0f * std::exp2(-2.5f * p) * voicing.decayScale);
     set(Linkable::filterEnvSustain, 0.15f * (1.0f - p));

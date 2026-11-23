@@ -54,7 +54,7 @@ TranceGatePanel::TranceGatePanel(juce::AudioProcessorValueTreeState& parameters)
         addAndMakeVisible(button);
     }
 
-    const char* choices[] = {"16", "32"};
+    const char* choices[] = {"16", "32", "64"};
     for (size_t i = 0; i < stepChoice.size(); ++i)
     {
         auto& button = stepChoice[i];
@@ -125,8 +125,8 @@ void TranceGatePanel::refresh(const Frame& frame, bool animate)
         const int preset = matchingPreset();
         for (size_t i = 0; i < presets.size(); ++i)
             presets[i].setToggleState(static_cast<int>(i) == preset, juce::dontSendNotification);
-        stepChoice[0].setToggleState(stepCount == 16, juce::dontSendNotification);
-        stepChoice[1].setToggleState(stepCount == 32, juce::dontSendNotification);
+        for (size_t i = 0; i < stepChoice.size(); ++i)
+            stepChoice[i].setToggleState(stepCount == (16 << i), juce::dontSendNotification);
         repaint();
     }
     rate->refresh(frame);
@@ -136,7 +136,7 @@ void TranceGatePanel::refresh(const Frame& frame, bool animate)
 
 juce::Rectangle<int> TranceGatePanel::stepBounds(int step) const
 {
-    const int gap = stepCount == 32 ? 4 : 8;
+    const int gap = stepCount == 64 ? 2 : (stepCount == 32 ? 4 : 8);
     const int width = (stepArea.getWidth() + gap) / stepCount;
     return {stepArea.getX() + step * width, stepArea.getY(), width - gap, stepArea.getHeight()};
 }
@@ -166,11 +166,11 @@ void TranceGatePanel::paint(juce::Graphics& g)
         }
         drawFrame(g, cell.toFloat());
 
-        if (step % 4 == 0)
+        if (step % (stepCount == 64 ? 8 : 4) == 0)
         {
             g.setColour(colours::ink);
             g.setFont(font(10.0f));
-            g.drawText(juce::String(step + 1), cell.withY(cell.getBottom() + 4).withHeight(14),
+            g.drawText(juce::String(step + 1), cell.withY(cell.getBottom() + 4).withHeight(14).withWidth(32),
                        juce::Justification::centredLeft);
         }
     }
@@ -198,11 +198,14 @@ void TranceGatePanel::resized()
     rateLabel = rateArea.removeFromTop(18);
     rate->setBounds(rateArea.withHeight(32));
     controls.removeFromLeft(24);
-    auto stepsArea = controls.removeFromLeft(110);
+    auto stepsArea = controls.removeFromLeft(132);
     stepsLabel = stepsArea.removeFromTop(18);
     auto segment = stepsArea.withHeight(32);
-    stepChoice[0].setBounds(segment.removeFromLeft(55));
-    stepChoice[1].setBounds(segment.translated(-2, 0).withWidth(57));
+    for (auto& button : stepChoice) // segments share their borders
+    {
+        button.setBounds(segment.removeFromLeft(46));
+        segment.translate(-sizes::rule, 0);
+    }
     controls.removeFromLeft(20);
     const int each = controls.getWidth() / static_cast<int>(sliders.size());
     for (auto& slider : sliders)

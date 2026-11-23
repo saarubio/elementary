@@ -4,6 +4,7 @@
 #include "dsp/EngineSettings.h"
 #include "dsp/Groove.h"
 #include "dsp/Lfo.h"
+#include "dsp/Space.h"
 #include "dsp/VoiceManager.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -53,12 +54,13 @@ private:
     Drive drive;
     Mobile mobile;
     juce::dsp::Chorus<float> chorus;
-    StereoDelay delay;
-    ReverbSend reverb;
+    EchoDelay delay;
+    PlateReverb reverb;
+    SpaceDucker ducker;
     Equaliser equaliser;
     juce::SmoothedValue<float> masterGain;
 
-    std::vector<float> left, right;
+    std::vector<float> left, right, dryLeft, dryRight;
     std::vector<float> modCutoff, modPitch, modOscMix, modWidth, modVolume;
 };
 
