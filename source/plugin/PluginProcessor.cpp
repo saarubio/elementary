@@ -101,7 +101,14 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     // The play strip turns held keys into its pattern before the engine hears them.
     patternPlayer.process(midi, patternMidi, numSamples, transport, settings);
+#if ELEMENTARY_IS_DEV
+    const double renderStart = juce::Time::getMillisecondCounterHiRes();
+#endif
     engine.process(buffer, patternMidi, settings, transport);
+#if ELEMENTARY_IS_DEV
+    labTap.push(buffer, patternMidi, sampleRate,
+                (juce::Time::getMillisecondCounterHiRes() - renderStart) / 1000.0);
+#endif
     playStep.store(patternPlayer.currentStep());
     gateStep.store(engine.gateStep());
     pitchWheelShown.store(engine.pitchBend());

@@ -25,6 +25,12 @@ set(ELEMENTARY_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/SynthView.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/Theme.cpp)
 
+# The Lab (measurements and visuals) is compiled into Elementary Dev only: the stable
+# plugin used in real tracks never contains it.
+set(ELEMENTARY_LAB_SOURCES
+    ${CMAKE_CURRENT_LIST_DIR}/../source/lab/LabAnalysis.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../source/lab/LabView.cpp)
+
 function(elementary_add_plugin)
     cmake_parse_arguments(EP "" "TARGET;PRODUCT_NAME;PLUGIN_CODE;BUNDLE_ID;IS_DEV" "" ${ARGN})
 
@@ -45,6 +51,9 @@ function(elementary_add_plugin)
         FORMATS                     VST3 AU Standalone)
 
     target_sources(${EP_TARGET} PRIVATE ${ELEMENTARY_SOURCES})
+    if(EP_IS_DEV)
+        target_sources(${EP_TARGET} PRIVATE ${ELEMENTARY_LAB_SOURCES})
+    endif()
     target_include_directories(${EP_TARGET} PRIVATE ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../source)
 
     target_compile_definitions(${EP_TARGET}

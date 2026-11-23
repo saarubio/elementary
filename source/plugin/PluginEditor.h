@@ -8,6 +8,9 @@
 #include "ui/PlayStrip.h"
 #include "ui/SynthView.h"
 #include "ui/TempoPill.h"
+#if ELEMENTARY_IS_DEV
+#include "lab/LabView.h"
+#endif
 #include "ui/Theme.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -29,7 +32,13 @@ public:
 
 private:
     void timerCallback() override;
-    void showView(bool synth);
+    enum class View
+    {
+        perform,
+        synth,
+        lab // Elementary Dev only
+    };
+    void showView(View view);
     void keepKeyboardFocus();
 
     PluginProcessor& processor;
@@ -39,7 +48,7 @@ private:
 
     juce::ComboBox genre;
     juce::AudioProcessorValueTreeState::ComboBoxAttachment genreAttachment;
-    juce::TextButton performButton{"PERFORM"}, synthButton{"SYNTH"};
+    juce::TextButton performButton{"PERFORM"}, synthButton{"SYNTH"}, labButton{"LAB"};
 
     ui::PerformView performView;
     ui::SynthView synthView;
@@ -48,8 +57,11 @@ private:
     ui::TempoPill tempoPill;
     ui::PianoKeyboard keyboard;
     ui::KeysPanel keysPanel;
+#if ELEMENTARY_IS_DEV
+    lab::LabView labView;
+#endif
 
-    bool synthShown = false;
+    View view = View::perform;
     juce::String characterText;
     juce::Rectangle<int> headerArea, presetArea, presetDisplay, contentArea, playArea, keysCaption;
 

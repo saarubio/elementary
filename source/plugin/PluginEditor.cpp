@@ -54,6 +54,9 @@ PluginEditor::PluginEditor(PluginProcessor& processorToEdit)
     , tempoPill(*processorToEdit.getParameters().getParameter(ids::internalTempo), hostName())
     , keyboard(processorToEdit.getKeyboardState())
     , keysPanel(keyboard)
+#if ELEMENTARY_IS_DEV
+    , labView(processorToEdit.getLabTap())
+#endif
 {
     setLookAndFeel(&theme);
     ui::neverTakeFocus(*this);
@@ -70,10 +73,17 @@ PluginEditor::PluginEditor(PluginProcessor& processorToEdit)
         ui::giveLed(*button);
         addAndMakeVisible(*button);
     }
-    performButton.onClick = [this] { showView(false); };
-    synthButton.onClick = [this] { showView(true); };
+    performButton.onClick = [this] { showView(View::perform); };
+    synthButton.onClick = [this] { showView(View::synth); };
+#if ELEMENTARY_IS_DEV
+    ui::giveLed(labButton);
+    labButton.setTooltip("The Lab: measurements and visuals (dev build only)");
+    labButton.onClick = [this] { showView(View::lab); };
+    addAndMakeVisible(labButton);
+    addChildComponent(labView);
+#endif
 
-    performView.onOpenSynth = [this] { showView(true); };
+    performView.onOpenSynth = [this] { showView(View::synth); };
     addChildComponent(performView);
     // The Synth view scrolls when the window is shorter than it (the window becomes resizable in v1.0).
     synthScroller.setViewedComponent(&synthView, false);
@@ -94,7 +104,9 @@ PluginEditor::PluginEditor(PluginProcessor& processorToEdit)
             ui::neverTakeFocusDeep(*child);
 
     setSize(editorWidth, editorHeight);
-    showView(processor.getParameters().state.getProperty(viewProperty).toString() == "synth");
+    const auto saved = processor.getParameters().state.getProperty(viewProperty).toString();
+    showView(saved == "synth" ? View::synth
+                              : (saved == "lab" && PluginProcessor::isDevBuild ? View::lab : View::perform));
     timerCallback();
     startTimerHz(30);
 }
@@ -104,17 +116,23 @@ PluginEditor::~PluginEditor()
     setLookAndFeel(nullptr);
 }
 
-void PluginEditor::showView(bool synth)
+void PluginEditor::showView(View newView)
 {
-    synthShown = synth;
-    performView.setVisible(!synth);
-    synthScroller.setVisible(synth);
-    performButton.setToggleState(!synth, juce::dontSendNotification);
-    synthButton.setToggleState(synth, juce::dontSendNotification);
-    processor.getParameters().state.setProperty(viewProperty, synth ? "synth" : "perform", nullptr);
-    if (synth)
+    view = newView;
+    performView.setVisible(view == View::perform);
+    synthScroller.setVisible(view == View::synth);
+    performButton.setToggleState(view == View::perform, juce::dontSendNotification);
+    synthButton.setToggleState(view == View::synth, juce::dontSendNotification);
+#if ELEMENTARY_IS_DEV
+    labButton.setToggleState(view == View::lab, juce::dontSendNotification);
+    labView.setSampleRate(processor.getRunningSampleRate());
+    labView.setVisible(view == View::lab);
+#endif
+    const char* names[] = {"perform", "synth", "lab"};
+    processor.getParameters().state.setProperty(viewProperty, names[static_cast<int>(view)], nullptr);
+    if (view == View::synth)
         synthView.refresh(frame, false);
-    else
+    else if (view == View::perform)
         performView.refresh(frame, false);
     repaint(presetArea);
 }
@@ -151,10 +169,13 @@ void PluginEditor::timerCallback()
     keysPanel.pitch.setValue(processor.getPitchWheel());
     keysPanel.mod.setValue(processor.getModWheel());
 
-    if (synthShown)
+    if (view == View::synth)
         synthView.refresh(frame, true);
-    else
+    else if (view == View::perform)
         performView.refresh(frame, true);
+#if ELEMENTARY_IS_DEV
+    labView.refresh(frame);
+#endif
 
     const auto character = factors::describe(frame.inputs);
     if (character != characterText)
@@ -229,9 +250,9 @@ void PluginEditor::paint(juce::Graphics& g)
                    colours::lcdInk);
     g.setColour(colours::lcdInk);
     g.fillRect(inside.removeFromLeft(14).withSizeKeepingCentre(rule, 24));
-    if (synthShown)
-        drawPanelLabel(g, "Synth page", inside.removeFromRight(110), juce::Justification::centredRight, 10.5f,
-                       colours::lcdInk);
+    if (view != View::perform)
+        drawPanelLabel(g, view == View::synth ? "Synth page" : "Lab", inside.removeFromRight(110),
+                       juce::Justification::centredRight, 10.5f, colours::lcdInk);
     g.setColour(colours::lcdInk);
     g.setFont(font(17.0f, true));
     g.drawText(characterText, inside, juce::Justification::centredLeft);
@@ -274,15 +295,23 @@ void PluginEditor::resized()
     genre.setBounds(header.removeFromRight(184).withSizeKeepingCentre(184, 34).translated(0, 9));
 
     auto preset = presetArea.reduced(24, 0);
-    auto toggle = preset.removeFromRight(260).withSizeKeepingCentre(260, 42);
-    performButton.setBounds(toggle.removeFromLeft(130));
-    synthButton.setBounds(toggle.translated(-rule, 0).withWidth(130 + rule));
+    const int toggleWidth = PluginProcessor::isDevBuild ? 330 : 260;
+    auto toggle = preset.removeFromRight(toggleWidth).withSizeKeepingCentre(toggleWidth, 42);
+    const int each = PluginProcessor::isDevBuild ? 110 : 130;
+    performButton.setBounds(toggle.removeFromLeft(each));
+    synthButton.setBounds(toggle.removeFromLeft(each).translated(-rule, 0).withWidth(each + rule));
+#if ELEMENTARY_IS_DEV
+    labButton.setBounds(toggle.translated(-2 * rule, 0).withWidth(each + 2 * rule));
+#endif
     preset.removeFromLeft(100);
     preset.removeFromRight(96);
     presetDisplay = preset.withSizeKeepingCentre(preset.getWidth(), 42);
 
     performView.setBounds(contentArea);
     synthScroller.setBounds(contentArea);
+#if ELEMENTARY_IS_DEV
+    labView.setBounds(contentArea);
+#endif
     const bool scrolls = synthView.heightNeeded() > contentArea.getHeight();
     synthView.setSize(contentArea.getWidth() - (scrolls ? synthScroller.getScrollBarThickness() : 0),
                       juce::jmax(contentArea.getHeight(), synthView.heightNeeded()));

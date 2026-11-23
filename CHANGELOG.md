@@ -2,6 +2,34 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v0.8.0 (the Lab, Elementary Dev only)
+
+- **LAB view** (third switch next to Perform and Synth, dev build only; the stable plugin does
+  not contain it). One visual per measurement, measured live from the plugin's own output:
+  - **Spectrum**: live, long-term average and a reference track, log frequency.
+  - **Phase**: a phase scope (goniometer), correlation, and the share of the sub (below 150 Hz)
+    that is stereo.
+  - **Levels**: LUFS momentary, short-term and integrated (BS.1770), true peak (4x oversampled),
+    crest factor (punch) and DC offset.
+  - **Reference**: load a WAV or AIFF; its spectrum is drawn loudness-matched over yours, with a
+    table (LUFS, crest, correlation, low-end side) and octave bands showing where you are louder
+    or quieter.
+  - **Note starts**: the first 30 ms of the last six notes overlaid, scaled to the same loudness,
+    with how much their shapes differ.
+  - **Envelope**: the last note's level over time with the knob times marked, and the measured
+    attack and decay.
+  - **Clicks & CPU**: clicks in the last 10 s (grey at note starts, orange elsewhere) and CPU load.
+  - **Self-tests**: aliasing, decay and release timing, zipper noise and DC, rendered from the
+    current patch.
+- Every measurement was checked against signals with a known answer (a 0 dBFS sine reads 0 LUFS,
+  opposite channels read -1, a between-samples peak is found, a 0.01 offset reads -40 dB, and so on).
+- **Fix found by the Lab**: envelope stages that travel a short distance finished early (a 200 ms
+  decay to 20% took 188 ms; a 300 ms release from 20% took 173 ms). They now take the time shown
+  to within 0.2%.
+- **Found, not fixed yet**: the saw aliases at -31 dB at 2.6 kHz (target -40 dB). Bass notes alias
+  far less; this goes to the phase and oscillator pass (v0.9). The note-start overlay also shows
+  attacks differing ~100% from note to note: the random start phases, also for v0.9.
+
 ## v0.7.0 (ARP: plain sequence and octaves)
 
 - **ARP PLAIN**: your held notes in the order you played them, on every 16th, nothing added
