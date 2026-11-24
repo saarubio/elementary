@@ -2,6 +2,37 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v0.11.0 (the filter envelope rework)
+
+From Saar's thesis that the filter envelope gave about 30% of the punch it should; measured
+first, and confirmed (the sweep halved in 25 ms although Decay read 136 ms, and peaked at
+2.5 kHz on a C2 bass).
+
+- **The filter envelope moves along the Cutoff knob, Serum-style.** It starts where the knob
+  stands; Env Amount 100% sweeps all the way to the end of the knob's travel (negative amounts
+  sweep down to its start). Before, 100% was a fixed 6 octaves. Default patch, C2 note: peak
+  2.5 kHz -> 6.1 kHz.
+- **Filter env Curve** (new knob, default 40%): 0% = the old exponential fall, 100% = nearly
+  straight, so the sweep is heard for the whole decay. Decay and release still arrive at their
+  targets at the time on their knobs. Default patch: the sweep now halves after 59 ms (was 25 ms);
+  brightness against no envelope at 10-30 ms 1.9x -> 4.0x, at 30-60 ms 1.4x -> 2.2x.
+- **Key tracking is measured from C2**, not C4: a C2 bass hears exactly the cutoff shown (412 Hz
+  on the default patch, it heard 206 Hz before); higher notes open up.
+- **LFOs on Cutoff move along the knob too**: depth is a share of the travel left above (and
+  below) the knob. New **UNI** switch per LFO: one way, up from the knob, instead of both ways.
+- **The ranges show on the Cutoff knob**: an orange arc from the knob to the envelope's peak, a
+  violet arc for each LFO's swing.
+- **Draggable ADSR graphs** above the Amp and Filter env knobs (Synth view): drag the top corner
+  for attack, the knee for decay (left/right) and sustain (up/down), the end for release. The curve
+  drawn is the one the engine plays, Curve included. Dragging a Factor-driven value takes it over
+  in one gesture, like turning its knob.
+- **Level sliders**: each oscillator's Level moved out of the knob row into a bar right of its
+  wave display (drag up or down, double-click for the default).
+- New parameters (v0.11 version hint, appended): Filter Curve, LFO 1-3 Unipolar. Existing
+  projects load, but their filter sounds different (brighter, longer sweeps, key tracking from C2):
+  sound is frozen only from v1.0.
+- Roadmap: hand-edited patterns move to v0.12, editable Perform graphs to v0.13.
+
 ## v0.10.0 (random phase and wave displays)
 
 - **Rand** knob per oscillator (next to Phase): each note starts at Phase moved by a random amount,
