@@ -35,7 +35,7 @@ private:
     };
     struct LfoValues
     {
-        Value shape, rate, depth, target, retrigger, phase;
+        Value shape, rate, depth, target, retrigger, phase, unipolar;
     };
 
     Value gain;
@@ -54,7 +54,7 @@ private:
     Value playPattern, playLatch, playLength, playSwing, duck;
     Value gateOn, gateSteps, gateRate, gateDepth, gateAttack, gateRelease, gateSwing, gateMix;
     std::array<Value, 64> gateLevels;
-    Value delayPingPong, spaceDuck, arpOctaves, lowMono, duckOffset;
+    Value delayPingPong, spaceDuck, arpOctaves, lowMono, duckOffset, filterCurve;
 };
 
 } // namespace elementary

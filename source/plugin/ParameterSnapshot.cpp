@@ -85,8 +85,9 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     bendRange = get(ids::voiceBendRange);
 
     for (size_t i = 0; i < lfos.size(); ++i)
-        lfos[i] = {get(ids::lfoShape[i]),  get(ids::lfoRate[i]),      get(ids::lfoDepth[i]),
-                   get(ids::lfoTarget[i]), get(ids::lfoRetrigger[i]), get(ids::lfoPhase[i])};
+        lfos[i] = {get(ids::lfoShape[i]),   get(ids::lfoRate[i]),      get(ids::lfoDepth[i]),
+                   get(ids::lfoTarget[i]),  get(ids::lfoRetrigger[i]), get(ids::lfoPhase[i]),
+                   get(ids::lfoUnipolar[i])};
 
     driveType = get(ids::driveType);
     driveAmount = get(ids::driveAmount);
@@ -132,6 +133,7 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     arpOctaves = get(ids::arpOctaves);
     lowMono = get(ids::lowMono);
     duckOffset = get(ids::duckOffset);
+    filterCurve = get(ids::filterEnvCurve);
 }
 
 factors::Inputs ParameterSnapshot::factorInputs(double bpm) const noexcept
@@ -195,6 +197,7 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm) const noexcept
     s.filterDecayMs = asFloat(filterDecay);
     s.filterSustain = asFloat(filterSustain);
     s.filterReleaseMs = asFloat(filterRelease);
+    s.filterCurve = asFloat(filterCurve);
 
     s.modAttackMs = asFloat(modAttack);
     s.modDecayMs = asFloat(modDecay);
@@ -214,6 +217,7 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm) const noexcept
         s.lfos[i].target = asEnum<LfoTarget>(lfos[i].target);
         s.lfos[i].retrigger = asFloat(lfos[i].retrigger) >= 0.5f;
         s.lfos[i].phase = asFloat(lfos[i].phase) / 360.0f;
+        s.lfos[i].unipolar = asFloat(lfos[i].unipolar) >= 0.5f;
     }
 
     s.driveType = asEnum<DriveType>(driveType);

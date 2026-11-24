@@ -144,6 +144,7 @@ void Engine::computeModulation(int length, double ppqAtChunk, double ppqPerSampl
     std::fill(modWidth.begin(), modWidth.begin() + length, 0.0f);
     std::fill(modVolume.begin(), modVolume.begin() + length, 1.0f);
 
+    const float knobPosition = choices::cutoffKnob::toNormal(settings.cutoffHz);
     for (size_t l = 0; l < lfos.size(); ++l)
     {
         const auto& lfo = settings.lfos[l];
@@ -164,12 +165,15 @@ void Engine::computeModulation(int length, double ppqAtChunk, double ppqPerSampl
             if (lfo.depth < 0.0005f)
                 continue;
 
-            const float value = raw * lfo.depth;
+            // Unipolar swings one way, from the knob up; bipolar both ways around it.
+            const float swing = lfo.unipolar ? 0.5f + 0.5f * raw : raw;
+            const float value = swing * lfo.depth;
             const auto index = static_cast<size_t>(i);
             switch (lfo.target)
             {
             case choices::LfoTarget::cutoff:
-                modCutoff[index] += value * 3.0f; // up to +/- 3 octaves
+                // On the Cutoff knob's travel, Serum-style: 100% reaches the end of the knob.
+                modCutoff[index] += choices::cutoffKnob::offset(knobPosition, value, 1.0f);
                 break;
             case choices::LfoTarget::pitch:
                 modPitch[index] += value * 2.0f; // up to +/- 2 semitones

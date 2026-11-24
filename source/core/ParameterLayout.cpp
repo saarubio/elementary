@@ -125,7 +125,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 
     // ---- v0.1: unchanged, in their original order ----
     b.addFloat(ids::masterGain, "Gain", Range(-48.0f, 6.0f, 0.1f), -6.0f, formatDecibels);
-    b.addFloat(ids::shapeCutoff, "Cutoff", skewedRange(20.0f, 20000.0f, 1000.0f), 2000.0f, formatHertz);
+    b.addFloat(ids::shapeCutoff, "Cutoff",
+               skewedRange(cutoffKnob::minHz, cutoffKnob::maxHz, cutoffKnob::centreHz), 2000.0f, formatHertz);
     b.addFloat(ids::shapeResonance, "Resonance", Range(0.0f, 1.0f), 0.2f, formatPercent);
     b.addFloat(ids::shapeAttack, "Attack", envelopeAttackRange(), 2.0f, formatMilliseconds);
     b.addFloat(ids::shapeDecay, "Decay", envelopeDecayRange(), 300.0f, formatMilliseconds);
@@ -296,6 +297,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.setVersion(ids::introducedIn_0_10);
     b.addFloat(ids::osc1PhaseRandom, "Osc 1 Phase Random", Range(0.0f, 1.0f), 0.0f, formatPercent);
     b.addFloat(ids::osc2PhaseRandom, "Osc 2 Phase Random", Range(0.0f, 1.0f), 0.0f, formatPercent);
+
+    // ---- v0.11: filter envelope curve, LFO polarity ----
+    b.setVersion(ids::introducedIn_0_11);
+    b.addFloat(ids::filterEnvCurve, "Filter Curve", Range(0.0f, 1.0f), 0.4f, formatPercent);
+    for (int i = 0; i < ids::numLfos; ++i)
+        b.addBool(ids::lfoUnipolar[i], "LFO " + juce::String(i + 1) + " Unipolar", false);
 
     return b.take();
 }
