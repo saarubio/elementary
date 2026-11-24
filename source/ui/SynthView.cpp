@@ -18,8 +18,10 @@ constexpr int groupGap = 6; // a rule runs through the middle of this gap
 constexpr int columnPadding = 10;
 constexpr int columnHeaderHeight = 44;
 constexpr int modRowHeight = 200;
-constexpr int displayRowHeight = 40; // the oscillator wave display and its Wave menu
+constexpr int displayRowHeight = 54; // the oscillator wave display and its Wave menu
 constexpr int displayGap = 4;
+constexpr int envelopeRowHeight = 64; // the draggable ADSR graphs (v0.11)
+constexpr int levelBarWidth = 40;
 
 enum class Kind
 {
@@ -42,8 +44,11 @@ struct GroupSpec
     const char* toggleId = nullptr;    // an on/off switch under the inline name (Delay: Ping-pong),
     const char* toggleLabel = nullptr; // or beside the title (Osc: phase reset)
     const char* toggleTooltip = nullptr;
-    const char* waveId = nullptr; // a row above the cells: this Wave menu and the wave display
-    int oscillator = 0;           // which oscillator the display shows (1 or 2)
+    const char* waveId = nullptr;  // a row above the cells: this Wave menu, the wave display
+    int oscillator = 0;            // which oscillator the display shows (1 or 2)
+    const char* levelId = nullptr; // and a level bar beside it (v0.11)
+    // A draggable ADSR graph above the cells (v0.11): attack, decay, sustain, release, curve.
+    std::array<const char*, 5> envelopeIds{};
 };
 
 struct ColumnSpec
@@ -66,7 +71,6 @@ std::vector<ColumnSpec> columnTable()
             {{osc1Octave, "Octave"},
              {osc1Semi, "Semi"},
              {osc1Fine, "Fine"},
-             {osc1Level, "Level"},
              {osc1Unison, "Unison"},
              {osc1Detune, "Detune"},
              {osc1Width, "Width"},
@@ -78,12 +82,12 @@ std::vector<ColumnSpec> columnTable()
             "Reset: every note starts at the Phase knob (spread by Rand). Off: free-running, "
             "every note a little different, like analog",
             osc1Wave,
-            1}},
+            1,
+            osc1Level}},
           {{"Osc 2",
             {{osc2Octave, "Octave"},
              {osc2Semi, "Semi"},
              {osc2Fine, "Fine"},
-             {osc2Level, "Level"},
              {osc2Unison, "Unison"},
              {osc2Detune, "Detune"},
              {osc2Width, "Width"},
@@ -95,7 +99,8 @@ std::vector<ColumnSpec> columnTable()
             "Reset: every note starts at the Phase knob (spread by Rand). Off: free-running, "
             "every note a little different, like analog",
             osc2Wave,
-            2}},
+            2,
+            osc2Level}},
           {{"Sub", {{subWave, "Wave", menu}, {subOctave, "Octave", menu}, {subLevel, "Level"}}},
            {"Noise", {{noiseType, "Type", menu}, {noiseLevel, "Level"}, {noiseHighPass, "Hi-pass"}}}}}},
         {"FILTER",
@@ -111,7 +116,16 @@ std::vector<ColumnSpec> columnTable()
             {{filterEnvAttack, "Attack"},
              {filterEnvDecay, "Decay"},
              {filterEnvSustain, "Sustain"},
-             {filterEnvRelease, "Release"}}}}}},
+             {filterEnvRelease, "Release"},
+             {filterEnvCurve, "Curve"}},
+            false,
+            nullptr,
+            nullptr,
+            nullptr,
+            nullptr,
+            0,
+            nullptr,
+            {filterEnvAttack, filterEnvDecay, filterEnvSustain, filterEnvRelease, filterEnvCurve}}}}},
         {"ENVELOPES",
          "VCA",
          colours::envelopes,
@@ -119,7 +133,15 @@ std::vector<ColumnSpec> columnTable()
             {{shapeAttack, "Attack"},
              {shapeDecay, "Decay"},
              {shapeSustain, "Sustain"},
-             {shapeRelease, "Release"}}}},
+             {shapeRelease, "Release"}},
+            false,
+            nullptr,
+            nullptr,
+            nullptr,
+            nullptr,
+            0,
+            nullptr,
+            {shapeAttack, shapeDecay, shapeSustain, shapeRelease, nullptr}}},
           {{"Mod env",
             {{modEnvAttack, "Attack"},
              {modEnvDecay, "Decay"},
@@ -174,6 +196,8 @@ struct SynthView::Group
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> toggleAttachment;
     std::unique_ptr<Menu> waveMenu;
     std::unique_ptr<OscDisplay> display;
+    std::unique_ptr<LevelBar> level;
+    std::unique_ptr<EnvelopeEditor> envelope;
     int oscillator = 0;
     std::vector<Cell> cells;
     juce::Rectangle<int> bounds;
@@ -189,7 +213,8 @@ struct SynthView::Group
     int height() const
     {
         return groupPadding * 2 + cellHeight + (inlineName || name.isEmpty() ? 0 : groupTitleHeight) +
-               (display != nullptr ? displayRowHeight + displayGap : 0);
+               (display != nullptr ? displayRowHeight + displayGap : 0) +
+               (envelope != nullptr ? envelopeRowHeight + displayGap : 0);
     }
 };
 
@@ -259,6 +284,21 @@ SynthView::SynthView(juce::AudioProcessorValueTreeState& parameters)
                     group.oscillator = groupSpec.oscillator;
                     addAndMakeVisible(*group.waveMenu);
                     addAndMakeVisible(*group.display);
+                    if (groupSpec.levelId != nullptr)
+                    {
+                        group.level = std::make_unique<LevelBar>(parameters, groupSpec.levelId, "Level");
+                        group.level->setTooltip(
+                            "Oscillator level: drag up or down, double-click for the default");
+                        addAndMakeVisible(*group.level);
+                    }
+                }
+                if (groupSpec.envelopeIds.at(0) != nullptr)
+                {
+                    const auto& e = groupSpec.envelopeIds;
+                    group.envelope = std::make_unique<EnvelopeEditor>(
+                        parameters, EnvelopeEditor::Ids{e.at(0), e.at(1), e.at(2), e.at(3), e.at(4)},
+                        spec.colour.darker(0.2f));
+                    addAndMakeVisible(*group.envelope);
                 }
                 for (const auto& cellSpec : groupSpec.cells)
                 {
@@ -317,7 +357,11 @@ void SynthView::refresh(const Frame& frame, bool animate)
                     group.waveMenu->refresh(frame);
                     group.display->refresh(group.oscillator == 1 ? frame.effective.osc1
                                                                  : frame.effective.osc2);
+                    if (group.level != nullptr)
+                        group.level->refresh(frame);
                 }
+                if (group.envelope != nullptr)
+                    group.envelope->refresh(frame);
                 for (auto& cell : group.cells)
                 {
                     if (cell.knob != nullptr)
@@ -488,7 +532,18 @@ void SynthView::resized()
                     group.waveMenu->setBounds(
                         row.removeFromLeft(menuWidth).withSizeKeepingCentre(menuWidth, 28));
                     row.removeFromLeft(8);
+                    if (group.level != nullptr)
+                    {
+                        group.level->setBounds(row.removeFromRight(levelBarWidth));
+                        row.removeFromRight(8);
+                    }
                     group.display->setBounds(row);
+                }
+                if (group.envelope != nullptr)
+                {
+                    group.envelope->setBounds(
+                        cells.removeFromTop(envelopeRowHeight).withWidth(group.width() - 2 * groupPadding));
+                    cells.removeFromTop(displayGap);
                 }
                 for (auto& cell : group.cells)
                 {
@@ -502,7 +557,7 @@ void SynthView::resized()
 
     auto area = getLocalBounds();
     auto mod = area.removeFromTop(modRowHeight);
-    gatePanel.setBounds(mod.removeFromLeft(mod.getWidth() * 55 / 100));
+    gatePanel.setBounds(mod.removeFromLeft(mod.getWidth() * 52 / 100));
     mod.removeFromLeft(sizes::rule);
     lfoPanel.setBounds(mod);
     area.removeFromTop(sizes::rule);

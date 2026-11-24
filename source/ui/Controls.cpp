@@ -1,5 +1,7 @@
 #include "ui/Controls.h"
 
+#include "core/ParameterIds.h"
+
 namespace elementary::ui
 {
 namespace
@@ -257,6 +259,25 @@ void Knob::refresh(const Frame& frame, bool animate)
         caption = newCaption;
         repaint();
     }
+    // The Cutoff knob shows where the filter envelope and the LFOs take it, on its own travel.
+    if (bindingState.parameter().getParameterID() == ids::shapeCutoff)
+    {
+        namespace knob = choices::cutoffKnob;
+        const float at = shown;
+        std::vector<ModArc> newArcs;
+        const auto& s = frame.effective;
+        if (std::abs(s.envAmount) > 0.005f)
+            newArcs.push_back({at, at + knob::offset(at, s.envAmount, 1.0f), colours::ledOn.darker(0.15f)});
+        for (const auto& lfo : s.lfos)
+            if (lfo.target == choices::LfoTarget::cutoff && lfo.depth > 0.005f)
+                newArcs.push_back({lfo.unipolar ? at : at + knob::offset(at, -lfo.depth, 1.0f),
+                                   at + knob::offset(at, lfo.depth, 1.0f), colours::lfos.darker(0.6f)});
+        if (newArcs != arcs)
+        {
+            arcs = std::move(newArcs);
+            repaint();
+        }
+    }
 }
 
 void Knob::paint(juce::Graphics& g)
@@ -297,6 +318,31 @@ void Knob::paint(juce::Graphics& g)
     g.setFont(font(12.0f, true));
     g.setColour(caption.startsWith("automated") ? colours::ledOn.darker(0.4f) : colours::ink);
     g.drawText(caption.startsWith("automated") ? caption : shownText, value, juce::Justification::centred);
+}
+
+void Knob::paintOverChildren(juce::Graphics& g)
+{
+    if (arcs.empty())
+        return;
+    const auto rotary = slider.getRotaryParameters();
+    const auto bounds = slider.getBounds().toFloat();
+    // On the tick ring itself (the knob sits at the top of its cell, so outside it would be cut).
+    const float radius = juce::jmin(bounds.getWidth(), bounds.getHeight()) * 0.5f * 0.92f;
+    const auto centre = bounds.getCentre();
+    float ring = radius;
+    for (const auto& arc : arcs) // each range on its own ring, the next one inside
+    {
+        const float a =
+            rotary.startAngleRadians + arc.from * (rotary.endAngleRadians - rotary.startAngleRadians);
+        const float b =
+            rotary.startAngleRadians + arc.to * (rotary.endAngleRadians - rotary.startAngleRadians);
+        juce::Path path;
+        path.addCentredArc(centre.x, centre.y, ring, ring, 0.0f, juce::jmin(a, b), juce::jmax(a, b), true);
+        g.setColour(arc.colour.withAlpha(isEnabled() ? 1.0f : 0.4f));
+        g.strokePath(path,
+                     juce::PathStrokeType(2.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        ring -= 3.5f;
+    }
 }
 
 void Knob::resized()
