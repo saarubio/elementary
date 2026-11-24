@@ -165,6 +165,42 @@ inline const juce::StringArray gateStepCountNames{"16", "32", "64"}; // "64" app
 
 inline constexpr std::array<TempoDivision, 3> gateRates{{{"1/8", 0.5}, {"1/16", 0.25}, {"1/32", 0.125}}};
 
+// The Cutoff knob's travel (v0.11): 20 Hz to 20 kHz with 1 kHz at the middle, as the
+// parameter's skew draws it. The filter envelope and LFOs move the cutoff in this space,
+// Serum-style, so 100% always reaches the end of the knob from wherever it stands.
+namespace cutoffKnob
+{
+inline constexpr float minHz = 20.0f, maxHz = 20000.0f, centreHz = 1000.0f;
+
+inline float skew() noexcept
+{
+    static const float value =
+        static_cast<float>(std::log(0.5) / std::log((centreHz - minHz) / (maxHz - minHz)));
+    return value;
+}
+
+inline float toNormal(float hz) noexcept
+{
+    return std::pow(juce::jlimit(0.0f, 1.0f, (hz - minHz) / (maxHz - minHz)), skew());
+}
+
+inline float fromNormal(float normal) noexcept
+{
+    return minHz + (maxHz - minHz) * std::pow(juce::jlimit(0.0f, 1.0f, normal), 1.0f / skew());
+}
+
+// How far a modulation of `amount` (-1..1) at `level` (0..1) moves the knob from `knob`:
+// a share of the travel left above it (positive) or below it (negative).
+inline float offset(float knob, float amount, float level) noexcept
+{
+    return level * amount * (amount >= 0.0f ? 1.0f - knob : knob);
+}
+} // namespace cutoffKnob
+
+// Key tracking is measured from C2 (v0.11), the middle of a bassline: notes there hear
+// exactly the cutoff shown, higher notes open up.
+inline constexpr int keyTrackCentreNote = 36;
+
 // Reverb Size 0..1 as a decay time (to -60 dB) in seconds: 0.4 s to 8 s.
 inline float reverbSeconds(float size) noexcept
 {

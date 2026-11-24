@@ -19,13 +19,23 @@ class Envelope
 public:
     void setSampleRate(double newSampleRate) noexcept { sampleRate = newSampleRate; }
 
-    void setParameters(float attackMs, float decayMs, float sustainLevel, float releaseMs) noexcept
+    // curve (v0.11) bends decay and release: 0 = exponential (snappy, analog), 1 = nearly
+    // straight, so the fall is heard for the whole time shown. Either way the stage still
+    // arrives at its target at the time on its knob.
+    void setParameters(float attackMs, float decayMs, float sustainLevel, float releaseMs,
+                       float curve = 0.0f) noexcept
     {
         sustain = juce::jlimit(0.0f, 1.0f, sustainLevel);
+        fallRatio = fallRatioFor(curve);
         attackCoefficient = coefficientFor(attackMs, attackTargetRatio);
-        decayCoefficient = coefficientFor(decayMs, decayTargetRatio);
-        releaseCoefficient = coefficientFor(releaseMs, decayTargetRatio);
+        decayCoefficient = coefficientFor(decayMs, fallRatio);
+        releaseCoefficient = coefficientFor(releaseMs, fallRatio);
         updateBases();
+    }
+
+    static float fallRatioFor(float curve) noexcept
+    {
+        return exponentialFallRatio * std::pow(300.0f, juce::jlimit(0.0f, 1.0f, curve));
     }
 
     void noteOn() noexcept
@@ -40,7 +50,7 @@ public:
     {
         if (stage == Stage::idle)
             return;
-        releaseAim = -decayTargetRatio * level;
+        releaseAim = -fallRatio * level;
         stage = Stage::release;
         updateBases();
     }
@@ -111,14 +121,15 @@ private:
     void updateBases() noexcept
     {
         attackBase = attackAim * (1.0f - attackCoefficient);
-        decayBase = (sustain - decayTargetRatio * (1.0f - sustain)) * (1.0f - decayCoefficient);
+        decayBase = (sustain - fallRatio * (1.0f - sustain)) * (1.0f - decayCoefficient);
         releaseBase = releaseAim * (1.0f - releaseCoefficient);
     }
 
     static constexpr float attackTargetRatio = 0.3f;
     // 0.03: about 3.5 time constants per stage, so the audible fall fills the stated time
     // (0.0001, used before v0.6, finished 90% of a decay in a quarter of the time shown).
-    static constexpr float decayTargetRatio = 0.03f;
+    static constexpr float exponentialFallRatio = 0.03f;
+    float fallRatio = exponentialFallRatio;
 
     double sampleRate = 44100.0;
     Stage stage = Stage::idle;

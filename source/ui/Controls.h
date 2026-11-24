@@ -8,6 +8,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <optional>
+#include <vector>
 
 namespace elementary::ui
 {
@@ -113,7 +114,17 @@ public:
     ParameterBinding& binding() noexcept { return bindingState; }
 
     void paint(juce::Graphics& g) override;
+    void paintOverChildren(juce::Graphics& g) override;
     void resized() override;
+
+    // A stretch of the knob's travel that something moves it over (v0.11): the filter
+    // envelope's sweep and the LFOs' swing on the Cutoff knob. 0..1 along the travel.
+    struct ModArc
+    {
+        float from = 0.0f, to = 0.0f;
+        juce::Colour colour;
+        bool operator==(const ModArc&) const = default;
+    };
 
     static constexpr int synthWidth = 50;
     static constexpr int synthHeight = 66;
@@ -135,6 +146,7 @@ private:
     juce::uint32 automatedUntilMs = 0;
     bool editing = false;
     bool updating = false;
+    std::vector<ModArc> arcs;
 };
 
 // A menu with a small label underneath. Linkable menus (voice mode) are disabled

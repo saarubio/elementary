@@ -16,7 +16,7 @@ namespace elementary::dsp
 // Per-sample modulation shared by all voices for the current chunk (from the LFOs).
 struct ModulationBuffers
 {
-    const float* cutoffOctaves = nullptr;
+    const float* cutoffKnob = nullptr; // a move along the Cutoff knob's travel (v0.11)
     const float* pitchSemitones = nullptr;
     const float* oscMix = nullptr;
     const float* width = nullptr;
@@ -256,7 +256,7 @@ public:
             float pitch = currentNote + driftSemitones + context.pitchBendSemitones + mod.pitchSemitones[i];
             float oscMix = mod.oscMix[i];
             float noiseLevel = s.noiseLevel;
-            float cutoffOctaves = mod.cutoffOctaves[i] + context.modWheel * modWheelOctaves;
+            float cutoffOctaves = context.modWheel * modWheelOctaves;
             switch (s.modTarget)
             {
             case choices::ModEnvTarget::pitch:
@@ -274,9 +274,18 @@ public:
             }
 
             const float filterEnv = filterEnvelope.next();
-            const float octaves = s.envAmount * 6.0f * filterEnv * accentScale +
-                                  s.keyTrack * (currentNote - 60.0f) / 12.0f + cutoffOctaves;
-            const float cutoffHz = juce::jlimit(20.0f, maxCutoff, cutoff.getNextValue() * std::exp2(octaves));
+            // The envelope and LFOs move along the Cutoff knob (Serum-style): Env Amount 100%
+            // sweeps from where the knob stands to the end of its travel. Key tracking, the mod
+            // wheel and the mod envelope then shift the result in octaves.
+            const float knob = choices::cutoffKnob::toNormal(cutoff.getNextValue());
+            const float swept = knob +
+                                choices::cutoffKnob::offset(knob, s.envAmount * accentScale, filterEnv) +
+                                mod.cutoffKnob[i];
+            const float octaves =
+                s.keyTrack * (currentNote - static_cast<float>(choices::keyTrackCentreNote)) / 12.0f +
+                cutoffOctaves;
+            const float cutoffHz =
+                juce::jlimit(20.0f, maxCutoff, choices::cutoffKnob::fromNormal(swept) * std::exp2(octaves));
             filter.setCoefficients(cutoffHz, s.resonance, s.filterDrive);
 
             // Oscillators, noise and filter run at twice the host rate, then are decimated:
@@ -331,7 +340,8 @@ private:
     void applyEnvelopeSettings(const EngineSettings& s) noexcept
     {
         amp.setParameters(s.ampAttackMs, s.ampDecayMs, s.ampSustain, s.ampReleaseMs);
-        filterEnvelope.setParameters(s.filterAttackMs, s.filterDecayMs, s.filterSustain, s.filterReleaseMs);
+        filterEnvelope.setParameters(s.filterAttackMs, s.filterDecayMs, s.filterSustain, s.filterReleaseMs,
+                                     s.filterCurve);
         modEnvelope.setParameters(s.modAttackMs, s.modDecayMs, 0.0f, s.modDecayMs);
     }
 

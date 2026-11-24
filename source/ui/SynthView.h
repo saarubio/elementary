@@ -1,6 +1,8 @@
 #pragma once
 
 #include "ui/Controls.h"
+#include "ui/EnvelopeEditor.h"
+#include "ui/LevelBar.h"
 #include "ui/ModRow.h"
 #include "ui/OscDisplay.h"
 

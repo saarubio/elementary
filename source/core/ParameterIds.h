@@ -21,6 +21,7 @@ inline constexpr int introducedIn_0_6 = 6;
 inline constexpr int introducedIn_0_7 = 7;
 inline constexpr int introducedIn_0_9 = 9;
 inline constexpr int introducedIn_0_10 = 10;
+inline constexpr int introducedIn_0_11 = 11;
 
 // Master (v0.1)
 inline constexpr const char* masterGain = "master.gain";
@@ -173,5 +174,9 @@ inline constexpr const char* duckOffset = "duck.offset"; // ms
 // v0.10: random start phase, spread around osc.phase (0..1 = up to half a cycle either way)
 inline constexpr const char* osc1PhaseRandom = "osc1.phaseRandom";
 inline constexpr const char* osc2PhaseRandom = "osc2.phaseRandom";
+
+// v0.11: filter envelope curve, LFO polarity
+inline constexpr const char* filterEnvCurve = "filterEnv.curve";
+inline constexpr const char* lfoUnipolar[numLfos] = {"lfo1.unipolar", "lfo2.unipolar", "lfo3.unipolar"};
 
 } // namespace elementary::ids

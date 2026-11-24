@@ -32,6 +32,7 @@ struct LfoSettings
     float depth = 0.0f;
     choices::LfoTarget target = choices::LfoTarget::cutoff;
     bool retrigger = false; // v0.9: restart the cycle on every note instead of following the bar
+    bool unipolar = false;  // v0.11: swing one way from the knob (up) instead of both ways
     float phase = 0.0f;     // 0..1 of a cycle
 };
 
@@ -76,6 +77,7 @@ struct EngineSettings
     choices::FilterType filterType = choices::FilterType::ladder24;
     float filterDrive = 0.0f, keyTrack = 0.5f, accent = 0.3f;
     float filterAttackMs = 1.0f, filterDecayMs = 300.0f, filterSustain = 0.3f, filterReleaseMs = 200.0f;
+    float filterCurve = 0.0f; // v0.11: 0 = exponential decay and release, 1 = nearly straight
 
     // Mod envelope
     float modAttackMs = 1.0f, modDecayMs = 300.0f, modAmount = 0.0f;

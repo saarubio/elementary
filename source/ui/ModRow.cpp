@@ -187,7 +187,7 @@ void TranceGatePanel::resized()
     onButton.setBounds(header.removeFromLeft(62).withSizeKeepingCentre(62, 30));
     header.removeFromLeft(18);
     for (auto& button : presets)
-        button.setBounds(header.removeFromLeft(76).withSizeKeepingCentre(78, 30));
+        button.setBounds(header.removeFromLeft(74).withSizeKeepingCentre(76, 30));
 
     area.removeFromTop(14); // playhead lane
     stepArea = area.removeFromTop(juce::jmax(36, area.getHeight() - 84));
@@ -197,7 +197,7 @@ void TranceGatePanel::resized()
     auto rateArea = controls.removeFromLeft(96);
     rateLabel = rateArea.removeFromTop(18);
     rate->setBounds(rateArea.withHeight(32));
-    controls.removeFromLeft(24);
+    controls.removeFromLeft(14);
     auto stepsArea = controls.removeFromLeft(132);
     stepsLabel = stepsArea.removeFromTop(18);
     auto segment = stepsArea.withHeight(32);
@@ -206,7 +206,7 @@ void TranceGatePanel::resized()
         button.setBounds(segment.removeFromLeft(46));
         segment.translate(-sizes::rule, 0);
     }
-    controls.removeFromLeft(20);
+    controls.removeFromLeft(10);
     const int each = controls.getWidth() / static_cast<int>(sliders.size());
     for (auto& slider : sliders)
         slider->setBounds(controls.removeFromLeft(each).reduced(8, 0).withTrimmedTop(6));
@@ -243,17 +243,32 @@ LfoPanel::LfoPanel(juce::AudioProcessorValueTreeState& parameters)
         row.target = std::make_unique<Menu>(parameters, ids::lfoTarget[i], "Target", false);
         row.phase = std::make_unique<Knob>(parameters, ids::lfoPhase[i], "Phase", Knob::Style::compact);
         row.phase->setTooltip("Where in its cycle the LFO is on the beat (or at each note with RTRG)");
-        row.retrigger = std::make_unique<juce::TextButton>("RTRG");
-        row.retrigger->setClickingTogglesState(true);
-        row.retrigger->setColour(juce::TextButton::buttonOnColourId, colours::paper);
-        row.retrigger->setColour(juce::TextButton::textColourOnId, colours::ink);
-        giveLed(*row.retrigger);
-        row.retrigger->setTooltip("Retrigger: the cycle restarts on every note. Off: it follows the bar");
-        row.retriggerAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
-            parameters, ids::lfoRetrigger[i], *row.retrigger);
+        auto ledButton =
+            [&parameters](const char* text, const char* id, const char* tip,
+                          std::unique_ptr<juce::TextButton>& button,
+                          std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>& attach)
+        {
+            button = std::make_unique<juce::TextButton>(text);
+            button->setClickingTogglesState(true);
+            button->setColour(juce::TextButton::buttonOnColourId, colours::paper);
+            button->setColour(juce::TextButton::textColourOnId, colours::ink);
+            giveLed(*button);
+            button->setTooltip(tip);
+            attach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(parameters, id,
+                                                                                            *button);
+        };
+        ledButton("RTRG", ids::lfoRetrigger[i],
+                  "Retrigger: the cycle restarts on every note. Off: it follows the bar", row.retrigger,
+                  row.retriggerAttachment);
+        ledButton(
+            "UNI", ids::lfoUnipolar[i],
+            "Unipolar: swings one way, up from the knob. Off: both ways around it. The range shows on the "
+            "Cutoff knob",
+            row.unipolar, row.unipolarAttachment);
         for (juce::Component* c :
              {static_cast<juce::Component*>(row.shape.get()), static_cast<juce::Component*>(row.rate.get()),
               static_cast<juce::Component*>(row.depth.get()),
+              static_cast<juce::Component*>(row.unipolar.get()),
               static_cast<juce::Component*>(row.retrigger.get()),
               static_cast<juce::Component*>(row.phase.get()),
               static_cast<juce::Component*>(row.target.get())})
@@ -320,13 +335,15 @@ void LfoPanel::resized()
         row.bounds = area.removeFromTop(rowHeight).withTrimmedTop(6);
         auto line = row.bounds.withSizeKeepingCentre(row.bounds.getWidth(), 32);
         line.removeFromLeft(42);
-        constexpr int knobWidth = 70, buttonWidth = 56;
-        const int menuWidth = juce::jmin(104, (line.getWidth() - 2 * knobWidth - buttonWidth - 46) / 3);
+        constexpr int knobWidth = 64, buttonWidth = 56, uniWidth = 48;
+        const int menuWidth =
+            juce::jmin(104, (line.getWidth() - 2 * knobWidth - buttonWidth - uniWidth - 50) / 3);
         row.shape->setBounds(line.removeFromLeft(menuWidth));
         line.removeFromLeft(6);
         row.rate->setBounds(line.removeFromLeft(menuWidth));
         line.removeFromLeft(6);
         row.depth->setBounds(line.removeFromLeft(knobWidth));
+        row.unipolar->setBounds(line.removeFromLeft(uniWidth).withSizeKeepingCentre(uniWidth, 26));
         line.removeFromLeft(4);
         row.retrigger->setBounds(line.removeFromLeft(buttonWidth).withSizeKeepingCentre(buttonWidth, 26));
         line.removeFromLeft(4);
