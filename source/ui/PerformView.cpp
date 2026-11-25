@@ -1,6 +1,7 @@
 #include "ui/PerformView.h"
 
 #include "core/ParameterIds.h"
+#include "dsp/Filters.h"
 
 #include <complex>
 
@@ -55,21 +56,23 @@ float responseDb(choices::FilterType type, float ratio, float resonance)
     {
     case choices::FilterType::ladder24:
     {
-        const float k = resonance * 3.95f;
+        // (Past the point where it sings the linear model breaks down: draw it at the edge.)
+        const float k = juce::jmin(3.97f, dsp::resonance::ladderFeedback(resonance));
         h = (1.0f + 0.3f * k) / (std::pow(1.0f + s, 4.0f) + k);
         break;
     }
     case choices::FilterType::diode18:
     {
-        const float k = resonance * 7.2f;
-        h = (1.0f + 0.15f * k) / (std::pow(1.0f + s, 3.0f) + k);
+        const float k = juce::jmin(7.94f, dsp::resonance::diodeFeedback(resonance));
+        const Complex sd = s / dsp::resonance::diodeCutoffScale; // its poles sit below the cutoff
+        h = (1.0f + 0.15f * k) / (std::pow(1.0f + sd, 3.0f) + k);
         break;
     }
     case choices::FilterType::svfLowPass:
     case choices::FilterType::svfBandPass:
     case choices::FilterType::svfHighPass:
     {
-        const float q = 0.707f + resonance * resonance * 12.0f;
+        const float q = dsp::resonance::svfQ(resonance);
         const Complex denominator = s * s + s / q + 1.0f;
         if (type == choices::FilterType::svfLowPass)
             h = 1.0f / denominator;
@@ -77,6 +80,7 @@ float responseDb(choices::FilterType type, float ratio, float resonance)
             h = (s / q) / denominator;
         else
             h = (s * s) / denominator;
+        h *= dsp::resonance::svfLevel(q);
         break;
     }
     }

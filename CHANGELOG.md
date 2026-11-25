@@ -2,6 +2,28 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v0.11.1 (resonance that squeaks)
+
+From Saar's note while testing v0.11: at a low cutoff with resonance all the way up there
+should be a squeak. Measured first: there wasn't, mostly because of drive.
+
+- **Drive no longer crushes the resonance.** The drive gain (up to 8x) went straight into the
+  saturation inside the filter's feedback loop, so with the default patch's 33% drive a full
+  resonance ladder at 1 kHz peaked +1 dB instead of +22 dB. Drive now saturates before the
+  filter and is levelled back, so it colours the sound without choking the loop.
+- **The last 10% of Resonance is the squeak zone.** Up to 90% is the classic range, ending just
+  under the point where the filter sings on its own; from 90% to 100% the feedback climbs past
+  it (ladder to 6, diode to 11), so the filter whistles at its cutoff over the note.
+- **The diode filter's peak now sits on the cutoff.** A 3-pole cascade peaks at sqrt(3) x its
+  pole frequency; its peak was landing at 1.7x the cutoff (495 Hz for 300 Hz).
+- **SVF**: resonance reaches Q 20 (was 12.7), with its level pulled back as Q rises so it is not
+  louder than the ladders. A state-variable filter does not self-oscillate here.
+- Measured in the whole plugin (default patch, C2, cutoff 250 and 600 Hz), the resonant peak
+  over the passband at 100% against 0%: ladder +16.6 -> +21 dB, diode +10 -> +26 dB. Both keep
+  singing after the note stops at 100%. No clipping: output peaks stayed around -18 dBFS.
+- The Perform view's filter graph uses the same mapping (drawn at the edge of self-oscillation
+  in the squeak zone).
+
 ## v0.11.0 (the filter envelope rework)
 
 From Saar's thesis that the filter envelope gave about 30% of the punch it should; measured
