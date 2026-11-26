@@ -1,8 +1,10 @@
 #pragma once
 
+#include "core/PatternBank.h"
 #include "ui/Controls.h"
 
 #include <array>
+#include <functional>
 #include <memory>
 
 namespace elementary::ui
@@ -11,11 +13,14 @@ namespace elementary::ui
 // The play strip under both views, in three bays: SEQ A / B / C with an LCD
 // preview of the pattern; ARP A / B / C / Plain with Latch and the octave range;
 // note Length, Swing and Duck. SEQ and ARP share one Pattern parameter, so only one
-// runs; pressing the lit switch again turns the pattern off.
+// runs; pressing the lit switch again turns the pattern off. Clicking the SEQ display
+// opens the pattern editor (v0.12); an edited slot has a small orange corner.
 class PlayStrip final : public juce::Component, public juce::TooltipClient
 {
 public:
-    explicit PlayStrip(juce::AudioProcessorValueTreeState& parameters);
+    PlayStrip(juce::AudioProcessorValueTreeState& parameters, const patterns::PatternBank& bank);
+
+    std::function<void(int slot)> onEditPattern; // the SEQ display was clicked
 
     void refresh(const Frame& frame);
     juce::String getTooltip() override; // names the pattern under the mouse
@@ -31,6 +36,8 @@ private:
     void paintPreview(juce::Graphics& g, juce::Rectangle<int> area) const;
 
     juce::RangedAudioParameter& pattern;
+    const patterns::PatternBank& bank;
+    int bankRevision = -1;
     juce::RangedAudioParameter& octavesParameter;
     std::array<juce::TextButton, 3> octaves;
     juce::TextButton latch{"LATCH"};

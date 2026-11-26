@@ -38,8 +38,9 @@ juce::Rectangle<int> switchBounds(juce::Rectangle<int> group, int index)
 
 } // namespace
 
-PlayStrip::PlayStrip(juce::AudioProcessorValueTreeState& parameters)
+PlayStrip::PlayStrip(juce::AudioProcessorValueTreeState& parameters, const patterns::PatternBank& patternBank)
     : pattern(*parameters.getParameter(ids::playPattern))
+    , bank(patternBank)
     , octavesParameter(*parameters.getParameter(ids::arpOctaves))
     , latchAttachment(parameters, ids::playLatch, latch)
 {
@@ -86,8 +87,9 @@ void PlayStrip::refresh(const Frame& frame)
             octaves[i].setToggleState(static_cast<int>(i) + 1 == octaveRange, juce::dontSendNotification);
     }
     if (newPattern != current || newStep != playStep || frame.effective.genre != genre ||
-        frame.effective.element != element)
+        frame.effective.element != element || bank.revision() != bankRevision)
     {
+        bankRevision = bank.revision();
         current = newPattern;
         playStep = newStep;
         genre = frame.effective.genre;
@@ -103,21 +105,24 @@ juce::String PlayStrip::patternName(choices::PlayPattern p, bool withDescription
     if (p == choices::PlayPattern::off)
         return {};
     const bool plain = p == choices::PlayPattern::arpPlain;
-    const char* name = isSeq(p) ? patterns::seqPattern(element, genre, indexOf(p)).name
-                       : plain  ? patterns::plainArp.name
-                                : patterns::arpPattern(element, genre, indexOf(p)).name;
+    juce::String name = isSeq(p) ? patterns::seqPattern(element, genre, indexOf(p)).name
+                        : plain  ? patterns::plainArp.name
+                                 : patterns::arpPattern(element, genre, indexOf(p)).name;
+    if (isSeq(p) && bank.isEdited(static_cast<int>(genre), indexOf(p)))
+        name << " (edited)";
     const char* description = isSeq(p) ? patterns::seqPattern(element, genre, indexOf(p)).description
                               : plain  ? patterns::plainArp.description
                                        : patterns::arpPattern(element, genre, indexOf(p)).description;
-    return withDescription ? juce::String(name) + ": " + description : juce::String(name);
+    return withDescription ? name + ": " + description : name;
 }
 
 juce::String PlayStrip::getTooltip()
 {
     const auto mouse = getMouseXYRelative();
     if (previewArea.contains(mouse))
-        return current == choices::PlayPattern::off ? "Pick a pattern, then hold a key"
-                                                    : patternName(current, true);
+        return (current == choices::PlayPattern::off ? juce::String("Pick a pattern, then hold a key")
+                                                     : patternName(current, true)) +
+               ". Click to edit the SEQ patterns";
     for (int i = 0; i < 4; ++i)
     {
         if (i < 3 && switchBounds(seqSwitches, i).contains(mouse))
@@ -146,6 +151,16 @@ void PlayStrip::paintSwitches(juce::Graphics& g, juce::Rectangle<int> area, int 
         drawLed(g,
                 juce::Rectangle<float>(8.0f, 8.0f).withCentre({bounds.getCentreX(), bounds.getY() + 11.0f}),
                 on);
+        if (firstPattern == static_cast<int>(choices::PlayPattern::seqA) &&
+            bank.isEdited(static_cast<int>(genre), i))
+        {
+            // Edited: an orange corner, top right.
+            juce::Path corner;
+            corner.addTriangle(bounds.getRight() - 12.0f, bounds.getY() + 2.0f, bounds.getRight() - 2.0f,
+                               bounds.getY() + 2.0f, bounds.getRight() - 2.0f, bounds.getY() + 12.0f);
+            g.setColour(colours::ledOn);
+            g.fillPath(corner);
+        }
         g.setColour(on ? colours::panel : colours::ink);
         g.setFont(i == 3 ? labelFont(11.0f) : font(14.0f, true));
         g.drawText(letters[i], bounds.withTrimmedTop(16.0f), juce::Justification::centred);
@@ -178,7 +193,7 @@ void PlayStrip::paintPreview(juce::Graphics& g, juce::Rectangle<int> area) const
         }
         else
         {
-            const auto& s = patterns::seqPattern(element, genre, index).steps[static_cast<size_t>(step)];
+            const auto s = bank.step(static_cast<int>(genre), index, step);
             on = s.on;
             accent = s.accent;
         }
@@ -249,6 +264,12 @@ void PlayStrip::resized()
 
 void PlayStrip::mouseUp(const juce::MouseEvent& e)
 {
+    if (previewArea.contains(e.getPosition()))
+    {
+        if (onEditPattern)
+            onEditPattern(isSeq(current) ? indexOf(current) : 0);
+        return;
+    }
     for (int i = 0; i < 4; ++i)
     {
         for (const auto& [group, first] : {std::pair{seqSwitches, choices::PlayPattern::seqA},

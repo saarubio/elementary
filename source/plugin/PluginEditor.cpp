@@ -50,7 +50,8 @@ PluginEditor::PluginEditor(PluginProcessor& processorToEdit)
     , genreAttachment(processorToEdit.getParameters(), ids::genre, genre)
     , performView(processorToEdit.getParameters())
     , synthView(processorToEdit.getParameters())
-    , playStrip(processorToEdit.getParameters())
+    , playStrip(processorToEdit.getParameters(), processorToEdit.getPatternBank())
+    , seqEditor(processorToEdit.getParameters(), processorToEdit.getPatternBank())
     , tempoPill(*processorToEdit.getParameters().getParameter(ids::internalTempo), hostName())
     , keyboard(processorToEdit.getKeyboardState())
     , keysPanel(keyboard)
@@ -92,6 +93,17 @@ PluginEditor::PluginEditor(PluginProcessor& processorToEdit)
     addChildComponent(synthScroller);
     addAndMakeVisible(playStrip);
     addAndMakeVisible(tempoPill);
+
+    // The SEQ pattern editor opens over the current view and closes back to it.
+    addChildComponent(seqEditor);
+    playStrip.onEditPattern = [this](int slot)
+    {
+        seqEditor.open(slot);
+        seqEditor.setVisible(true);
+        seqEditor.toFront(false);
+    };
+    seqEditor.onClose = [this] { seqEditor.setVisible(false); };
+    seqEditor.onEdited = [this] { processor.patternsEdited(); };
 
     keysPanel.pitch.onChange = [this](float value) { processor.setScreenPitchWheel(value); };
     keysPanel.mod.onChange = [this](float value) { processor.setScreenModWheel(value); };
@@ -165,6 +177,8 @@ void PluginEditor::timerCallback()
     frame.playStep = processor.getPlayStep();
     frame.gateStep = processor.getGateStep();
     playStrip.refresh(frame);
+    if (seqEditor.isVisible())
+        seqEditor.refresh(frame);
     tempoPill.setState(bpm, processor.isTempoFromHost());
     keysPanel.pitch.setValue(processor.getPitchWheel());
     keysPanel.mod.setValue(processor.getModWheel());
@@ -267,6 +281,22 @@ void PluginEditor::paint(juce::Graphics& g)
                keysCaption.withTrimmedLeft(62), juce::Justification::centredLeft);
 }
 
+bool PluginEditor::keyPressed(const juce::KeyPress& key)
+{
+    if (key == juce::KeyPress::escapeKey && seqEditor.isVisible())
+    {
+        seqEditor.setVisible(false);
+        return true;
+    }
+    if (key == juce::KeyPress::spaceKey &&
+        processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone)
+    {
+        processor.releaseLatch();
+        return true;
+    }
+    return false;
+}
+
 void PluginEditor::resized()
 {
     auto area = getLocalBounds();
@@ -307,6 +337,7 @@ void PluginEditor::resized()
     preset.removeFromRight(96);
     presetDisplay = preset.withSizeKeepingCentre(preset.getWidth(), 42);
 
+    seqEditor.setBounds(contentArea);
     performView.setBounds(contentArea);
     synthScroller.setBounds(contentArea);
 #if ELEMENTARY_IS_DEV
