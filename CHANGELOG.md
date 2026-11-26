@@ -2,6 +2,25 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v0.12.0 (patterns by hand)
+
+- **Pattern editor.** Click the SEQ display in the play strip and a step editor opens over
+  the view: 16 steps on a semitone grid from -12 to +12 around the key you hold. Click a cell
+  to put the step's note there, click the lit cell again for a rest, drag across to draw (or
+  to erase, if the drag started on a lit cell). ACC and SLIDE under each step. A / B / C pick
+  the slot and also play it, so you hear what you draw; RESET brings back the factory
+  pattern; CLOSE or Esc goes back.
+- **Each genre keeps its own A, B and C** (nine editable patterns per project). An edited slot
+  shows an orange corner on its switch and "(edited)" in its name.
+- **Saved with the project**, in the patterns' own notation (". 0! 0 12~ ..."); only edited
+  patterns are written. State schema 3: a v0.11 project has none and plays the factory
+  patterns. Editing tells the host the project changed, so Cubase asks to save.
+- **Stopping the host ends a latched pattern**, so Cubase's space bar stops it too. Keys still
+  held keep playing; Latch stays on for the next key. In the standalone app, where nothing
+  else owns it, space stops the latch. The plugin never takes the space bar from Cubase.
+- The audio thread reads each step as one atomic word: an edit while the pattern plays never
+  plays half a step, and nothing locks.
+
 ## v0.11.1 (resonance that squeaks)
 
 From Saar's note while testing v0.11: at a low cutoff with resonance all the way up there
