@@ -107,8 +107,10 @@ void PatternPlayer::process(const juce::MidiBuffer& in, juce::MidiBuffer& out, i
         lastPattern = pattern;
     }
 
-    // Latch switched off: only the keys still down remain.
-    if (lastLatch && !settings.play.latch)
+    // Latch switched off, the host stopped, or the standalone's space bar: only the keys
+    // still down remain.
+    const bool hostStopped = hasHistory && wasHostPlaying && !transport.playing;
+    if ((lastLatch && !settings.play.latch) || hostStopped || latchReleaseRequested.exchange(false))
     {
         int kept = 0;
         for (int i = 0; i < numHeld; ++i)
@@ -253,8 +255,10 @@ void PatternPlayer::triggerStep(Block& block, std::int64_t index, int sample) no
 
     if (isSeq(s.play.pattern))
     {
-        const auto& seqStep = patterns::seqPattern(s.element, s.genre, patternIndex(s.play.pattern))
-                                  .steps[static_cast<size_t>(step)];
+        const int slot = patternIndex(s.play.pattern);
+        const auto seqStep =
+            bank != nullptr ? bank->step(static_cast<int>(s.genre), slot, step)
+                            : patterns::seqPattern(s.element, s.genre, slot).steps[static_cast<size_t>(step)];
         if (!seqStep.on)
             return;
         note = root + seqStep.semitones;

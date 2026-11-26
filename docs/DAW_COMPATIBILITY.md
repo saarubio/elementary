@@ -39,6 +39,10 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
   migration step. Migration steps are never edited once released.
 - A project saved by a newer Elementary still loads in an older one: unknown
   parts are ignored.
+- Edited SEQ patterns (v0.12, schema 3) are saved as a "SeqEdits" child of the
+  parameter tree, in the patterns' notation; only edited ones are written. They
+  are not parameters (not automatable). An edit calls updateHostDisplay with a
+  non-parameter state change, so the host marks the project as changed.
 
 ## 4. Audio thread
 
@@ -60,7 +64,10 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
   standalone app uses its own BPM (the Internal Tempo parameter, which is
   ignored whenever the host reports a tempo).
 - Patterns use the host's grid while it plays. A loop, locate, start or stop
-  ends every pattern note first, so no note is ever left hanging.
+  ends every pattern note first, so no note is ever left hanging. Stopping the
+  host also ends a latched pattern (v0.12); keys still held keep playing.
+- The plugin never takes the space bar: keys it does not use go back to the host.
+  Only the standalone app uses space (to stop a latched pattern).
 - Anything rhythmic (arp, sequencer, gate, LFOs) locks to the host's beat
   position, so bouncing and real-time playback sound identical. A retriggered
   LFO (v0.9) restarts at each note start instead, which is just as repeatable.

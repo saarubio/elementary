@@ -6,6 +6,7 @@
 #include "ui/PerformView.h"
 #include "ui/PianoKeyboard.h"
 #include "ui/PlayStrip.h"
+#include "ui/SeqEditor.h"
 #include "ui/SynthView.h"
 #include "ui/TempoPill.h"
 #if ELEMENTARY_IS_DEV
@@ -29,6 +30,9 @@ public:
 
     void paint(juce::Graphics& g) override;
     void resized() override;
+    // Space in the standalone app stops a latched pattern. In a DAW every key the plugin
+    // does not use goes back to the host, so Cubase keeps its space = play/stop.
+    bool keyPressed(const juce::KeyPress& key) override;
 
 private:
     void timerCallback() override;
@@ -54,6 +58,7 @@ private:
     ui::SynthView synthView;
     juce::Viewport synthScroller;
     ui::PlayStrip playStrip;
+    ui::SeqEditor seqEditor;
     ui::TempoPill tempoPill;
     ui::PianoKeyboard keyboard;
     ui::KeysPanel keysPanel;

@@ -20,6 +20,15 @@ PluginProcessor::PluginProcessor()
     , snapshot(parameters)
 {
     internalTempo = parameters.getRawParameterValue(ids::internalTempo);
+    patternPlayer.setBank(&patternBank);
+}
+
+void PluginProcessor::patternsEdited()
+{
+    // Saved inside the parameter tree, so getStateInformation carries it; the host is told the
+    // project changed although no parameter did.
+    patternBank.writeTo(parameters.state);
+    updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
 }
 
 void PluginProcessor::prepareToPlay(double newSampleRate, int)
@@ -139,7 +148,10 @@ void PluginProcessor::setStateInformation(const void* data, int sizeInBytes)
         return;
 
     if (auto restored = state::unwrap(juce::ValueTree::fromXml(*xml), parametersType))
+    {
         parameters.replaceState(*restored);
+        patternBank.readFrom(*restored); // no edits saved = the factory patterns
+    }
 }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor()
