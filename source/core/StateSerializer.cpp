@@ -46,6 +46,10 @@ void migrateOneStep(juce::ValueTree& parameters, int fromSchema)
                                   static_cast<int>(choices::OscWave::supersaw))
             setSavedValue(parameters, ids::osc2Wave, static_cast<float>(choices::OscWave::saw));
         break;
+    case 2:
+        // v0.12 saves edited SEQ patterns as a child of the parameter tree ("SeqEdits").
+        // A project from before has none: it plays the factory patterns. Nothing to change.
+        break;
     default:
         jassertfalse; // A schema bump was made without a migration step.
         break;

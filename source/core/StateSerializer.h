@@ -11,7 +11,7 @@ namespace elementary::state
 // Old projects must always load: a newer Elementary reads every older schema.
 //   1: v0.1 and v0.2
 //   2: v0.3, Factors and Link switches
-inline constexpr int currentSchemaVersion = 2;
+inline constexpr int currentSchemaVersion = 3;
 
 // Wraps the parameter tree with the schema version and the plugin version that saved it.
 juce::ValueTree wrap(const juce::ValueTree& parameters);

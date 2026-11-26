@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/PatternBank.h"
 #include "core/Patterns.h"
 #include "dsp/EngineSettings.h"
 #include "dsp/Groove.h"
@@ -7,6 +8,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 
 namespace elementary::dsp
@@ -17,7 +19,9 @@ namespace elementary::dsp
 // - Locked to the host's 16th-note grid while Cubase plays; when it is stopped the
 //   pattern starts on the first key you press and runs on our own clock.
 // - Hold a key to play, release to stop. Latch keeps the notes after release; the
-//   next key pressed after letting go of everything starts a new chord.
+//   next key pressed after letting go of everything starts a new chord. Stopping the
+//   host's transport ends a latched pattern (v0.12): Cubase's space bar stops it too.
+// - SEQ steps come from the PatternBank (your edits, v0.12) when one is given.
 // - Sample-accurate and allocation-free: out must have been given capacity in prepare.
 // - With the pattern Off every message passes straight through.
 class PatternPlayer
@@ -28,6 +32,12 @@ public:
 
     void process(const juce::MidiBuffer& in, juce::MidiBuffer& out, int numSamples,
                  const Transport& transport, const EngineSettings& settings) noexcept;
+
+    // The project's SEQ patterns (edited or factory). Without one the factory ones play.
+    void setBank(const patterns::PatternBank* newBank) noexcept { bank = newBank; }
+
+    // Any thread: ends a latched pattern at the next block (the standalone app's space bar).
+    void requestLatchRelease() noexcept { latchReleaseRequested.store(true); }
 
     // The pattern step that last played (0..15), or -1 when idle. For the UI.
     int currentStep() const noexcept { return running ? lastPlayedStep : -1; }
@@ -96,6 +106,8 @@ private:
     bool wasHostPlaying = false;
     choices::PlayPattern lastPattern = choices::PlayPattern::off;
     bool lastLatch = false;
+    const patterns::PatternBank* bank = nullptr;
+    std::atomic<bool> latchReleaseRequested{false};
 };
 
 } // namespace elementary::dsp

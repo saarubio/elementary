@@ -65,6 +65,12 @@ public:
     float getModWheel() const noexcept { return modWheelShown.load(); }
     double getRunningSampleRate() const noexcept { return sampleRate; }
 
+    // SEQ patterns as this project plays them (v0.12). The UI edits steps in the bank, then
+    // calls patternsEdited() on the message thread to save them with the project.
+    patterns::PatternBank& getPatternBank() noexcept { return patternBank; }
+    void patternsEdited();
+    void releaseLatch() noexcept { patternPlayer.requestLatchRelease(); } // standalone space bar
+
 #if ELEMENTARY_IS_DEV
     lab::LabTap& getLabTap() noexcept { return labTap; }
 #endif
@@ -88,6 +94,7 @@ private:
     std::atomic<float> screenPitch{0.0f}, screenMod{-1.0f}; // -1: the mod wheel was never touched
     std::atomic<float> pitchWheelShown{0.0f}, modWheelShown{0.0f};
     float sentPitch = 0.0f, sentMod = -1.0f;
+    patterns::PatternBank patternBank;
     dsp::PatternPlayer patternPlayer;
     juce::MidiBuffer patternMidi;
     const std::atomic<float>* internalTempo = nullptr;
