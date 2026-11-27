@@ -230,14 +230,20 @@ void PluginEditor::paint(juce::Graphics& g)
         g.fillRect(bars.removeFromLeft(46));
         bars.removeFromLeft(2);
     }
+    // The DEV tag (dev build) and the version under it.
+    auto badge = header.removeFromLeft(50).withSizeKeepingCentre(48, 44);
     if (PluginProcessor::isDevBuild)
-        drawTag(g, header.removeFromLeft(44).withSizeKeepingCentre(40, 18).toFloat(), "DEV", 9.5f);
+        drawTag(g, badge.removeFromTop(20).withSizeKeepingCentre(40, 18).toFloat(), "DEV", 9.5f);
+    g.setColour(colours::quiet);
+    g.setFont(font(9.5f));
+    g.drawText("v" + juce::String(JucePlugin_VersionString), badge,
+               PluginProcessor::isDevBuild ? juce::Justification::centredTop : juce::Justification::centred);
     g.setColour(colours::ink);
     g.fillRect(header.removeFromLeft(18).withSizeKeepingCentre(rule, 44));
 
     for (int i = 0; i < 4; ++i)
     {
-        auto tab = header.removeFromLeft(118).withSizeKeepingCentre(110, 52).toFloat();
+        auto tab = header.removeFromLeft(115).withSizeKeepingCentre(108, 52).toFloat();
         const bool active = i == 0; // Acid, Lead and Pad arrive in later versions
         g.setColour(active ? colours::ink : colours::paper);
         g.fillRect(tab);

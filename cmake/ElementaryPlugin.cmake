@@ -39,6 +39,13 @@ set(ELEMENTARY_LAB_SOURCES
 function(elementary_add_plugin)
     cmake_parse_arguments(EP "" "TARGET;PRODUCT_NAME;PLUGIN_CODE;BUNDLE_ID;IS_DEV" "" ${ARGN})
 
+    # The app icon (v0.13.1): the dev build wears a DEV tag so the two are told apart in the Dock.
+    if(EP_IS_DEV)
+        set(icon ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../resources/icon/icon-dev)
+    else()
+        set(icon ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../resources/icon/icon)
+    endif()
+
     juce_add_plugin(${EP_TARGET}
         COMPANY_NAME                "Saar"
         PRODUCT_NAME                "${EP_PRODUCT_NAME}"
@@ -53,7 +60,9 @@ function(elementary_add_plugin)
         COPY_PLUGIN_AFTER_BUILD     TRUE
         VST3_CATEGORIES             Instrument Synth
         AU_MAIN_TYPE                kAudioUnitType_MusicDevice
-        FORMATS                     VST3 AU Standalone)
+        FORMATS                     VST3 AU Standalone
+        ICON_BIG                    ${icon}-1024.png
+        ICON_SMALL                  ${icon}-512.png)
 
     target_sources(${EP_TARGET} PRIVATE ${ELEMENTARY_SOURCES})
     if(EP_IS_DEV)
