@@ -259,25 +259,87 @@ void Knob::refresh(const Frame& frame, bool animate)
         caption = newCaption;
         repaint();
     }
-    // The Cutoff knob shows where the filter envelope and the LFOs take it, on its own travel.
-    if (bindingState.parameter().getParameterID() == ids::shapeCutoff)
+    updateArcs(frame);
+}
+
+void Knob::updateArcs(const Frame& frame)
+{
+    // The ranges something moves this knob over, and where it has it right now. Cutoff: the
+    // filter envelope and the LFOs, on the knob's own travel. Osc Width: the LFOs.
+    const auto& id = bindingState.parameter().getParameterID();
+    const auto& s = frame.effective;
+    const bool sounding = frame.filterEnvelopeNow >= 0.0f;
+    const float at = shown;
+    std::vector<ModArc> newArcs;
+    auto lfoSwing = [&frame](size_t index) { return frame.lfoSwingNow[index]; };
+
+    if (id == ids::shapeCutoff)
     {
         namespace knob = choices::cutoffKnob;
-        const float at = shown;
-        std::vector<ModArc> newArcs;
-        const auto& s = frame.effective;
         if (std::abs(s.envAmount) > 0.005f)
-            newArcs.push_back({at, at + knob::offset(at, s.envAmount, 1.0f), colours::ledOn.darker(0.15f)});
-        for (const auto& lfo : s.lfos)
+            newArcs.push_back(
+                {at, at + knob::offset(at, s.envAmount, 1.0f), colours::ledOn.darker(0.15f),
+                 sounding ? at + knob::offset(at, s.envAmount, frame.filterEnvelopeNow) : -1.0f});
+        for (size_t l = 0; l < s.lfos.size(); ++l)
+        {
+            const auto& lfo = s.lfos[l];
             if (lfo.target == choices::LfoTarget::cutoff && lfo.depth > 0.005f)
                 newArcs.push_back({lfo.unipolar ? at : at + knob::offset(at, -lfo.depth, 1.0f),
-                                   at + knob::offset(at, lfo.depth, 1.0f), colours::lfos.darker(0.6f)});
-        if (newArcs != arcs)
-        {
-            arcs = std::move(newArcs);
-            repaint();
+                                   at + knob::offset(at, lfo.depth, 1.0f), colours::lfos.darker(0.6f),
+                                   sounding ? at + knob::offset(at, lfoSwing(l) * lfo.depth, 1.0f) : -1.0f});
         }
     }
+    else if (id == ids::osc1Width || id == ids::osc2Width)
+    {
+        for (size_t l = 0; l < s.lfos.size(); ++l)
+        {
+            const auto& lfo = s.lfos[l];
+            if (lfo.target == choices::LfoTarget::width && lfo.depth > 0.005f)
+                newArcs.push_back(
+                    {juce::jlimit(0.0f, 1.0f, lfo.unipolar ? at : at - lfo.depth),
+                     juce::jlimit(0.0f, 1.0f, at + lfo.depth), colours::lfos.darker(0.6f),
+                     sounding ? juce::jlimit(0.0f, 1.0f, at + lfoSwing(l) * lfo.depth) : -1.0f});
+        }
+    }
+
+    // Gentle: each dot glides (about 40 ms at 30 frames a second) and fades in and out.
+    dots.resize(newArcs.size());
+    bool moving = false;
+    for (size_t i = 0; i < newArcs.size(); ++i)
+    {
+        auto& dot = dots[i];
+        const auto& arc = newArcs[i];
+        const float before = dot.position, beforeAlpha = dot.alpha;
+        if (arc.now >= 0.0f)
+        {
+            dot.position = dot.alpha < 0.01f ? arc.now : dot.position + (arc.now - dot.position) * 0.55f;
+            dot.alpha += (1.0f - dot.alpha) * 0.35f;
+        }
+        else
+        {
+            dot.alpha *= 0.85f;
+            if (dot.alpha < 0.01f)
+                dot.alpha = 0.0f;
+        }
+        moving = moving || std::abs(dot.position - before) > 1.0e-4f ||
+                 std::abs(dot.alpha - beforeAlpha) > 1.0e-3f;
+    }
+
+    // Compare without the live position, which changes every frame.
+    auto sameRanges = [](const std::vector<ModArc>& a, const std::vector<ModArc>& b)
+    {
+        if (a.size() != b.size())
+            return false;
+        for (size_t i = 0; i < a.size(); ++i)
+            if (std::abs(a[i].from - b[i].from) > 1.0e-5f || std::abs(a[i].to - b[i].to) > 1.0e-5f ||
+                a[i].colour != b[i].colour)
+                return false;
+        return true;
+    };
+    const bool rangesChanged = !sameRanges(newArcs, arcs);
+    arcs = std::move(newArcs);
+    if (rangesChanged || moving)
+        repaint();
 }
 
 void Knob::paint(juce::Graphics& g)
@@ -341,6 +403,19 @@ void Knob::paintOverChildren(juce::Graphics& g)
         g.setColour(arc.colour.withAlpha(isEnabled() ? 1.0f : 0.4f));
         g.strokePath(path,
                      juce::PathStrokeType(2.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+        // The live dot: where the modulator has the sound now, on this arc's ring.
+        const size_t index = static_cast<size_t>(&arc - arcs.data());
+        if (index < dots.size() && dots[index].alpha > 0.0f)
+        {
+            const float angle = rotary.startAngleRadians +
+                                dots[index].position * (rotary.endAngleRadians - rotary.startAngleRadians);
+            const juce::Point<float> p(centre.x + ring * std::sin(angle), centre.y - ring * std::cos(angle));
+            g.setColour(colours::paper.withAlpha(dots[index].alpha));
+            g.fillEllipse(juce::Rectangle<float>(7.0f, 7.0f).withCentre(p));
+            g.setColour(arc.colour.withAlpha(dots[index].alpha));
+            g.fillEllipse(juce::Rectangle<float>(4.5f, 4.5f).withCentre(p));
+        }
         ring -= 3.5f;
     }
 }

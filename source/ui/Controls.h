@@ -7,6 +7,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <array>
 #include <optional>
 #include <vector>
 
@@ -21,8 +22,10 @@ struct Frame
     factors::Derived derived;
     dsp::EngineSettings effective; // every value as the engine will use it
     std::array<bool, factors::numLinkables> linked{};
-    int playStep = -1; // pattern step playing now, -1 when idle
-    int gateStep = -1; // trance gate step playing now, -1 when off
+    int playStep = -1;                  // pattern step playing now, -1 when idle
+    int gateStep = -1;                  // trance gate step playing now, -1 when off
+    float filterEnvelopeNow = -1.0f;    // newest note's filter envelope, -1 when nothing sounds (v0.13)
+    std::array<float, 3> lfoSwingNow{}; // each LFO's swing now, before depth
 };
 
 // Sets a parameter as one complete user gesture (for buttons and step clicks).
@@ -123,7 +126,7 @@ public:
     {
         float from = 0.0f, to = 0.0f;
         juce::Colour colour;
-        bool operator==(const ModArc&) const = default;
+        float now = -1.0f; // where the modulator has it now (v0.13), -1 = nothing playing
     };
 
     static constexpr int synthWidth = 50;
@@ -147,6 +150,13 @@ private:
     bool editing = false;
     bool updating = false;
     std::vector<ModArc> arcs;
+    // The live dots, one per arc: a gliding position and a fade (v0.13).
+    struct Dot
+    {
+        float position = 0.0f, alpha = 0.0f;
+    };
+    std::vector<Dot> dots;
+    void updateArcs(const Frame& frame);
 };
 
 // A menu with a small label underneath. Linkable menus (voice mode) are disabled

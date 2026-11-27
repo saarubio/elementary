@@ -180,8 +180,28 @@ void FactorFader::resized()
 // ---------------------------------------------------------------------------------------------
 // ShapeGraphs
 
+namespace
+{
+constexpr float graphMinHz = 20.0f, graphMaxHz = 20000.0f, graphTopDb = 24.0f, graphBottomDb = -48.0f;
+} // namespace
+
+ShapeGraphs::ShapeGraphs(juce::AudioProcessorValueTreeState& parameters)
+    : cutoff(parameters, ids::shapeCutoff)
+    , resonanceBinding(parameters, ids::shapeResonance)
+    , envelope(parameters, {ids::shapeAttack, ids::shapeDecay, ids::shapeSustain, ids::shapeRelease},
+               colours::envelopes.darker(0.25f))
+{
+    neverTakeFocus(*this);
+    setTooltip("Drag the filter graph: left and right for cutoff, up and down for resonance");
+    addAndMakeVisible(envelope);
+}
+
 void ShapeGraphs::refresh(const Frame& frame)
 {
+    lastFrame = &frame;
+    envelope.refresh(frame);
+    if (dragging)
+        return;
     const auto& s = frame.effective;
     if (s.filterType == filterType && std::abs(s.cutoffHz - cutoffHz) < 0.5f &&
         std::abs(s.resonance - resonance) < 1.0e-3f && std::abs(s.ampAttackMs - attackMs) < 0.05f &&
@@ -199,13 +219,38 @@ void ShapeGraphs::refresh(const Frame& frame)
     repaint();
 }
 
-void ShapeGraphs::paint(juce::Graphics& g)
+void ShapeGraphs::resized()
 {
     auto area = getLocalBounds().reduced(28, 22);
     const int filterHeight = (area.getHeight() - 24) * 60 / 100;
-    paintFilter(g, area.removeFromTop(filterHeight));
+    filterArea = area.removeFromTop(filterHeight);
     area.removeFromTop(24);
-    paintEnvelope(g, area);
+    envelopeArea = area;
+    envelope.setBounds(envelopeArea.withTrimmedTop(30));
+}
+
+void ShapeGraphs::paint(juce::Graphics& g)
+{
+    paintFilter(g, filterArea);
+    paintEnvelopeHeader(g, envelopeArea);
+}
+
+juce::Rectangle<float> ShapeGraphs::filterPlot() const
+{
+    return filterArea.withTrimmedTop(30).toFloat().reduced(8.0f, 10.0f);
+}
+
+juce::Point<float> ShapeGraphs::peakPoint() const
+{
+    const auto plot = filterPlot();
+    const float x = plot.getX() + plot.getWidth() *
+                                      std::log(juce::jlimit(graphMinHz, graphMaxHz, cutoffHz) / graphMinHz) /
+                                      std::log(graphMaxHz / graphMinHz);
+    const float db = responseDb(filterType, 1.0f, resonance);
+    const float y = plot.getY() + plot.getHeight() *
+                                      (graphTopDb - juce::jlimit(graphBottomDb, graphTopDb, db)) /
+                                      (graphTopDb - graphBottomDb);
+    return {x, y};
 }
 
 void ShapeGraphs::paintFilter(juce::Graphics& g, juce::Rectangle<int> area) const
@@ -222,7 +267,7 @@ void ShapeGraphs::paintFilter(juce::Graphics& g, juce::Rectangle<int> area) cons
     drawLcd(g, frame);
     const auto plot = frame.reduced(8.0f, 10.0f);
 
-    constexpr float minHz = 20.0f, maxHz = 20000.0f, topDb = 24.0f, bottomDb = -48.0f;
+    constexpr float minHz = graphMinHz, maxHz = graphMaxHz, topDb = graphTopDb, bottomDb = graphBottomDb;
     auto xFor = [&](float hz)
     { return plot.getX() + plot.getWidth() * std::log(hz / minHz) / std::log(maxHz / minHz); };
     auto yFor = [&](float db) {
@@ -268,6 +313,13 @@ void ShapeGraphs::paintFilter(juce::Graphics& g, juce::Rectangle<int> area) cons
     g.fillPath(marker);
     g.restoreState();
 
+    // The handle at the peak: grab anywhere on the graph, it follows.
+    const auto handle = juce::Rectangle<float>(10.0f, 10.0f).withCentre(peakPoint());
+    g.setColour(dragging || hovering ? colours::filter.darker(0.4f) : colours::lcd);
+    g.fillRect(handle);
+    g.setColour(colours::lcdInk);
+    g.drawRect(handle, 1.4f);
+
     g.setColour(colours::lcdInk.withAlpha(0.7f));
     g.setFont(font(9.5f));
     const auto labels = plot.toNearestInt().reduced(4, 2).removeFromBottom(12);
@@ -275,7 +327,7 @@ void ShapeGraphs::paintFilter(juce::Graphics& g, juce::Rectangle<int> area) cons
     g.drawText("20 kHz", labels, juce::Justification::centredRight);
 }
 
-void ShapeGraphs::paintEnvelope(juce::Graphics& g, juce::Rectangle<int> area) const
+void ShapeGraphs::paintEnvelopeHeader(juce::Graphics& g, juce::Rectangle<int> area) const
 {
     auto header = area.removeFromTop(30);
     drawPanelLabel(g, "VCA" + separator() + "Envelope", header, juce::Justification::centredLeft, 11.5f);
@@ -285,43 +337,71 @@ void ShapeGraphs::paintEnvelope(juce::Graphics& g, juce::Rectangle<int> area) co
                    juce::String(juce::roundToInt(sustain * 100.0f)) + "%" + separator() + "R " +
                    formatMs(releaseMs),
                header, juce::Justification::centredRight);
+}
 
-    const auto frame = area.toFloat();
-    drawLcd(g, frame);
-    const auto inner = frame.reduced(10.0f, 12.0f);
+void ShapeGraphs::mouseMove(const juce::MouseEvent& e)
+{
+    const bool over = filterPlot().contains(e.position);
+    if (over != hovering)
+    {
+        hovering = over;
+        setMouseCursor(over ? juce::MouseCursor::CrosshairCursor : juce::MouseCursor::NormalCursor);
+        repaint(filterArea);
+    }
+}
 
-    // Time is square-root scaled so a 2 ms click and a 2 s tail both read; the hold takes a fixed share.
-    const float a = std::sqrt(juce::jmax(0.1f, attackMs));
-    const float d = std::sqrt(juce::jmax(0.1f, decayMs));
-    const float r = std::sqrt(juce::jmax(0.1f, releaseMs));
-    const float scale = inner.getWidth() * 0.72f / (a + d + r);
-    const float hold = inner.getWidth() * 0.28f;
-    auto yFor = [&](float level) { return inner.getBottom() - level * inner.getHeight(); };
+void ShapeGraphs::mouseExit(const juce::MouseEvent&)
+{
+    if (hovering)
+    {
+        hovering = false;
+        repaint(filterArea);
+    }
+}
 
-    juce::Path curve;
-    float x = inner.getX();
-    curve.startNewSubPath(x, inner.getBottom());
-    x += a * scale;
-    curve.lineTo(x, yFor(1.0f));
-    x += d * scale;
-    curve.lineTo(x, yFor(sustain));
-    x += hold;
-    curve.lineTo(x, yFor(sustain));
-    x += r * scale;
-    curve.lineTo(x, inner.getBottom());
+void ShapeGraphs::mouseDown(const juce::MouseEvent& e)
+{
+    if (lastFrame == nullptr || !filterPlot().contains(e.position))
+        return;
+    dragging = true;
+    dragStartResonance = resonance;
+    cutoff.beginEdit(*lastFrame);
+    resonanceBinding.beginEdit(*lastFrame);
+    mouseDrag(e);
+}
 
-    auto fill = curve;
-    fill.closeSubPath();
-    g.setColour(colours::lcdShade);
-    g.fillPath(fill);
-    g.setColour(colours::lcdInk);
-    g.strokePath(curve, juce::PathStrokeType(2.5f, juce::PathStrokeType::mitered));
+void ShapeGraphs::mouseDrag(const juce::MouseEvent& e)
+{
+    if (!dragging)
+        return;
+    // Left and right: the cutoff sits under the mouse. Up and down: resonance, relative to where
+    // the drag started, the whole range over the graph's height.
+    const auto plot = filterPlot();
+    const float along = juce::jlimit(0.0f, 1.0f, (e.position.x - plot.getX()) / plot.getWidth());
+    cutoffHz = graphMinHz * std::pow(graphMaxHz / graphMinHz, along);
+    resonance = juce::jlimit(0.0f, 1.0f,
+                             dragStartResonance -
+                                 static_cast<float>(e.getDistanceFromDragStartY()) / plot.getHeight());
+    cutoff.setNormalised(cutoff.parameter().convertTo0to1(cutoffHz));
+    resonanceBinding.setNormalised(resonanceBinding.parameter().convertTo0to1(resonance));
+    repaint(filterArea);
+}
+
+void ShapeGraphs::mouseUp(const juce::MouseEvent&)
+{
+    if (!dragging)
+        return;
+    dragging = false;
+    cutoff.endEdit();
+    resonanceBinding.endEdit();
+    repaint(filterArea);
 }
 
 // ---------------------------------------------------------------------------------------------
 // PerformView
 
 PerformView::PerformView(juce::AudioProcessorValueTreeState& parameters)
+    : graphs(parameters)
 {
     neverTakeFocus(*this);
     for (int i = 0; i < factors::numFactors; ++i)
