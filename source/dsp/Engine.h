@@ -38,6 +38,12 @@ public:
 
     // The wheels as the engine last heard them (from the UI or a controller). For the UI.
     float modWheel() const noexcept { return voices.modWheelValue(); }
+
+    // Where the modulators have the sound at the end of the last block (v0.13, for the UI):
+    // the newest note's filter envelope (-1 = nothing sounds) and each LFO's swing (-1..1,
+    // 0..1 when unipolar), before depth.
+    float filterEnvelopeNow() const noexcept { return voices.newestFilterEnvelope(); }
+    float lfoSwingNow(int index) const noexcept { return lfoSwing[static_cast<size_t>(index)]; }
     float pitchBend() const noexcept { return voices.pitchBendNormalised(); }
 
 private:
@@ -49,6 +55,7 @@ private:
     VoiceManager voices;
     std::array<Lfo, 3> lfos;
     double noteStartPpq = 0.0; // where the latest note started, for retriggered LFOs
+    std::array<float, 3> lfoSwing{};
     TranceGate gate;
     Duck duck;
 

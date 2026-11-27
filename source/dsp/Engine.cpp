@@ -163,10 +163,14 @@ void Engine::computeModulation(int length, double ppqAtChunk, double ppqPerSampl
             const float raw =
                 lfos[l].valueAt(lfo.retrigger ? ppq - anchor : ppq, lfo.beats, lfo.shape, lfo.phase);
             if (lfo.depth < 0.0005f)
+            {
+                lfoSwing[l] = lfo.unipolar ? 0.5f + 0.5f * raw : raw;
                 continue;
+            }
 
             // Unipolar swings one way, from the knob up; bipolar both ways around it.
             const float swing = lfo.unipolar ? 0.5f + 0.5f * raw : raw;
+            lfoSwing[l] = swing;
             const float value = swing * lfo.depth;
             const auto index = static_cast<size_t>(i);
             switch (lfo.target)

@@ -141,6 +141,7 @@ public:
     }
 
     bool isActive() const noexcept { return amp.isActive(); }
+    float filterEnvelopeLevel() const noexcept { return filterEnvelope.current(); } // for the UI
 
     void start(int newNote, float newVelocity, juce::uint32 order, bool glide, const EngineSettings& s)
     {

@@ -120,6 +120,9 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 #endif
     playStep.store(patternPlayer.currentStep());
     gateStep.store(engine.gateStep());
+    filterEnvelopeNow.store(engine.filterEnvelopeNow());
+    for (size_t i = 0; i < lfoSwingNow.size(); ++i)
+        lfoSwingNow[i].store(engine.lfoSwingNow(static_cast<int>(i)));
     pitchWheelShown.store(engine.pitchBend());
     modWheelShown.store(engine.modWheel());
 

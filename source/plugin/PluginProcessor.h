@@ -10,6 +10,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_utils/juce_audio_utils.h>
 
+#include <array>
 #include <atomic>
 
 namespace elementary
@@ -55,8 +56,10 @@ public:
     juce::MidiKeyboardState& getKeyboardState() noexcept { return keyboardState; }
     double getCurrentBpm() const noexcept { return currentBpm.load(); }
     bool isTempoFromHost() const noexcept { return tempoFromHost.load(); }
-    int getPlayStep() const noexcept { return playStep.load(); } // -1 when idle
-    int getGateStep() const noexcept { return gateStep.load(); } // -1 when off
+    int getPlayStep() const noexcept { return playStep.load(); }                     // -1 when idle
+    int getGateStep() const noexcept { return gateStep.load(); }                     // -1 when off
+    float getFilterEnvelopeNow() const noexcept { return filterEnvelopeNow.load(); } // -1: nothing sounds
+    float getLfoSwingNow(int index) const noexcept { return lfoSwingNow[static_cast<size_t>(index)].load(); }
 
     // The on-screen wheels. Pitch -1..1 (springs back), mod 0..1. Sent to the engine as MIDI.
     void setScreenPitchWheel(float value) noexcept { screenPitch.store(value); }
@@ -91,6 +94,8 @@ private:
     std::atomic<double> currentBpm{fallbackBpm};
     std::atomic<bool> tempoFromHost{false};
     std::atomic<int> playStep{-1}, gateStep{-1};
+    std::atomic<float> filterEnvelopeNow{-1.0f};
+    std::array<std::atomic<float>, 3> lfoSwingNow{};
     std::atomic<float> screenPitch{0.0f}, screenMod{-1.0f}; // -1: the mod wheel was never touched
     std::atomic<float> pitchWheelShown{0.0f}, modWheelShown{0.0f};
     float sentPitch = 0.0f, sentMod = -1.0f;
