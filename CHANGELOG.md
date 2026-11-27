@@ -2,6 +2,21 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v0.13.0 (living visuals)
+
+- **Edit from the big Perform graphs.** Drag anywhere on the filter graph: left and right sets
+  the cutoff (it follows the mouse), up and down the resonance. A handle marks the peak. The
+  amp envelope graph is now the draggable ADSR graph from the Synth view: the top corner for
+  attack, the knee for decay and sustain, the end for release. Dragging a value the Factors
+  drive takes it over in one gesture, like turning its knob.
+- **The knobs show the modulation moving.** On each range arc a small dot rides to where the
+  sound is right now: the filter envelope sweeping out and back on the Cutoff knob (orange),
+  each LFO swinging (violet), each on its own ring. Kept gentle: the knob's pointer never
+  moves, the dots glide (about 40 ms), follow the newest note only, and fade out when nothing
+  plays. Cutoff (envelope and LFOs) and Osc 1 / Osc 2 Width (LFOs).
+- The engine reports the newest sounding note's filter envelope and each LFO's position after
+  every block (atomics; nothing locks).
+
 ## v0.12.0 (patterns by hand)
 
 - **Pattern editor.** Click the SEQ display in the play strip and a step editor opens over
