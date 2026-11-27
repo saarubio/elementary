@@ -2,6 +2,14 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v0.13.1 (version number and app icon)
+
+- The version shows in the header, under the DEV tag (alone in the stable build).
+- An app icon for the standalone app (macOS Dock and Finder; the plugin bundles carry it too):
+  a black hardware plate with a cream panel, an LCD showing the resonant filter curve, and the
+  five Factor colours. The dev build's icon has a DEV tag, so the two are told apart.
+  Sources in resources/icon (1024 and 512 px PNGs; JUCE makes the .icns at build time).
+
 ## v0.13.0 (living visuals)
 
 - **Edit from the big Perform graphs.** Drag anywhere on the filter graph: left and right sets
