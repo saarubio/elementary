@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ui/Controls.h"
+#include "ui/EnvelopeEditor.h"
 
 #include <array>
 #include <memory>
@@ -26,16 +27,36 @@ private:
     juce::String name, caption, footer, valueText;
 };
 
-// The filter's frequency response and the amp envelope, drawn from the live settings.
-class ShapeGraphs final : public juce::Component
+// The filter's frequency response and the amp envelope, drawn from the live settings, and
+// both editable (v0.13): drag on the filter graph for cutoff (left/right) and resonance
+// (up/down); drag the envelope's corners (the Synth view's ADSR graph). A drag on a value
+// the Factors drive takes it over, in one gesture, like turning its knob.
+class ShapeGraphs final : public juce::Component, public juce::SettableTooltipClient
 {
 public:
+    explicit ShapeGraphs(juce::AudioProcessorValueTreeState& parameters);
+
     void refresh(const Frame& frame);
     void paint(juce::Graphics& g) override;
+    void resized() override;
+    void mouseMove(const juce::MouseEvent& e) override;
+    void mouseExit(const juce::MouseEvent& e) override;
+    void mouseDown(const juce::MouseEvent& e) override;
+    void mouseDrag(const juce::MouseEvent& e) override;
+    void mouseUp(const juce::MouseEvent& e) override;
 
 private:
     void paintFilter(juce::Graphics& g, juce::Rectangle<int> area) const;
-    void paintEnvelope(juce::Graphics& g, juce::Rectangle<int> area) const;
+    void paintEnvelopeHeader(juce::Graphics& g, juce::Rectangle<int> area) const;
+    juce::Rectangle<float> filterPlot() const;
+    juce::Point<float> peakPoint() const;
+
+    ParameterBinding cutoff, resonanceBinding;
+    EnvelopeEditor envelope;
+    const Frame* lastFrame = nullptr;
+    juce::Rectangle<int> filterArea, envelopeArea;
+    bool dragging = false, hovering = false;
+    float dragStartResonance = 0.0f;
 
     choices::FilterType filterType = choices::FilterType::ladder24;
     float cutoffHz = 1000.0f, resonance = 0.0f;

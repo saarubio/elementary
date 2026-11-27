@@ -60,6 +60,17 @@ public:
         return normalised * static_cast<float>(settings != nullptr ? settings->bendRangeSemitones : 2);
     }
 
+    // The newest sounding note's filter envelope level (0..1), or -1 when nothing sounds. For the
+    // UI's live modulation dots (v0.13).
+    float newestFilterEnvelope() const noexcept
+    {
+        const Voice* newest = nullptr;
+        for (const auto& voice : voices)
+            if (voice.isActive() && (newest == nullptr || voice.age > newest->age))
+                newest = &voice;
+        return newest != nullptr ? newest->filterEnvelopeLevel() : -1.0f;
+    }
+
     // The mod wheel (CC 1), 0..1. It opens the filter: up to +3 octaves of cutoff.
     float modWheelValue() const noexcept { return modWheel; }
 

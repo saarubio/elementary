@@ -176,6 +176,9 @@ void PluginEditor::timerCallback()
         frame.linked[static_cast<size_t>(i)] = snapshot.isLinked(factors::linkableAt(i));
     frame.playStep = processor.getPlayStep();
     frame.gateStep = processor.getGateStep();
+    frame.filterEnvelopeNow = processor.getFilterEnvelopeNow();
+    for (int i = 0; i < 3; ++i)
+        frame.lfoSwingNow[static_cast<size_t>(i)] = processor.getLfoSwingNow(i);
     playStrip.refresh(frame);
     if (seqEditor.isVisible())
         seqEditor.refresh(frame);
