@@ -2,6 +2,22 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.0.0-rc.1 (Bassline, release candidate)
+
+The first stable release, once tested in Cubase. From here, projects saved with v1.0 open
+and sound the same in every later version (docs/DAW_COMPATIBILITY.md: identity, parameters,
+state and outputs are frozen).
+
+- **Resizable window.** Drag the bottom-right corner: 70% to 160% of the design size, the
+  proportions kept. Everything scales sharply (it is drawn at the new size, not stretched).
+  The size is saved with the project and comes back when you reopen it.
+- **Second output, "Kick" (silent).** Declared now so Cubase projects keep the same outputs
+  when the Kick element arrives at the end of the roadmap: output 1 plays everything, as
+  before; output 2 is off by default and silent if you activate it.
+- The Acid, Lead and Pad tabs say when they arrive (hover them: v1.2, v1.3, v1.4).
+- Under the hood: the window is now a thin resizable frame around the panel (FrontPanel).
+- Sound unchanged from v0.13.1.
+
 ## v0.13.1 (version number and app icon)
 
 - The version shows in the header, under the DEV tag (alone in the stable build).

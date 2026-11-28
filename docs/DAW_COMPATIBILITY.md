@@ -1,9 +1,9 @@
 # DAW compatibility rules
 
 Elementary is always Cubase (and any VST3/AU host) compatible. Every change is
-checked against this list before it is merged. Rules marked **frozen** apply to
-the stable flavour from v1.0 on; before v1.0 they are still followed so we
-practise them.
+checked against this list before it is merged. From v1.0 every rule marked
+**frozen** binds the stable flavour: a project saved with v1.0 opens and sounds
+the same in every later version.
 
 ## 1. Identity (frozen)
 
@@ -39,6 +39,9 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
   migration step. Migration steps are never edited once released.
 - A project saved by a newer Elementary still loads in an older one: unknown
   parts are ignored.
+- The window size (v1.0) is saved as the `ui.scale` property of the parameter
+  tree (0.7 to 1.6 of 1260 x 900, aspect fixed), like the chosen view. Not a
+  parameter; changing it does not mark the project as changed.
 - Edited SEQ patterns (v0.12, schema 3) are saved as a "SeqEdits" child of the
   parameter tree, in the patterns' notation; only edited ones are written. They
   are not parameters (not automatable). An edit calls updateHostDisplay with a
@@ -53,7 +56,12 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
 - `reset()` silences everything: hosts call it on transport jumps and before
   offline renders.
 - Parameter changes are smoothed so automation never clicks.
-- Output only: mono or stereo. Zero latency. The tail length is reported.
+- Output only. Zero latency. The tail length is reported.
+- **Outputs (frozen, v1.0).** Output 1 "Output", mono or stereo, on: everything
+  plays here. Output 2 "Kick", stereo, off by default. Cubase stores a plugin's
+  outputs in the project, so the Kick output is declared from v1.0 although it
+  stays silent until the Kick element; activating it in Cubase now gives a
+  silent pair. Never add, remove or reorder outputs after this.
   (The oscillators run at twice the rate, v0.9; the half-band filter that brings
   them back adds 0.2 ms between a note-on and its sound, too little to report or
   compensate, and the same in real time and offline.)
@@ -83,3 +91,6 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
    at the loop point, stop or locate.
 7. Automate a Factor: the linked knobs follow. Automate a linked Shape knob: it
    is ignored until its link is switched off (also automatable).
+8. Resize the window from its corner, save, reopen: it opens at that size.
+9. Activate output 2 (Kick) in the VST Instruments rack: the project still plays
+   on output 1 and output 2 is silent.
