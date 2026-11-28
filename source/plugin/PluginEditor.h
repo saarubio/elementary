@@ -1,74 +1,29 @@
 #pragma once
 
+#include "plugin/FrontPanel.h"
 #include "plugin/PluginProcessor.h"
-#include "ui/Controls.h"
-#include "ui/KeysPanel.h"
-#include "ui/PerformView.h"
-#include "ui/PianoKeyboard.h"
-#include "ui/PlayStrip.h"
-#include "ui/SeqEditor.h"
-#include "ui/SynthView.h"
-#include "ui/TempoPill.h"
-#if ELEMENTARY_IS_DEV
-#include "lab/LabView.h"
-#endif
-#include "ui/Theme.h"
 
-#include <juce_audio_utils/juce_audio_utils.h>
+#include <juce_audio_processors/juce_audio_processors.h>
 
 namespace elementary
 {
 
-// The front panel: header (element tabs, Genre, tempo), the preset row with the view
-// switch, the current view, the play strip and the keys. A 30 Hz timer computes one Frame with
-// the same code the audio thread uses and hands it to the visible view.
-class PluginEditor final : public juce::AudioProcessorEditor, private juce::Timer
+// The plugin window (v1.0): resizable, keeping the front panel's proportions. The panel is
+// always laid out at its design size (1260 x 900) and scaled as a whole, so nothing reflows
+// and every view looks the same at 75% or 150%. The size is saved with the project.
+class PluginEditor final : public juce::AudioProcessorEditor
 {
 public:
     explicit PluginEditor(PluginProcessor& processor);
-    ~PluginEditor() override;
 
-    void paint(juce::Graphics& g) override;
     void resized() override;
-    // Space in the standalone app stops a latched pattern. In a DAW every key the plugin
-    // does not use goes back to the host, so Cubase keeps its space = play/stop.
-    bool keyPressed(const juce::KeyPress& key) override;
+
+    static constexpr double minScale = 0.7, maxScale = 1.6;
 
 private:
-    void timerCallback() override;
-    enum class View
-    {
-        perform,
-        synth,
-        lab // Elementary Dev only
-    };
-    void showView(View view);
-    void keepKeyboardFocus();
-
     PluginProcessor& processor;
-    ui::Theme theme;
-    ui::Frame frame;
-    juce::TooltipWindow tooltips{this, 600};
-
-    juce::ComboBox genre;
-    juce::AudioProcessorValueTreeState::ComboBoxAttachment genreAttachment;
-    juce::TextButton performButton{"PERFORM"}, synthButton{"SYNTH"}, labButton{"LAB"};
-
-    ui::PerformView performView;
-    ui::SynthView synthView;
-    juce::Viewport synthScroller;
-    ui::PlayStrip playStrip;
-    ui::SeqEditor seqEditor;
-    ui::TempoPill tempoPill;
-    ui::PianoKeyboard keyboard;
-    ui::KeysPanel keysPanel;
-#if ELEMENTARY_IS_DEV
-    lab::LabView labView;
-#endif
-
-    View view = View::perform;
-    juce::String characterText;
-    juce::Rectangle<int> headerArea, presetArea, presetDisplay, contentArea, playArea, keysCaption;
+    FrontPanel panel;
+    bool constructed = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginEditor)
 };

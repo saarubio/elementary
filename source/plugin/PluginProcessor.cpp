@@ -15,7 +15,11 @@ const juce::Identifier parametersType{"Parameters"};
 } // namespace
 
 PluginProcessor::PluginProcessor()
-    : juce::AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true))
+    // Output 2 ("Kick") is declared from v1.0, off and silent, so the outputs stored in a
+    // Cubase project never change when the Kick element arrives (docs/DAW_COMPATIBILITY.md).
+    : juce::AudioProcessor(BusesProperties()
+                               .withOutput("Output", juce::AudioChannelSet::stereo(), true)
+                               .withOutput("Kick", juce::AudioChannelSet::stereo(), false))
     , parameters(*this, nullptr, parametersType, createParameterLayout())
     , snapshot(parameters)
 {
@@ -56,7 +60,15 @@ void PluginProcessor::reset()
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 {
     const auto output = layouts.getMainOutputChannelSet();
-    return output == juce::AudioChannelSet::mono() || output == juce::AudioChannelSet::stereo();
+    if (output != juce::AudioChannelSet::mono() && output != juce::AudioChannelSet::stereo())
+        return false;
+    // The Kick output: off, or stereo.
+    if (layouts.outputBuses.size() > 1)
+    {
+        const auto kick = layouts.getChannelSet(false, 1);
+        return kick.isDisabled() || kick == juce::AudioChannelSet::stereo();
+    }
+    return true;
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -113,9 +125,11 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 #if ELEMENTARY_IS_DEV
     const double renderStart = juce::Time::getMillisecondCounterHiRes();
 #endif
-    engine.process(buffer, patternMidi, settings, transport);
+    // Everything plays on the main output; the Kick output stays silent until the Kick element.
+    auto main = getBusBuffer(buffer, false, 0);
+    engine.process(main, patternMidi, settings, transport);
 #if ELEMENTARY_IS_DEV
-    labTap.push(buffer, patternMidi, sampleRate,
+    labTap.push(main, patternMidi, sampleRate,
                 (juce::Time::getMillisecondCounterHiRes() - renderStart) / 1000.0);
 #endif
     playStep.store(patternPlayer.currentStep());

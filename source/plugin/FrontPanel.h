@@ -1,0 +1,84 @@
+#pragma once
+
+#include "plugin/PluginProcessor.h"
+#include "ui/Controls.h"
+#include "ui/KeysPanel.h"
+#include "ui/PerformView.h"
+#include "ui/PianoKeyboard.h"
+#include "ui/PlayStrip.h"
+#include "ui/SeqEditor.h"
+#include "ui/SynthView.h"
+#include "ui/TempoPill.h"
+#if ELEMENTARY_IS_DEV
+#include "lab/LabView.h"
+#endif
+#include "ui/Theme.h"
+
+#include <juce_audio_utils/juce_audio_utils.h>
+
+#include <array>
+
+namespace elementary
+{
+
+// The front panel: header (element tabs, Genre, tempo), the preset row with the view
+// switch, the current view, the play strip and the keys. A 30 Hz timer computes one Frame with
+// the same code the audio thread uses and hands it to the visible view. Always laid out at
+// its design size; the PluginEditor scales it to the window (v1.0).
+class FrontPanel final : public juce::Component, public juce::TooltipClient, private juce::Timer
+{
+public:
+    explicit FrontPanel(PluginProcessor& processor);
+
+    static constexpr int designWidth = 1260;
+    static constexpr int designHeight = 900;
+    ~FrontPanel() override;
+
+    void paint(juce::Graphics& g) override;
+    void resized() override;
+    // Space in the standalone app stops a latched pattern. In a DAW every key the plugin
+    // does not use goes back to the host, so Cubase keeps its space = play/stop.
+    bool keyPressed(const juce::KeyPress& key) override;
+    juce::String getTooltip() override; // the element tabs say when they arrive
+
+private:
+    void timerCallback() override;
+    enum class View
+    {
+        perform,
+        synth,
+        lab // Elementary Dev only
+    };
+    void showView(View view);
+    void keepKeyboardFocus();
+
+    PluginProcessor& processor;
+    ui::Theme theme;
+    ui::Frame frame;
+    juce::TooltipWindow tooltips{this, 600};
+
+    juce::ComboBox genre;
+    juce::AudioProcessorValueTreeState::ComboBoxAttachment genreAttachment;
+    juce::TextButton performButton{"PERFORM"}, synthButton{"SYNTH"}, labButton{"LAB"};
+
+    ui::PerformView performView;
+    ui::SynthView synthView;
+    juce::Viewport synthScroller;
+    ui::PlayStrip playStrip;
+    ui::SeqEditor seqEditor;
+    ui::TempoPill tempoPill;
+    ui::PianoKeyboard keyboard;
+    ui::KeysPanel keysPanel;
+#if ELEMENTARY_IS_DEV
+    lab::LabView labView;
+#endif
+
+    View view = View::perform;
+    juce::String characterText;
+    juce::Rectangle<int> headerArea, presetArea, presetDisplay, contentArea, playArea, keysCaption;
+    std::array<juce::Rectangle<int>, 4> tabAreas;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FrontPanel)
+};
+
+} // namespace elementary
