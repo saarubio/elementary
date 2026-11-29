@@ -14,7 +14,7 @@ namespace elementary::ui
 // knob it moves. Click a tag for its depth, its x to remove it, + to add a target (a menu of
 // every knob a route can reach). "+ ADD" makes a new LFO or envelope; a modulator's x removes
 // it with its targets. Eight connections in all, shared by the modulators.
-class ModPanel final : public juce::Component
+class ModPanel final : public juce::Component, public juce::TooltipClient
 {
 public:
     explicit ModPanel(juce::AudioProcessorValueTreeState& parameters);
@@ -25,10 +25,11 @@ public:
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseMove(const juce::MouseEvent& e) override;
     void mouseExit(const juce::MouseEvent& e) override;
+    juce::String getTooltip() override;
 
     static constexpr int preferredHeight = 236;
 
-    // For tests and the drag-and-drop to come (v1.1.1): connects a modulator to a destination
+    // Also used by tests: connects a modulator to a destination
     // on the first free route. Returns the route, or -1 when all eight are in use.
     int connect(int slot, int destination, float depth = 0.5f);
     void disconnect(int route);

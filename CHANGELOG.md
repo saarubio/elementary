@@ -2,6 +2,29 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.1.0-rc.2 (modulation: depth from the knob, smoothing, coloured tags)
+
+- **Depth always starts from the knob.** New LFOs swing one way (UNI on): with the knob at 50%,
+  +50% takes it from 50 to 100, -50% from 50 down to 0. Envelopes already did. UNI can still be
+  switched off per LFO to swing both ways around the knob (projects from before v1.1 keep the
+  polarity their LFOs had).
+- **The tag dialog** has two sliders, one above the other: Depth (from the middle: right = up,
+  left = down) and Smooth (0 to 2 s: how slowly the knob follows the modulator; turns a square
+  LFO into a glide, or tames a fast wobble). In colour: the modulator's badge, the target in
+  its section's colour, Depth filled in the target's colour, Smooth in the modulator's.
+- **Tags** take the colour of the section their knob lives in (filter blue, oscillators yellow,
+  amp and envelopes green, effects orange), line up in three columns from row to row, and use
+  short names (full name, depth and smooth in the tooltip). The x shows when the mouse is on
+  the tag.
+- A new LFO or envelope starts from fresh settings, not what its slot had before.
+- The Lab no longer names knob envelopes as a reason a render varies (they do not: the grid).
+- Measured: smoothing keeps exports equal to playback (blocks 64-4096); all eight routes busy
+  cost no measurable CPU (16 voices of dual supersaw: 29% of one core either way); a fast LFO
+  on a level knob adds a faint zipper, about -69 dB under a pure sine (Smooth helps a little;
+  the 5 ms steps stay; in the known issues).
+- Drag-to-knob is dropped: the + menu and tags are the way (Saar). Next, v1.1.1: the envelope
+  rows get A D S R labels and a small graph.
+
 ## v1.1.0-rc.1 (modulation everywhere, step 1)
 
 - **The MOD section** replaces the three LFO rows on the Synth page. A new sound starts with

@@ -44,7 +44,8 @@ void Engine::reset() noexcept
     voices.reset();
     noteStartPpq = 0.0;
     expectedSongSample = -1000;
-    cellSwing.fill(0.0f);
+    routeState.fill(0.0f);
+    routeKey.fill(-1);
     for (auto& envelope : envelopes)
         envelope.reset();
     heldNotes = 0;
@@ -261,16 +262,39 @@ void Engine::computeModulation(int length, double ppqAtChunk, double ppqPerSampl
     // The routes that act inside the voices, every sample (the five targets LFOs had before v1.1,
     // applied exactly as they were).
     const float knobPosition = choices::cutoffKnob::toNormal(settings.cutoffHz);
-    for (const auto& route : settings.routes)
+    for (size_t r = 0; r < settings.routes.size(); ++r)
     {
-        if (!route.isActive() || route.destination > modulation::destination::volume)
+        const auto& route = settings.routes[r];
+        if (!route.isActive())
+        {
+            routeKey[r] = -1;
+            continue;
+        }
+        if (route.destination > modulation::destination::volume)
             continue;
         const auto& swing = modSwing[static_cast<size_t>(route.source - 1)];
         const auto& raw = modRaw[static_cast<size_t>(route.source - 1)];
+        const bool volume = route.destination == modulation::destination::volume;
+        // What the route moves: an offset, or for Volume a gain that dips, never boosts.
+        auto target = [&](size_t index) {
+            return volume ? 1.0f - std::abs(route.depth) * (0.5f - 0.5f * raw[index])
+                          : swing[index] * route.depth;
+        };
+        const int key = route.source * 1000 + route.destination;
+        if (routeKey[r] != key)
+        {
+            routeKey[r] = key;
+            routeState[r] = target(0);
+        }
+        const float a = smoothingCoefficient(route.smoothMs, 1);
         for (int i = 0; i < length; ++i)
         {
             const auto index = static_cast<size_t>(i);
-            const float value = swing[index] * route.depth;
+            float& value = routeState[r];
+            if (a >= 1.0f)
+                value = target(index); // exactly as before rc.2 when not smoothed
+            else
+                value += a * (target(index) - value);
             switch (route.destination)
             {
             case modulation::destination::cutoff:
@@ -287,7 +311,7 @@ void Engine::computeModulation(int length, double ppqAtChunk, double ppqPerSampl
                 modWidth[index] += value;
                 break;
             case modulation::destination::volume:
-                modVolume[index] *= 1.0f - std::abs(route.depth) * (0.5f - 0.5f * raw[index]); // dips only
+                modVolume[index] *= value;
                 break;
             default:
                 break;
@@ -320,8 +344,18 @@ bool Engine::applyChunkModulation(int length, const EngineSettings& settings) no
             continue;
         const float base = range.convertTo0to1(juce::jlimit(range.start, range.end, *field));
         if (newCell)
-            cellSwing[r] = modSwing[static_cast<size_t>(route.source - 1)][0];
-        const float moved = base + cellSwing[r] * route.depth;
+        {
+            // Once per grid cell, so smoothing is the same in real time and in an export.
+            const float target = modSwing[static_cast<size_t>(route.source - 1)][0] * route.depth;
+            const int key = route.source * 1000 + route.destination;
+            if (routeKey[r] != key)
+            {
+                routeKey[r] = key;
+                routeState[r] = target;
+            }
+            routeState[r] += smoothingCoefficient(route.smoothMs, chunkSize) * (target - routeState[r]);
+        }
+        const float moved = base + routeState[r];
         *field = range.convertFrom0to1(juce::jlimit(0.0f, 1.0f, moved));
     }
     return copied;

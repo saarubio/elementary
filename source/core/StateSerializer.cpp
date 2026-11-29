@@ -81,6 +81,9 @@ void migrateOneStep(juce::ValueTree& parameters, int fromSchema)
             ++route;
             lfo3InUse = lfo3InUse || i == 2;
         }
+        // UNI's default became on in v1.1: keep each old LFO's polarity as it was (off if unsaved).
+        for (int i = 0; i < ids::numLfos; ++i)
+            setSavedValue(parameters, ids::lfoUnipolar[i], savedFloat(ids::lfoUnipolar[i], 0.0f));
         setSavedValue(parameters, ids::modType[0], static_cast<float>(modulation::Type::lfo));
         setSavedValue(parameters, ids::modType[1], static_cast<float>(modulation::Type::lfo));
         setSavedValue(parameters, ids::modType[2],

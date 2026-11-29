@@ -11,7 +11,7 @@ constexpr int padding = 16;
 constexpr int headerHeight = 46;
 constexpr int rowHeight = 44;
 constexpr int badgeWidth = 46;
-constexpr int controlsWidth = 306;
+constexpr int controlsWidth = 298;
 constexpr int tagHeight = 26;
 constexpr int closeWidth = 15;
 
@@ -24,6 +24,26 @@ juce::String depthText(float depth)
 {
     const int percent = juce::roundToInt(depth * 100.0f);
     return (percent > 0 ? "+" : "") + juce::String(percent) + "%";
+}
+
+juce::Colour groupColour(modulation::Group group)
+{
+    switch (group)
+    {
+    case modulation::Group::filter:
+        return colours::filter;
+    case modulation::Group::amp:
+    case modulation::Group::modulation:
+        return colours::envelopes;
+    case modulation::Group::oscillators:
+        return colours::oscillators;
+    case modulation::Group::effects:
+        return colours::effects;
+    case modulation::Group::play:
+    case modulation::Group::none:
+        break;
+    }
+    return colours::paper;
 }
 
 const char* groupName(modulation::Group group)
@@ -48,44 +68,131 @@ const char* groupName(modulation::Group group)
     return "";
 }
 
-// The depth of one tag: a bipolar slider on the route's depth, in a small callout.
+// The sliders in a tag's callout: a thick track that fills in a colour, from the middle for
+// Depth (right = up, left = down) and from the left for Smooth; a square thumb.
+class CalloutSliderLook final : public juce::LookAndFeel_V4
+{
+public:
+    void drawLinearSlider(juce::Graphics& g, int x, int y, int width, int height, float position, float,
+                          float, juce::Slider::SliderStyle, juce::Slider& slider) override
+    {
+        const auto bounds = juce::Rectangle<int>(x, y, width, height).toFloat();
+        const auto track = bounds.withSizeKeepingCentre(bounds.getWidth(), 10.0f);
+        g.setColour(colours::panel);
+        g.fillRoundedRectangle(track, 3.0f);
+        const bool fromMiddle = slider.getMinimum() < 0.0;
+        const float start = fromMiddle ? track.getCentreX() : track.getX();
+        g.setColour(slider.findColour(juce::Slider::trackColourId));
+        g.fillRoundedRectangle(juce::Rectangle<float>(juce::jmin(start, position), track.getY(),
+                                                      std::abs(position - start), track.getHeight()),
+                               3.0f);
+        g.setColour(colours::ink);
+        g.drawRoundedRectangle(track, 3.0f, 1.5f);
+        if (fromMiddle)
+            g.fillRect(track.getCentreX() - 1.0f, track.getY() - 4.0f, 2.0f, track.getHeight() + 8.0f);
+        const auto thumb = juce::Rectangle<float>(14.0f, 22.0f).withCentre({position, track.getCentreY()});
+        g.setColour(colours::paper);
+        g.fillRect(thumb);
+        g.setColour(colours::ink);
+        g.drawRect(thumb, 2.0f);
+    }
+};
+
+// One tag's settings in a small callout, two sliders one above the other: Depth (from the knob,
+// right = up, left = down) and Smooth (how slowly the knob follows its modulator). The header
+// wears the modulator's colour, the target its section's.
 class DepthEditor final : public juce::Component
 {
 public:
-    DepthEditor(juce::AudioProcessorValueTreeState& parameters, int route, const juce::String& title)
-        : heading(title)
-        , attachment(parameters, ids::routeDepth[route], slider)
+    DepthEditor(juce::AudioProcessorValueTreeState& parameters, int route, const juce::String& source,
+                const juce::String& target, juce::Colour sourceColourToUse, juce::Colour targetColourToUse)
+        : sourceName(source)
+        , targetName(target)
+        , sourceColour(sourceColourToUse)
+        , targetColour(targetColourToUse)
+        , smoothParameter(*parameters.getParameter(ids::routeSmooth[route]))
+        , depthAttachment(parameters, ids::routeDepth[route], depth)
+        , smoothAttachment(parameters, ids::routeSmooth[route], smooth)
     {
-        slider.setSliderStyle(juce::Slider::LinearHorizontal);
-        slider.setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0);
-        slider.setDoubleClickReturnValue(true, 0.0);
-        slider.onValueChange = [this] { repaint(); };
-        addAndMakeVisible(slider);
+        depth.setColour(juce::Slider::trackColourId, targetColour.darker(0.15f));
+        smooth.setColour(juce::Slider::trackColourId, sourceColour.darker(0.15f));
+        for (auto* slider : {&depth, &smooth})
+        {
+            slider->setLookAndFeel(&look);
+            slider->setSliderStyle(juce::Slider::LinearHorizontal);
+            slider->setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0);
+            slider->setDoubleClickReturnValue(true, 0.0);
+            slider->onValueChange = [this] { repaint(); };
+            addAndMakeVisible(*slider);
+        }
         neverTakeFocusDeep(*this);
-        setSize(280, 86);
+        setSize(300, 164);
+    }
+
+    ~DepthEditor() override
+    {
+        depth.setLookAndFeel(nullptr);
+        smooth.setLookAndFeel(nullptr);
     }
 
     void paint(juce::Graphics& g) override
     {
+        // Header: the modulator's badge, an arrow, the target in its section's colour.
+        auto header = getLocalBounds().reduced(10, 8).removeFromTop(28);
+        const auto sourceBox = header.removeFromLeft(textWidth(labelFont(11.5f), sourceName) + 20).toFloat();
         g.setColour(colours::ink);
-        g.setFont(labelFont(11.0f));
-        g.drawText(heading, getLocalBounds().reduced(12, 8).removeFromTop(16),
-                   juce::Justification::centredLeft);
+        g.fillRect(sourceBox);
+        g.setColour(sourceColour);
+        g.setFont(labelFont(11.5f));
+        g.drawText(sourceName, sourceBox, juce::Justification::centred);
+        g.setColour(colours::ink);
         g.setFont(font(15.0f, true));
-        g.drawText(depthText(static_cast<float>(slider.getValue())),
-                   getLocalBounds().reduced(12, 8).removeFromTop(16), juce::Justification::centredRight);
+        g.drawText(arrowRight(), header.removeFromLeft(28), juce::Justification::centred);
+        const auto targetBox =
+            header.withWidth(juce::jmin(header.getWidth(), textWidth(font(12.5f, true), targetName) + 22))
+                .toFloat();
+        g.setColour(targetColour);
+        g.fillRoundedRectangle(targetBox, 4.0f);
+        g.setColour(colours::ink);
+        g.drawRoundedRectangle(targetBox.reduced(0.75f), 4.0f, 1.5f);
+        g.setFont(font(12.5f, true));
+        g.drawText(targetName, targetBox, juce::Justification::centred, true);
+
+        auto row = [&g](juce::Rectangle<int> line, const juce::String& name, const juce::String& value)
+        {
+            g.setColour(colours::ink);
+            g.setFont(labelFont(10.0f));
+            g.drawText(name, line, juce::Justification::centredLeft);
+            g.setFont(font(14.0f, true));
+            g.drawText(value, line, juce::Justification::centredRight);
+        };
+        row(depthLabel, "Depth", depthText(static_cast<float>(depth.getValue())));
+        row(smoothLabel, "Smooth", smoothParameter.getCurrentValueAsText());
         g.setColour(colours::quiet);
         g.setFont(font(10.5f));
-        g.drawText("left = down, right = up" + separator() + "double-click = 0",
+        g.drawText("from the knob: right = up, left = down" + separator() + "double-click = 0",
                    getLocalBounds().reduced(12, 6).removeFromBottom(14), juce::Justification::centredLeft);
     }
 
-    void resized() override { slider.setBounds(getLocalBounds().reduced(8, 30)); }
+    void resized() override
+    {
+        auto area = getLocalBounds().reduced(12, 8);
+        area.removeFromTop(38);
+        depthLabel = area.removeFromTop(18);
+        depth.setBounds(area.removeFromTop(26).expanded(4, 0));
+        area.removeFromTop(6);
+        smoothLabel = area.removeFromTop(18);
+        smooth.setBounds(area.removeFromTop(26).expanded(4, 0));
+    }
 
 private:
-    juce::String heading;
-    juce::Slider slider;
-    juce::AudioProcessorValueTreeState::SliderAttachment attachment;
+    juce::String sourceName, targetName;
+    juce::Colour sourceColour, targetColour;
+    juce::RangedAudioParameter& smoothParameter;
+    CalloutSliderLook look;
+    juce::Slider depth, smooth;
+    juce::AudioProcessorValueTreeState::SliderAttachment depthAttachment, smoothAttachment;
+    juce::Rectangle<int> depthLabel, smoothLabel;
 };
 
 } // namespace
@@ -215,6 +322,7 @@ void ModPanel::disconnect(int route)
     setAsGesture(*parameters.getParameter(ids::routeSource[route]), 0.0f);
     setAsGesture(*parameters.getParameter(ids::routeTarget[route]), 0.0f);
     setAsGesture(*parameters.getParameter(ids::routeDepth[route]), 0.0f);
+    setAsGesture(*parameters.getParameter(ids::routeSmooth[route]), 0.0f);
 }
 
 void ModPanel::addModulator(modulation::Type type)
@@ -222,6 +330,15 @@ void ModPanel::addModulator(modulation::Type type)
     for (int i = 0; i < modulation::numModulators; ++i)
         if (typeOf(i) == modulation::Type::off)
         {
+            // A new modulator starts fresh, not with whatever this slot had last time.
+            for (const char* id :
+                 {ids::slotLfoShape(i), ids::slotLfoRate(i), ids::slotLfoRetrigger(i), ids::slotLfoPhase(i),
+                  ids::slotLfoUnipolar(i), ids::modEnvelopeAttack[i], ids::modEnvelopeDecay[i],
+                  ids::modEnvelopeSustain[i], ids::modEnvelopeRelease[i]})
+            {
+                auto& parameter = *parameters.getParameter(id);
+                setAsGesture(parameter, parameter.convertFrom0to1(parameter.getDefaultValue()));
+            }
             setAsGesture(*parameters.getParameter(ids::modType[i]), static_cast<float>(type));
             return;
         }
@@ -250,17 +367,18 @@ void ModPanel::showDepth(int route)
     const int source = routeValue(ids::routeSource, route);
     if (source < 1)
         return;
-    const auto type = typeOf(source - 1);
-    const juce::String title = juce::String(type == modulation::Type::envelope ? "ENV " : "LFO ") +
-                               juce::String(source) + " " + arrowRight() + " " +
-                               modulation::destinationAt(routeValue(ids::routeTarget, route)).name;
+    const bool envelope = typeOf(source - 1) == modulation::Type::envelope;
+    const auto& destination = modulation::destinationAt(routeValue(ids::routeTarget, route));
     juce::Rectangle<int> area;
     for (const auto& tag : tags)
         if (tag.route == route)
             area = tag.bounds;
     auto& parent = calloutParent();
-    juce::CallOutBox::launchAsynchronously(std::make_unique<DepthEditor>(parameters, route, title),
-                                           parent.getLocalArea(this, area), &parent);
+    juce::CallOutBox::launchAsynchronously(
+        std::make_unique<DepthEditor>(parameters, route, (envelope ? "ENV " : "LFO ") + juce::String(source),
+                                      destination.name, envelope ? colours::envelopes : colours::lfos,
+                                      groupColour(destination.group)),
+        parent.getLocalArea(this, area), &parent);
 }
 
 void ModPanel::showTargetMenu(int slot)
@@ -367,9 +485,9 @@ void ModPanel::layoutRows()
         auto controls = line.removeFromLeft(controlsWidth);
         if (isLfo)
         {
-            slot.shape->setBounds(controls.removeFromLeft(80));
+            slot.shape->setBounds(controls.removeFromLeft(76));
             controls.removeFromLeft(3);
-            slot.rate->setBounds(controls.removeFromLeft(66));
+            slot.rate->setBounds(controls.removeFromLeft(62));
             controls.removeFromLeft(3);
             slot.unipolar->setBounds(controls.removeFromLeft(40).withSizeKeepingCentre(40, 26));
             controls.removeFromLeft(2);
@@ -394,21 +512,12 @@ void ModPanel::layoutRows()
         auto row = slot.tags.withSizeKeepingCentre(slot.tags.getWidth(), tagHeight);
         slot.add = row.removeFromRight(tagHeight);
         row.removeFromRight(4);
-        // Each tag as wide as its name; squeezed evenly when they do not all fit.
-        const int count = static_cast<int>(routes.size());
-        int natural = 0;
-        std::vector<int> widths;
-        for (int r : routes)
-        {
-            widths.push_back(
-                textWidth(font(11.0f), modulation::destinationAt(routeValue(ids::routeTarget, r)).name) +
-                closeWidth + 14);
-            natural += widths.back();
-        }
-        const int room = row.getWidth() - 3 * juce::jmax(0, count - 1);
+        // Tags in three fixed columns, so they line up from row to row; more than three share
+        // the width evenly.
+        const int columns = juce::jmax(3, static_cast<int>(routes.size()));
+        const int width = (row.getWidth() - 3 * (columns - 1)) / columns;
         for (size_t k = 0; k < routes.size(); ++k)
         {
-            const int width = natural <= room ? widths[k] : room / count;
             Tag tag;
             tag.route = routes[k];
             tag.bounds = row.removeFromLeft(width);
@@ -478,29 +587,35 @@ void ModPanel::paint(juce::Graphics& g)
         const auto& tag = tags[t];
         const auto box = tag.bounds.toFloat();
         const bool hovered = static_cast<int>(t) == hoveredTag;
-        g.setColour(hovered && !hoveredClose ? colours::paper.brighter(0.5f) : colours::paper);
+        const auto& destination = modulation::destinationAt(routeValue(ids::routeTarget, tag.route));
+        // The colour of the section the knob lives in, as on the Synth page.
+        const auto fill = groupColour(destination.group);
+        g.setColour(hovered && !hoveredClose ? fill.brighter(0.25f) : fill);
         g.fillRoundedRectangle(box, 4.0f);
         g.setColour(colours::ink);
         g.drawRoundedRectangle(box.reduced(0.75f), 4.0f, 1.5f);
-        const auto& destination = modulation::destinationAt(routeValue(ids::routeTarget, tag.route));
-        auto text = tag.bounds.withTrimmedLeft(7).withTrimmedRight(closeWidth + 2).withTrimmedBottom(4);
-        g.setFont(font(11.0f));
-        g.drawText(destination.name, text, juce::Justification::centredLeft, true);
+        // The short name; the x appears over the tag's right end while the mouse is on it.
+        auto text =
+            tag.bounds.withTrimmedLeft(6).withTrimmedRight(hovered ? closeWidth + 1 : 4).withTrimmedBottom(4);
+        g.setFont(font(10.5f, true));
+        g.drawText(destination.shortName, text, juce::Justification::centredLeft, true);
         // The depth as a small bar along the bottom: from the middle, right = up, left = down.
         const float depth = depthOf(tag.route);
-        const auto track = box.reduced(7.0f, 0.0f)
-                               .withTrimmedRight(static_cast<float>(closeWidth))
+        const auto track = box.reduced(6.0f, 0.0f)
                                .removeFromBottom(6.0f)
-                               .withSizeKeepingCentre(box.getWidth() - 14.0f - closeWidth, 2.0f);
-        g.setColour(colours::ink.withAlpha(0.15f));
+                               .withSizeKeepingCentre(box.getWidth() - 12.0f, 2.0f);
+        g.setColour(colours::ink.withAlpha(0.2f));
         g.fillRect(track);
         const float half = track.getWidth() / 2.0f;
         g.setColour(colours::ink);
         g.fillRect(juce::Rectangle<float>(track.getCentreX() + juce::jmin(0.0f, depth) * half, track.getY(),
                                           std::abs(depth) * half, track.getHeight()));
-        g.setColour(hovered && hoveredClose ? colours::ledOn.darker(0.3f) : colours::quiet);
-        g.setFont(font(13.0f, true));
-        g.drawText(times(), tag.close, juce::Justification::centred);
+        if (hovered)
+        {
+            g.setColour(hoveredClose ? colours::ledOn.darker(0.3f) : colours::ink);
+            g.setFont(font(13.0f, true));
+            g.drawText(times(), tag.close, juce::Justification::centred);
+        }
     }
 }
 
@@ -541,6 +656,24 @@ void ModPanel::mouseMove(const juce::MouseEvent& e)
         setMouseCursor(over >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
         repaint();
     }
+}
+
+juce::String ModPanel::getTooltip()
+{
+    // A tag's full name and settings; the + and the rest say what they do.
+    const auto mouse = getMouseXYRelative();
+    for (const auto& tag : tags)
+        if (tag.bounds.contains(mouse))
+        {
+            const auto& smooth = *parameters.getParameter(ids::routeSmooth[tag.route]);
+            return juce::String(modulation::destinationAt(routeValue(ids::routeTarget, tag.route)).name) +
+                   separator() + depthText(depthOf(tag.route)) + separator() + "smooth " +
+                   smooth.getCurrentValueAsText() + ". Click for depth and smooth, x removes it";
+        }
+    for (const auto& slot : slots)
+        if (slot.add.contains(mouse))
+            return "Add a target: any knob this modulator can move";
+    return {};
 }
 
 void ModPanel::mouseExit(const juce::MouseEvent&)

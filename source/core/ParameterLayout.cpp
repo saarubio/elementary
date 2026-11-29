@@ -312,8 +312,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     // ---- v0.11: filter envelope curve, LFO polarity ----
     b.setVersion(ids::introducedIn_0_11);
     b.addFloat(ids::filterEnvCurve, "Filter Curve", Range(0.0f, 1.0f), 0.4f, formatPercent);
+    // From v1.1 a new LFO swings one way from the knob (Saar: depth always starts from the knob);
+    // older projects keep what they had, pinned by migration step 3.
     for (int i = 0; i < ids::numLfos; ++i)
-        b.addBool(ids::lfoUnipolar[i], "LFO " + juce::String(i + 1) + " Unipolar", false);
+        b.addBool(ids::lfoUnipolar[i], "LFO " + juce::String(i + 1) + " Unipolar", true);
 
     // ---- v1.1: modulation everywhere ----
     b.setVersion(ids::introducedIn_1_1);
@@ -340,7 +342,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.addChoice(ids::lfo4Rate, "LFO 4 Rate", namesOf(choices::lfoRates), 2);
     b.addBool(ids::lfo4Retrigger, "LFO 4 Retrigger", false);
     b.addFloat(ids::lfo4Phase, "LFO 4 Phase", Range(0.0f, 360.0f, 1.0f), 0.0f, degrees);
-    b.addBool(ids::lfo4Unipolar, "LFO 4 Unipolar", false);
+    b.addBool(ids::lfo4Unipolar, "LFO 4 Unipolar", true);
     for (int i = 0; i < ids::numModSlots; ++i)
     {
         const juce::String name = "Mod " + juce::String(i + 1) + " Env ";
@@ -363,6 +365,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         b.addInt(ids::routeTarget[i], name + " Target", 0, modulation::maxDestination, 0, targetName);
         b.addFloat(ids::routeDepth[i], name + " Depth", Range(-1.0f, 1.0f), 0.0f, formatBipolarPercent);
     }
+    for (int i = 0; i < ids::numRoutes; ++i)
+        b.addFloat(ids::routeSmooth[i], "Route " + juce::String(i + 1) + " Smooth",
+                   skewedRange(0.0f, 2000.0f, 150.0f), 0.0f,
+                   [](float ms, int) { return ms < 0.5f ? juce::String("Off") : formatMilliseconds(ms, 0); });
 
     return b.take();
 }
