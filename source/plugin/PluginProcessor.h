@@ -53,6 +53,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
 
     juce::AudioProcessorValueTreeState& getParameters() noexcept { return parameters; }
+    static inline const juce::Identifier parametersType{"Parameters"}; // the saved tree's type
     juce::MidiKeyboardState& getKeyboardState() noexcept { return keyboardState; }
     double getCurrentBpm() const noexcept { return currentBpm.load(); }
     bool isTempoFromHost() const noexcept { return tempoFromHost.load(); }

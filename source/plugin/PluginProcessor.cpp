@@ -7,13 +7,6 @@
 
 namespace elementary
 {
-namespace
-{
-
-const juce::Identifier parametersType{"Parameters"};
-
-} // namespace
-
 PluginProcessor::PluginProcessor()
     // Output 2 ("Kick") is declared from v1.0, off and silent, so the outputs stored in a
     // Cubase project never change when the Kick element arrives (docs/DAW_COMPATIBILITY.md).
