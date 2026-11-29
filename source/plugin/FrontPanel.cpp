@@ -90,6 +90,7 @@ FrontPanel::FrontPanel(PluginProcessor& processorToEdit)
     addChildComponent(synthScroller);
     addAndMakeVisible(playStrip);
     addAndMakeVisible(tempoPill);
+    addAndMakeVisible(presetBar);
 
     // The SEQ pattern editor opens over the current view and closes back to it.
     addChildComponent(seqEditor);
@@ -143,7 +144,7 @@ void FrontPanel::showView(View newView)
         synthView.refresh(frame, false);
     else if (view == View::perform)
         performView.refresh(frame, false);
-    repaint(presetArea);
+    presetBar.setPageLabel(view == View::synth ? "Synth page" : view == View::lab ? "Lab" : "");
 }
 
 void FrontPanel::keepKeyboardFocus()
@@ -191,12 +192,8 @@ void FrontPanel::timerCallback()
     labView.refresh(frame);
 #endif
 
-    const auto character = factors::describe(frame.inputs);
-    if (character != characterText)
-    {
-        characterText = character;
-        repaint(presetArea);
-    }
+    presetBar.setCharacter(factors::describe(frame.inputs));
+    presetBar.refresh();
 }
 
 void FrontPanel::paint(juce::Graphics& g)
@@ -264,19 +261,6 @@ void FrontPanel::paint(juce::Graphics& g)
     // Preset row: the sound's name on a display, the view switch on the right.
     auto preset = presetArea.reduced(24, 0);
     drawPanelLabel(g, "Preset", preset.removeFromLeft(100), juce::Justification::centredLeft, 11.5f);
-    const auto display = presetDisplay.toFloat();
-    drawLcd(g, display);
-    auto inside = presetDisplay.reduced(18, 0);
-    drawPanelLabel(g, "Bassline", inside.removeFromLeft(100), juce::Justification::centredLeft, 12.0f,
-                   colours::lcdInk);
-    g.setColour(colours::lcdInk);
-    g.fillRect(inside.removeFromLeft(14).withSizeKeepingCentre(rule, 24));
-    if (view != View::perform)
-        drawPanelLabel(g, view == View::synth ? "Synth page" : "Lab", inside.removeFromRight(110),
-                       juce::Justification::centredRight, 10.5f, colours::lcdInk);
-    g.setColour(colours::lcdInk);
-    g.setFont(font(17.0f, true));
-    g.drawText(characterText, inside, juce::Justification::centredLeft);
     drawPanelLabel(g, "View", performButton.getBounds().withX(performButton.getX() - 72).withWidth(60),
                    juce::Justification::centredRight, 11.5f);
 
@@ -352,8 +336,9 @@ void FrontPanel::resized()
     labButton.setBounds(toggle.translated(-2 * rule, 0).withWidth(each + 2 * rule));
 #endif
     preset.removeFromLeft(100);
-    preset.removeFromRight(96);
+    preset.removeFromRight(96); // the "View" label
     presetDisplay = preset.withSizeKeepingCentre(preset.getWidth(), 42);
+    presetBar.setBounds(presetDisplay);
 
     seqEditor.setBounds(contentArea);
     performView.setBounds(contentArea);

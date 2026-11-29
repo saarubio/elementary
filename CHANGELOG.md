@@ -2,6 +2,27 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.0.1-rc.1 (user presets)
+
+- **Save your sounds.** Click the preset display for the menu: your presets, Save, Save as,
+  Delete, Init (the default sound) and Show the presets folder. The arrows next to the display
+  step through your presets (wrapping around).
+- **A preset is the whole sound:** the Factors, every Link switch, every knob, the play strip and
+  your edited SEQ patterns. Not saved in it: the standalone app's tempo, and the window's view
+  and size. A preset made before a later version adds a parameter loads that parameter at its
+  default, which is what that older version played.
+- **Files** in ~/Music/Elementary/Presets/Bassline, one `.elmpreset` per preset, in the same
+  format as a project's state (schema number and migrations), so they stay loadable forever.
+  Copy them between machines or share them.
+- The display shows the preset's name, then the Factors' description in small type. A `*`
+  after the name means the sound has changed since you loaded or saved it; Save clears it.
+- Naming happens on the display: type, Return (or SAVE). Typing an existing name turns SAVE
+  into REPLACE. Delete asks on the display first.
+- Loading moves each parameter as one gesture, so Cubase marks the project as changed (and
+  records it in Write mode). The project remembers which preset it came from, and the `*`
+  is right again when you reopen it. Cubase's own preset menu keeps working as before.
+- Sound unchanged.
+
 ## v1.0.0-rc.1 (Bassline, release candidate)
 
 The first stable release, once tested in Cubase. From here, projects saved with v1.0 open

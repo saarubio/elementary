@@ -1,11 +1,13 @@
 #pragma once
 
 #include "plugin/PluginProcessor.h"
+#include "plugin/PresetManager.h"
 #include "ui/Controls.h"
 #include "ui/KeysPanel.h"
 #include "ui/PerformView.h"
 #include "ui/PianoKeyboard.h"
 #include "ui/PlayStrip.h"
+#include "ui/PresetBar.h"
 #include "ui/SeqEditor.h"
 #include "ui/SynthView.h"
 #include "ui/TempoPill.h"
@@ -67,6 +69,8 @@ private:
     ui::PlayStrip playStrip;
     ui::SeqEditor seqEditor;
     ui::TempoPill tempoPill;
+    PresetManager presetManager{processor};
+    ui::PresetBar presetBar{presetManager};
     ui::PianoKeyboard keyboard;
     ui::KeysPanel keysPanel;
 #if ELEMENTARY_IS_DEV
@@ -74,7 +78,6 @@ private:
 #endif
 
     View view = View::perform;
-    juce::String characterText;
     juce::Rectangle<int> headerArea, presetArea, presetDisplay, contentArea, playArea, keysCaption;
     std::array<juce::Rectangle<int>, 4> tabAreas;
 

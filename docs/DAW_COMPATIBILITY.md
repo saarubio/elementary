@@ -42,6 +42,11 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
 - The window size (v1.0) is saved as the `ui.scale` property of the parameter
   tree (0.7 to 1.6 of 1260 x 900, aspect fixed), like the chosen view. Not a
   parameter; changing it does not mark the project as changed.
+- User presets (v1.0.1) are files in the same wrapped format as the state, read through the
+  same migrations; the parameter tree minus the `ui.*` and `preset.*` properties and the
+  standalone tempo. A parameter a preset lacks loads at its default. Loading sets each
+  parameter as one begin/set/end gesture, so the host sees a user change. The loaded preset's
+  path is the `preset.file` property (not a parameter).
 - Edited SEQ patterns (v0.12, schema 3) are saved as a "SeqEdits" child of the
   parameter tree, in the patterns' notation; only edited ones are written. They
   are not parameters (not automatable). An edit calls updateHostDisplay with a
@@ -94,3 +99,5 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
 8. Resize the window from its corner, save, reopen: it opens at that size.
 9. Activate output 2 (Kick) in the VST Instruments rack: the project still plays
    on output 1 and output 2 is silent.
+10. Save a preset, change a knob (the name gets `*`), load another preset and come back:
+    the sound is the saved one. Save the project, reopen: the preset name (and `*`) is right.

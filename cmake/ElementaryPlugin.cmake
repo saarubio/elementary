@@ -11,6 +11,7 @@
 set(ELEMENTARY_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/../source/core/FactorModel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/core/ParameterLayout.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../source/core/PresetLibrary.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/core/StateSerializer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/dsp/Engine.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/dsp/PatternPlayer.cpp
@@ -18,6 +19,7 @@ set(ELEMENTARY_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/../source/plugin/PluginProcessor.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/plugin/FrontPanel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/plugin/PluginEditor.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../source/plugin/PresetManager.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/Controls.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/EnvelopeEditor.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/KeysPanel.cpp
@@ -26,6 +28,7 @@ set(ELEMENTARY_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/OscDisplay.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/PerformView.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/PlayStrip.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../source/ui/PresetBar.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/SeqEditor.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/SynthView.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/Theme.cpp)
