@@ -3,6 +3,7 @@
 #include "ui/Controls.h"
 #include "ui/EnvelopeEditor.h"
 #include "ui/LevelBar.h"
+#include "ui/ModPanel.h"
 #include "ui/ModRow.h"
 #include "ui/OscDisplay.h"
 
@@ -36,7 +37,7 @@ private:
 
     std::vector<std::unique_ptr<Column>> columns;
     TranceGatePanel gatePanel;
-    LfoPanel lfoPanel;
+    ModPanel modPanel;
     Knob* osc1Unison = nullptr;
     Knob* osc2Unison = nullptr;
     Knob* osc1Phase = nullptr;

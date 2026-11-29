@@ -142,8 +142,8 @@ dsp::EngineSettings cleanVoice(dsp::EngineSettings s, choices::OscWave wave)
     s.voiceMode = choices::VoiceMode::mono;
     s.glideMs = 0.0f;
     s.polyphony = 1;
-    for (auto& lfo : s.lfos)
-        lfo.depth = 0.0f;
+    for (auto& route : s.routes)
+        route.depth = 0.0f;
     s.driveAmount = 0.0f;
     s.mobileAmount = 0.0f;
     s.chorusMix = 0.0f;

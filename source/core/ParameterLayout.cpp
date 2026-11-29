@@ -2,6 +2,7 @@
 
 #include "core/Choices.h"
 #include "core/FactorModel.h"
+#include "core/ModRouting.h"
 #include "core/ParameterIds.h"
 
 namespace elementary
@@ -97,6 +98,14 @@ public:
                                                              max, defaultValue));
     }
 
+    void addInt(const char* id, const juce::String& name, int min, int max, int defaultValue,
+                std::function<juce::String(int, int)> toText)
+    {
+        layout.add(std::make_unique<juce::AudioParameterInt>(
+            juce::ParameterID{id, versionHint}, name, min, max, defaultValue,
+            juce::AudioParameterIntAttributes().withStringFromValueFunction(std::move(toText))));
+    }
+
     void addBool(const juce::String& id, const juce::String& name, bool defaultValue)
     {
         layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{id, versionHint}, name,
@@ -190,8 +199,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         const juce::String name(lfoNames[i]);
         b.addChoice(ids::lfoShape[i], name + " Shape", lfoShapeNames, static_cast<int>(defaultShapes[i]));
         b.addChoice(ids::lfoRate[i], name + " Rate", namesOf(choices::lfoRates), defaultRates[i]);
-        b.addFloat(ids::lfoDepth[i], name + " Depth", Range(0.0f, 1.0f), 0.0f, formatPercent);
-        b.addChoice(ids::lfoTarget[i], name + " Target", lfoTargetNames, static_cast<int>(defaultTargets[i]));
+        // Retired in v1.1 (moved into routes on load); kept so the parameter list never changes.
+        b.addFloat(ids::lfoDepth[i], name + " Depth (unused)", Range(0.0f, 1.0f), 0.0f, formatPercent);
+        b.addChoice(ids::lfoTarget[i], name + " Target (unused)", lfoTargetNames,
+                    static_cast<int>(defaultTargets[i]));
     }
 
     b.addChoice(ids::driveType, "Drive Type", driveTypeNames, static_cast<int>(DriveType::tube));
@@ -303,6 +314,55 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.addFloat(ids::filterEnvCurve, "Filter Curve", Range(0.0f, 1.0f), 0.4f, formatPercent);
     for (int i = 0; i < ids::numLfos; ++i)
         b.addBool(ids::lfoUnipolar[i], "LFO " + juce::String(i + 1) + " Unipolar", false);
+
+    // ---- v1.1: modulation everywhere ----
+    b.setVersion(ids::introducedIn_1_1);
+    const auto typeName = [](int value, int)
+    {
+        switch (static_cast<modulation::Type>(value))
+        {
+        case modulation::Type::lfo:
+            return juce::String("LFO");
+        case modulation::Type::envelope:
+            return juce::String("Envelope");
+        case modulation::Type::off:
+            break;
+        }
+        return juce::String("Off");
+    };
+    for (int i = 0; i < ids::numModSlots; ++i)
+    {
+        const auto type = i < 2 ? modulation::Type::lfo : modulation::Type::off; // two LFOs to start
+        b.addInt(ids::modType[i], "Mod " + juce::String(i + 1) + " Type", 0, modulation::maxType,
+                 static_cast<int>(type), typeName);
+    }
+    b.addChoice(ids::lfo4Shape, "LFO 4 Shape", lfoShapeNames, static_cast<int>(LfoShape::sine));
+    b.addChoice(ids::lfo4Rate, "LFO 4 Rate", namesOf(choices::lfoRates), 2);
+    b.addBool(ids::lfo4Retrigger, "LFO 4 Retrigger", false);
+    b.addFloat(ids::lfo4Phase, "LFO 4 Phase", Range(0.0f, 360.0f, 1.0f), 0.0f, degrees);
+    b.addBool(ids::lfo4Unipolar, "LFO 4 Unipolar", false);
+    for (int i = 0; i < ids::numModSlots; ++i)
+    {
+        const juce::String name = "Mod " + juce::String(i + 1) + " Env ";
+        b.addFloat(ids::modEnvelopeAttack[i], name + "Attack", envelopeAttackRange(), 5.0f,
+                   formatMilliseconds);
+        b.addFloat(ids::modEnvelopeDecay[i], name + "Decay", envelopeDecayRange(), 300.0f,
+                   formatMilliseconds);
+        b.addFloat(ids::modEnvelopeSustain[i], name + "Sustain", Range(0.0f, 1.0f), 0.0f, formatPercent);
+        b.addFloat(ids::modEnvelopeRelease[i], name + "Release", envelopeReleaseRange(), 200.0f,
+                   formatMilliseconds);
+    }
+    const auto sourceName = [](int value, int)
+    { return value == 0 ? juce::String("None") : "Mod " + juce::String(value); };
+    const auto targetName = [](int value, int)
+    { return juce::String(modulation::destinationAt(value).name); };
+    for (int i = 0; i < ids::numRoutes; ++i)
+    {
+        const juce::String name = "Route " + juce::String(i + 1);
+        b.addInt(ids::routeSource[i], name + " Source", 0, modulation::maxSource, 0, sourceName);
+        b.addInt(ids::routeTarget[i], name + " Target", 0, modulation::maxDestination, 0, targetName);
+        b.addFloat(ids::routeDepth[i], name + " Depth", Range(-1.0f, 1.0f), 0.0f, formatBipolarPercent);
+    }
 
     return b.take();
 }

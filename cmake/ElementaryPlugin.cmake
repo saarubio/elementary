@@ -24,6 +24,7 @@ set(ELEMENTARY_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/EnvelopeEditor.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/KeysPanel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/LevelBar.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../source/ui/ModPanel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/ModRow.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/OscDisplay.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/PerformView.cpp

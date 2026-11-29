@@ -10,6 +10,13 @@ void Engine::prepare(double newSampleRate)
     voices.prepare(sampleRate);
     for (auto& lfo : lfos)
         lfo.setSampleRate(sampleRate);
+    for (auto& envelope : envelopes)
+        envelope.setSampleRate(sampleRate);
+    for (size_t i = 0; i < modSwing.size(); ++i)
+    {
+        modSwing[i].assign(chunkSize, 0.0f);
+        modRaw[i].assign(chunkSize, 0.0f);
+    }
 
     drive.prepare(sampleRate);
     mobile.prepare(sampleRate);
@@ -36,6 +43,11 @@ void Engine::reset() noexcept
 {
     voices.reset();
     noteStartPpq = 0.0;
+    expectedSongSample = -1000;
+    cellSwing.fill(0.0f);
+    for (auto& envelope : envelopes)
+        envelope.reset();
+    heldNotes = 0;
     drive.reset();
     mobile.reset();
     chorus.reset();
@@ -57,20 +69,39 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
 
     masterGain.setTargetValue(
         juce::Decibels::decibelsToGain(settings.gainDb + settings.factorTrimDb, -48.0f));
-    voices.update(settings);
+
+    // v1.1: with routes on knobs, chunks follow a fixed grid in song time (not the host's
+    // blocks), so real time and an offline export move the knobs at the same moments.
+    const bool onGrid =
+        std::any_of(settings.routes.begin(), settings.routes.end(),
+                    [](const RouteSettings& r) {
+                        return r.isActive() &&
+                               modulation::destinationAt(r.destination).speed == modulation::Speed::perChunk;
+                    });
+    const auto computed = static_cast<juce::int64>(std::llround(transport.ppqAtStart / ppqPerSample));
+    // Steady playback continues the count exactly; a jump (locate, loop) starts it from the position.
+    songSample = std::abs(computed - expectedSongSample) <= 2 ? expectedSongSample : computed;
+    expectedSongSample = songSample + numSamples;
 
     auto event = midi.cbegin();
-    for (int chunkStart = 0; chunkStart < numSamples; chunkStart += chunkSize)
+    for (int chunkStart = 0, length = 0; chunkStart < numSamples; chunkStart += length)
     {
-        const int length = juce::jmin(chunkSize, numSamples - chunkStart);
+        const auto cellOffset =
+            static_cast<int>(((songSample + chunkStart) % chunkSize + chunkSize) % chunkSize);
+        length = juce::jmin(onGrid ? chunkSize - cellOffset : chunkSize, numSamples - chunkStart);
+        newCell = !onGrid || cellOffset == 0;
         const double ppqAtChunk = transport.ppqAtStart + chunkStart * ppqPerSample;
 
         std::fill(left.begin(), left.begin() + length, 0.0f);
         std::fill(right.begin(), right.begin() + length, 0.0f);
         computeModulation(length, ppqAtChunk, ppqPerSample, settings, midi, chunkStart);
 
+        // Knobs moved by routes: this chunk plays a copy of the settings with them applied.
+        const EngineSettings& now = applyChunkModulation(length, settings) ? chunkSettings : settings;
+        voices.update(now);
+
         VoiceContext context;
-        context.settings = &settings;
+        context.settings = &now;
         context.modulation = {modCutoff.data(), modPitch.data(), modOscMix.data(), modWidth.data(),
                               modVolume.data()};
 
@@ -90,10 +121,10 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
         voices.render(left.data(), right.data(), position, length - position, context);
 
         // Gate before the effects, so delay and reverb tails ring through the gaps.
-        gate.process(left.data(), right.data(), length, ppqAtChunk, ppqPerSample, settings.gate);
-        applyEffects(length, transport.bpm, settings);
-        duck.process(left.data(), right.data(), length, ppqAtChunk, ppqPerSample, settings.duckAmount,
-                     settings.duckOffsetMs);
+        gate.process(left.data(), right.data(), length, ppqAtChunk, ppqPerSample, now.gate);
+        applyEffects(length, transport.bpm, now);
+        duck.process(left.data(), right.data(), length, ppqAtChunk, ppqPerSample, now.duckAmount,
+                     now.duckOffsetMs);
 
         for (int i = 0; i < length; ++i)
         {
@@ -121,22 +152,40 @@ void Engine::computeModulation(int length, double ppqAtChunk, double ppqPerSampl
                                const EngineSettings& settings, const juce::MidiBuffer& midi,
                                int chunkStart) noexcept
 {
-    // Note starts in this chunk, for retriggered LFOs (a few per chunk at most; extras are skipped).
-    std::array<int, 16> noteStarts{};
-    int numNoteStarts = 0;
+    // Note starts and ends in this chunk: retriggered LFOs restart at a note start, envelopes
+    // start there and release when the last held note ends (a few per chunk; extras are skipped).
+    struct NoteEvent
+    {
+        int position;
+        bool on;
+    };
+    std::array<NoteEvent, 32> events{};
+    int numEvents = 0, numNoteStarts = 0, lastStart = -1;
     for (auto it = midi.findNextSamplePosition(chunkStart); it != midi.cend(); ++it)
     {
         const auto metadata = *it;
         const int position = metadata.samplePosition - chunkStart;
         if (position >= length)
             break;
-        if (position >= 0 && metadata.getMessage().isNoteOn() &&
-            numNoteStarts < static_cast<int>(noteStarts.size()))
-            noteStarts[static_cast<size_t>(numNoteStarts++)] = position;
+        const auto message = metadata.getMessage();
+        const bool on = message.isNoteOn();
+        if (position < 0 || !(on || message.isNoteOff() || message.isAllNotesOff()) ||
+            numEvents >= static_cast<int>(events.size()))
+            continue;
+        if (on && numNoteStarts >= 16) // as many note starts as before v1.1
+            continue;
+        events[static_cast<size_t>(numEvents++)] = {position, on};
+        if (on)
+        {
+            ++numNoteStarts;
+            lastStart = position;
+        }
+        else if (message.isAllNotesOff())
+            heldNotes = 1; // the next step takes it to zero and releases
     }
     const double startPpqBefore = noteStartPpq;
-    if (numNoteStarts > 0)
-        noteStartPpq = ppqAtChunk + noteStarts[static_cast<size_t>(numNoteStarts - 1)] * ppqPerSample;
+    if (lastStart >= 0)
+        noteStartPpq = ppqAtChunk + lastStart * ppqPerSample;
 
     std::fill(modCutoff.begin(), modCutoff.begin() + length, 0.0f);
     std::fill(modPitch.begin(), modPitch.begin() + length, 0.0f);
@@ -144,55 +193,236 @@ void Engine::computeModulation(int length, double ppqAtChunk, double ppqPerSampl
     std::fill(modWidth.begin(), modWidth.begin() + length, 0.0f);
     std::fill(modVolume.begin(), modVolume.begin() + length, 1.0f);
 
-    const float knobPosition = choices::cutoffKnob::toNormal(settings.cutoffHz);
-    for (size_t l = 0; l < lfos.size(); ++l)
+    // Each modulator, every sample: its swing (what depth scales) and its raw -1..1 value.
+    for (size_t m = 0; m < settings.modulators.size(); ++m)
     {
-        const auto& lfo = settings.lfos[l];
-        double anchor = startPpqBefore;
-        int nextStart = 0;
+        const auto& modulator = settings.modulators[m];
+        auto& swing = modSwing[m];
+        auto& raw = modRaw[m];
+        if (modulator.type == modulation::Type::lfo)
+        {
+            const auto& lfo = modulator.lfo;
+            double anchor = startPpqBefore;
+            int next = 0;
+            for (int i = 0; i < length; ++i)
+            {
+                const double ppq = ppqAtChunk + i * ppqPerSample;
+                for (; next < numEvents && events[static_cast<size_t>(next)].position <= i; ++next)
+                    if (events[static_cast<size_t>(next)].on)
+                    {
+                        anchor = ppq;
+                        if (lfo.retrigger)
+                            lfos[m].restart();
+                    }
+                // Always advance the LFO so its smoothing stays continuous.
+                const float value =
+                    lfos[m].valueAt(lfo.retrigger ? ppq - anchor : ppq, lfo.beats, lfo.shape, lfo.phase);
+                raw[static_cast<size_t>(i)] = value;
+                // Unipolar swings one way, from the knob up; bipolar both ways around it.
+                swing[static_cast<size_t>(i)] = lfo.unipolar ? 0.5f + 0.5f * value : value;
+            }
+        }
+        else if (modulator.type == modulation::Type::envelope)
+        {
+            auto& envelope = envelopes[m];
+            envelope.setParameters(modulator.attackMs, modulator.decayMs, modulator.sustain,
+                                   modulator.releaseMs);
+            int next = 0, held = heldNotes;
+            for (int i = 0; i < length; ++i)
+            {
+                for (; next < numEvents && events[static_cast<size_t>(next)].position <= i; ++next)
+                {
+                    if (events[static_cast<size_t>(next)].on)
+                    {
+                        ++held;
+                        envelope.noteOn();
+                    }
+                    else if (held > 0 && --held == 0)
+                        envelope.noteOff();
+                }
+                const float value = envelope.next();
+                swing[static_cast<size_t>(i)] = value;
+                raw[static_cast<size_t>(i)] = 2.0f * value - 1.0f;
+            }
+        }
+        else
+        {
+            std::fill(swing.begin(), swing.begin() + length, 0.0f);
+            std::fill(raw.begin(), raw.begin() + length, 0.0f);
+            envelopes[m].reset();
+        }
+        modulatorValue[m] = swing[static_cast<size_t>(length - 1)];
+    }
+
+    // Held notes, for the envelopes (counted once, whichever slots are envelopes).
+    for (int e = 0; e < numEvents; ++e)
+        heldNotes = events[static_cast<size_t>(e)].on ? heldNotes + 1 : juce::jmax(0, heldNotes - 1);
+
+    // The routes that act inside the voices, every sample (the five targets LFOs had before v1.1,
+    // applied exactly as they were).
+    const float knobPosition = choices::cutoffKnob::toNormal(settings.cutoffHz);
+    for (const auto& route : settings.routes)
+    {
+        if (!route.isActive() || route.destination > modulation::destination::volume)
+            continue;
+        const auto& swing = modSwing[static_cast<size_t>(route.source - 1)];
+        const auto& raw = modRaw[static_cast<size_t>(route.source - 1)];
         for (int i = 0; i < length; ++i)
         {
-            const double ppq = ppqAtChunk + i * ppqPerSample;
-            for (; nextStart < numNoteStarts && noteStarts[static_cast<size_t>(nextStart)] <= i; ++nextStart)
-            {
-                anchor = ppq;
-                if (lfo.retrigger)
-                    lfos[l].restart();
-            }
-            // Always advance the LFO so its smoothing stays continuous.
-            const float raw =
-                lfos[l].valueAt(lfo.retrigger ? ppq - anchor : ppq, lfo.beats, lfo.shape, lfo.phase);
-            if (lfo.depth < 0.0005f)
-            {
-                lfoSwing[l] = lfo.unipolar ? 0.5f + 0.5f * raw : raw;
-                continue;
-            }
-
-            // Unipolar swings one way, from the knob up; bipolar both ways around it.
-            const float swing = lfo.unipolar ? 0.5f + 0.5f * raw : raw;
-            lfoSwing[l] = swing;
-            const float value = swing * lfo.depth;
             const auto index = static_cast<size_t>(i);
-            switch (lfo.target)
+            const float value = swing[index] * route.depth;
+            switch (route.destination)
             {
-            case choices::LfoTarget::cutoff:
+            case modulation::destination::cutoff:
                 // On the Cutoff knob's travel, Serum-style: 100% reaches the end of the knob.
                 modCutoff[index] += choices::cutoffKnob::offset(knobPosition, value, 1.0f);
                 break;
-            case choices::LfoTarget::pitch:
+            case modulation::destination::pitch:
                 modPitch[index] += value * 2.0f; // up to +/- 2 semitones
                 break;
-            case choices::LfoTarget::oscMix:
+            case modulation::destination::oscMix:
                 modOscMix[index] += value;
                 break;
-            case choices::LfoTarget::width:
+            case modulation::destination::width:
                 modWidth[index] += value;
                 break;
-            case choices::LfoTarget::volume:
-                modVolume[index] *= 1.0f - lfo.depth * (0.5f - 0.5f * raw); // dips, never boosts
+            case modulation::destination::volume:
+                modVolume[index] *= 1.0f - std::abs(route.depth) * (0.5f - 0.5f * raw[index]); // dips only
+                break;
+            default:
                 break;
             }
         }
+    }
+}
+
+bool Engine::applyChunkModulation(int length, const EngineSettings& settings) noexcept
+{
+    // The knob routes: the modulator's value at the start of the grid cell, as a share of the
+    // knob's own travel, added to where the knob stands (after the Factors), then clamped. A cell
+    // the host's block boundary cut in two keeps the value its first part took.
+    juce::ignoreUnused(length);
+    bool copied = false;
+    for (size_t r = 0; r < settings.routes.size(); ++r)
+    {
+        const auto& route = settings.routes[r];
+        if (!route.isActive() ||
+            modulation::destinationAt(route.destination).speed != modulation::Speed::perChunk)
+            continue;
+        if (!copied)
+        {
+            chunkSettings = settings;
+            copied = true;
+        }
+        const auto& range = destinationRanges[static_cast<size_t>(route.destination)];
+        float* field = fieldFor(chunkSettings, route.destination);
+        if (field == nullptr || range.end <= range.start)
+            continue;
+        const float base = range.convertTo0to1(juce::jlimit(range.start, range.end, *field));
+        if (newCell)
+            cellSwing[r] = modSwing[static_cast<size_t>(route.source - 1)][0];
+        const float moved = base + cellSwing[r] * route.depth;
+        *field = range.convertFrom0to1(juce::jlimit(0.0f, 1.0f, moved));
+    }
+    return copied;
+}
+
+float* Engine::fieldFor(EngineSettings& s, int destination) noexcept
+{
+    switch (destination)
+    {
+    case 6:
+        return &s.resonance;
+    case 7:
+        return &s.envAmount;
+    case 8:
+        return &s.filterDrive;
+    case 9:
+        return &s.keyTrack;
+    case 10:
+        return &s.accent;
+    case 11:
+        return &s.filterAttackMs;
+    case 12:
+        return &s.filterDecayMs;
+    case 13:
+        return &s.filterSustain;
+    case 14:
+        return &s.filterReleaseMs;
+    case 15:
+        return &s.filterCurve;
+    case 16:
+        return &s.ampAttackMs;
+    case 17:
+        return &s.ampDecayMs;
+    case 18:
+        return &s.ampSustain;
+    case 19:
+        return &s.ampReleaseMs;
+    case 20:
+        return &s.osc1.level;
+    case 21:
+        return &s.osc1.fineCents;
+    case 22:
+        return &s.osc1.detuneCents;
+    case 23:
+        return &s.osc1.width;
+    case 24:
+        return &s.osc2.level;
+    case 25:
+        return &s.osc2.fineCents;
+    case 26:
+        return &s.osc2.detuneCents;
+    case 27:
+        return &s.osc2.width;
+    case 28:
+        return &s.subLevel;
+    case 29:
+        return &s.noiseLevel;
+    case 30:
+        return &s.noiseHighPassHz;
+    case 31:
+        return &s.modAmount;
+    case 32:
+        return &s.glideMs;
+    case 33:
+        return &s.driveAmount;
+    case 34:
+        return &s.chorusRateHz;
+    case 35:
+        return &s.chorusDepth;
+    case 36:
+        return &s.chorusMix;
+    case 37:
+        return &s.delayFeedback;
+    case 38:
+        return &s.delayMix;
+    case 39:
+        return &s.reverbSize;
+    case 40:
+        return &s.reverbDamping;
+    case 41:
+        return &s.reverbMix;
+    case 42:
+        return &s.eqLowDb;
+    case 43:
+        return &s.eqMidDb;
+    case 44:
+        return &s.eqHighDb;
+    case 45:
+        return &s.mobileAmount;
+    case 46:
+        return &s.duckAmount;
+    case 47:
+        return &s.gate.depth;
+    case 48:
+        return &s.gate.mix;
+    case 49:
+        return &s.osc1.phaseRandom;
+    case 50:
+        return &s.osc2.phaseRandom;
+    default:
+        return nullptr;
     }
 }
 

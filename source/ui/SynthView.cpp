@@ -17,8 +17,8 @@ constexpr int inlineNameWidth = 58;
 constexpr int groupGap = 6; // a rule runs through the middle of this gap
 constexpr int columnPadding = 10;
 constexpr int columnHeaderHeight = 44;
-constexpr int modRowHeight = 200;
-constexpr int displayRowHeight = 54; // the oscillator wave display and its Wave menu
+constexpr int modRowHeight = ModPanel::preferredHeight; // v1.1: four modulator rows
+constexpr int displayRowHeight = 54;                    // the oscillator wave display and its Wave menu
 constexpr int displayGap = 4;
 constexpr int envelopeRowHeight = 64; // the draggable ADSR graphs (v0.11)
 constexpr int levelBarWidth = 40;
@@ -242,7 +242,7 @@ struct SynthView::Column
 
 SynthView::SynthView(juce::AudioProcessorValueTreeState& parameters)
     : gatePanel(parameters)
-    , lfoPanel(parameters)
+    , modPanel(parameters)
 {
     neverTakeFocus(*this);
 
@@ -335,7 +335,7 @@ SynthView::SynthView(juce::AudioProcessorValueTreeState& parameters)
     };
 
     addAndMakeVisible(gatePanel);
-    addAndMakeVisible(lfoPanel);
+    addAndMakeVisible(modPanel);
     const auto table = columnTable();
     for (size_t i = 0; i < table.size(); ++i)
         columns.push_back(build(table[i], static_cast<int>(i) + 1));
@@ -372,7 +372,7 @@ void SynthView::refresh(const Frame& frame, bool animate)
             }
     };
     gatePanel.refresh(frame, animate);
-    lfoPanel.refresh(frame, animate);
+    modPanel.refresh(frame, animate);
     for (auto& column : columns)
         refreshColumn(*column);
 
@@ -559,7 +559,7 @@ void SynthView::resized()
     auto mod = area.removeFromTop(modRowHeight);
     gatePanel.setBounds(mod.removeFromLeft(mod.getWidth() * 52 / 100));
     mod.removeFromLeft(sizes::rule);
-    lfoPanel.setBounds(mod);
+    modPanel.setBounds(mod);
     area.removeFromTop(sizes::rule);
 
     // Natural widths, with any extra width shared out evenly.

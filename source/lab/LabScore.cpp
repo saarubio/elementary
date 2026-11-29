@@ -63,9 +63,16 @@ juce::String startsAreAChoice(const dsp::EngineSettings& s)
         return "noise";
     if (s.accent > 0.01f)
         return "accents";
-    for (const auto& lfo : s.lfos)
-        if (lfo.depth > 0.0005f && !lfo.retrigger)
+    for (const auto& route : s.routes)
+        if (route.isActive() &&
+            s.modulators[static_cast<size_t>(route.source - 1)].type == modulation::Type::lfo &&
+            !s.modulators[static_cast<size_t>(route.source - 1)].lfo.retrigger)
             return "a bar-locked LFO";
+    for (const auto& route : s.routes)
+        if (route.isActive() &&
+            s.modulators[static_cast<size_t>(route.source - 1)].type == modulation::Type::envelope &&
+            modulation::destinationAt(route.destination).speed == modulation::Speed::perChunk)
+            return "an envelope on a knob (moves every 5 ms)";
     return {};
 }
 

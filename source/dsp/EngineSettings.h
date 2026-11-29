@@ -1,8 +1,10 @@
 #pragma once
 
 #include "core/Choices.h"
+#include "core/ModRouting.h"
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 
 namespace elementary::dsp
@@ -29,11 +31,31 @@ struct LfoSettings
 {
     choices::LfoShape shape = choices::LfoShape::sine;
     double beats = 4.0;
-    float depth = 0.0f;
-    choices::LfoTarget target = choices::LfoTarget::cutoff;
     bool retrigger = false; // v0.9: restart the cycle on every note instead of following the bar
     bool unipolar = false;  // v0.11: swing one way from the knob (up) instead of both ways
     float phase = 0.0f;     // 0..1 of a cycle
+};
+
+// v1.1: one modulator slot, an LFO or an envelope (core/ModRouting.h).
+struct ModulatorSettings
+{
+    modulation::Type type = modulation::Type::off;
+    LfoSettings lfo;
+    float attackMs = 5.0f, decayMs = 300.0f, sustain = 0.0f, releaseMs = 200.0f; // envelope
+};
+
+// v1.1: one route, a modulator to a destination. depth -1..1 of the destination's travel.
+struct RouteSettings
+{
+    int source = 0; // 0 none, 1..4 modulator slot
+    int destination = 0;
+    float depth = 0.0f;
+
+    bool isActive() const noexcept
+    {
+        return source >= 1 && source <= modulation::numModulators && destination > 0 &&
+               destination < modulation::numDestinations && std::abs(depth) >= 0.0005f;
+    }
 };
 
 struct GateSettings
@@ -89,7 +111,8 @@ struct EngineSettings
     int polyphony = 8;
     int bendRangeSemitones = 2;
 
-    std::array<LfoSettings, 3> lfos{};
+    std::array<ModulatorSettings, modulation::numModulators> modulators{};
+    std::array<RouteSettings, modulation::numRoutes> routes{};
 
     // Effects
     choices::DriveType driveType = choices::DriveType::tube;

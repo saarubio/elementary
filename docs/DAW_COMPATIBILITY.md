@@ -52,6 +52,17 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
   are not parameters (not automatable). An edit calls updateHostDisplay with a
   non-parameter state change, so the host marks the project as changed.
 
+- **Modulation (v1.1, schema 4).** Modulator slots (`modN.type`: off, LFO, envelope) and eight
+  routes (`routeN.source`, `routeN.target`, `routeN.depth`). Source and target are integer
+  parameters with spare range (0-31, 0-255), and the destination list in
+  `core/ModRouting.h` is append-only, so adding sources or destinations never changes what a
+  project plays or how its automation reads. Old projects: each LFO's target and depth
+  (`lfoN.target`, `lfoN.depth`) become routes on load (migration step 3); those two parameters
+  stay in the list, renamed "(unused)", and do nothing. One-time exception to the frozen rule,
+  made before v1.0.0 was signed off: automation lanes on them stop acting. Measured: a
+  v1.0.1 project renders within 0.000002 of v1.0.1 (the depth's round trip through its new
+  range), below the 0.00015 the engine already differs between block sizes.
+
 ## 4. Audio thread
 
 - No memory allocation, locks, file or network access, or logging in
@@ -81,6 +92,11 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
   host also ends a latched pattern (v0.12); keys still held keep playing.
 - The plugin never takes the space bar: keys it does not use go back to the host.
   Only the standalone app uses space (to stop a latched pattern).
+- Routes on knobs (v1.1) move them once per 256 samples on a fixed grid in song time, not
+  per host block, and each grid cell uses the modulator's value at its start, so real time
+  and offline exports match (measured at blocks of 64, 333, 512, 4096: the same 0.00014 as
+  without routes). The five original targets (Cutoff, Pitch, Osc mix, Width, Volume) still
+  move every sample.
 - Anything rhythmic (arp, sequencer, gate, LFOs) locks to the host's beat
   position, so bouncing and real-time playback sound identical. A retriggered
   LFO (v0.9) restarts at each note start instead, which is just as repeatable.
@@ -101,3 +117,5 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
    on output 1 and output 2 is silent.
 10. Save a preset, change a knob (the name gets `*`), load another preset and come back:
     the sound is the saved one. Save the project, reopen: the preset name (and `*`) is right.
+11. Open a project saved before v1.1 that uses the LFOs: it sounds the same, and the LFO
+    targets show as tags. Add an envelope and a knob target, export offline: matches playback.

@@ -175,8 +175,8 @@ void FrontPanel::timerCallback()
     frame.playStep = processor.getPlayStep();
     frame.gateStep = processor.getGateStep();
     frame.filterEnvelopeNow = processor.getFilterEnvelopeNow();
-    for (int i = 0; i < 3; ++i)
-        frame.lfoSwingNow[static_cast<size_t>(i)] = processor.getLfoSwingNow(i);
+    for (int i = 0; i < modulation::numModulators; ++i)
+        frame.modulatorNow[static_cast<size_t>(i)] = processor.getModulatorNow(i);
     playStrip.refresh(frame);
     if (seqEditor.isVisible())
         seqEditor.refresh(frame);

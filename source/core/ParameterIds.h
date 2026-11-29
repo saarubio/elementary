@@ -22,6 +22,7 @@ inline constexpr int introducedIn_0_7 = 7;
 inline constexpr int introducedIn_0_9 = 9;
 inline constexpr int introducedIn_0_10 = 10;
 inline constexpr int introducedIn_0_11 = 11;
+inline constexpr int introducedIn_1_1 = 101;
 
 // Master (v0.1)
 inline constexpr const char* masterGain = "master.gain";
@@ -178,5 +179,56 @@ inline constexpr const char* osc2PhaseRandom = "osc2.phaseRandom";
 // v0.11: filter envelope curve, LFO polarity
 inline constexpr const char* filterEnvCurve = "filterEnv.curve";
 inline constexpr const char* lfoUnipolar[numLfos] = {"lfo1.unipolar", "lfo2.unipolar", "lfo3.unipolar"};
+
+// v1.1: modulation everywhere (core/ModRouting.h). Four modulator slots, each off, an LFO or
+// an envelope. Slots 1-3 use the LFO parameters above; slot 4 has its own. Eight routes.
+// lfoN.depth and lfoN.target are retired: old projects move them into routes on load.
+inline constexpr int numModSlots = 4;
+inline constexpr const char* modType[numModSlots] = {"mod1.type", "mod2.type", "mod3.type", "mod4.type"};
+inline constexpr const char* lfo4Shape = "lfo4.shape";
+inline constexpr const char* lfo4Rate = "lfo4.rate";
+inline constexpr const char* lfo4Retrigger = "lfo4.retrigger";
+inline constexpr const char* lfo4Phase = "lfo4.phase";
+inline constexpr const char* lfo4Unipolar = "lfo4.unipolar";
+inline constexpr const char* modEnvelopeAttack[numModSlots] = {"mod1.attack", "mod2.attack", "mod3.attack",
+                                                               "mod4.attack"};
+inline constexpr const char* modEnvelopeDecay[numModSlots] = {"mod1.decay", "mod2.decay", "mod3.decay",
+                                                              "mod4.decay"};
+inline constexpr const char* modEnvelopeSustain[numModSlots] = {"mod1.sustain", "mod2.sustain",
+                                                                "mod3.sustain", "mod4.sustain"};
+inline constexpr const char* modEnvelopeRelease[numModSlots] = {"mod1.release", "mod2.release",
+                                                                "mod3.release", "mod4.release"};
+inline constexpr int numRoutes = 8;
+inline constexpr const char* routeSource[numRoutes] = {"route1.source", "route2.source", "route3.source",
+                                                       "route4.source", "route5.source", "route6.source",
+                                                       "route7.source", "route8.source"};
+inline constexpr const char* routeTarget[numRoutes] = {"route1.target", "route2.target", "route3.target",
+                                                       "route4.target", "route5.target", "route6.target",
+                                                       "route7.target", "route8.target"};
+inline constexpr const char* routeDepth[numRoutes] = {"route1.depth", "route2.depth", "route3.depth",
+                                                      "route4.depth", "route5.depth", "route6.depth",
+                                                      "route7.depth", "route8.depth"};
+
+// Every LFO setting by slot (slot 4 has its own IDs).
+inline const char* slotLfoShape(int slot)
+{
+    return slot < numLfos ? lfoShape[slot] : lfo4Shape;
+}
+inline const char* slotLfoRate(int slot)
+{
+    return slot < numLfos ? lfoRate[slot] : lfo4Rate;
+}
+inline const char* slotLfoRetrigger(int slot)
+{
+    return slot < numLfos ? lfoRetrigger[slot] : lfo4Retrigger;
+}
+inline const char* slotLfoPhase(int slot)
+{
+    return slot < numLfos ? lfoPhase[slot] : lfo4Phase;
+}
+inline const char* slotLfoUnipolar(int slot)
+{
+    return slot < numLfos ? lfoUnipolar[slot] : lfo4Unipolar;
+}
 
 } // namespace elementary::ids

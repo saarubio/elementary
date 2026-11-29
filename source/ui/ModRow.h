@@ -41,27 +41,4 @@ private:
     juce::Rectangle<int> stepArea, rateLabel, stepsLabel;
 };
 
-// The three LFOs as one-line rows: shape, rate, depth, polarity, retrigger and phase -> target.
-class LfoPanel final : public juce::Component
-{
-public:
-    explicit LfoPanel(juce::AudioProcessorValueTreeState& parameters);
-
-    void refresh(const Frame& frame, bool animate);
-    void paint(juce::Graphics& g) override;
-    void resized() override;
-
-private:
-    struct Row
-    {
-        std::unique_ptr<Menu> shape, rate, target;
-        std::unique_ptr<Knob> depth, phase;
-        std::unique_ptr<juce::TextButton> retrigger, unipolar;
-        std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> retriggerAttachment,
-            unipolarAttachment;
-        juce::Rectangle<int> bounds;
-    };
-    std::array<Row, 3> rows;
-};
-
 } // namespace elementary::ui

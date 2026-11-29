@@ -17,6 +17,12 @@ PluginProcessor::PluginProcessor()
     , snapshot(parameters)
 {
     internalTempo = parameters.getRawParameterValue(ids::internalTempo);
+
+    // v1.1: the engine moves knobs along their own travel, so it needs each one's range.
+    for (int d = 1; d < modulation::numDestinations; ++d)
+        if (const auto* id = modulation::destinationAt(d).parameterId)
+            if (const auto* parameter = parameters.getParameter(id))
+                engine.setDestinationRange(d, parameter->getNormalisableRange());
     patternPlayer.setBank(&patternBank);
 }
 
@@ -128,8 +134,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     playStep.store(patternPlayer.currentStep());
     gateStep.store(engine.gateStep());
     filterEnvelopeNow.store(engine.filterEnvelopeNow());
-    for (size_t i = 0; i < lfoSwingNow.size(); ++i)
-        lfoSwingNow[i].store(engine.lfoSwingNow(static_cast<int>(i)));
+    for (size_t i = 0; i < modulatorNow.size(); ++i)
+        modulatorNow[i].store(engine.modulatorNow(static_cast<int>(i)));
     pitchWheelShown.store(engine.pitchBend());
     modWheelShown.store(engine.modWheel());
 

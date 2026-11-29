@@ -131,6 +131,9 @@ public:
     void positionComboBoxText(juce::ComboBox& box, juce::Label& label) override;
     juce::Font getPopupMenuFont() override { return font(13.0f); }
     void drawPopupMenuBackground(juce::Graphics& g, int width, int height) override;
+    void drawCallOutBoxBackground(juce::CallOutBox& box, juce::Graphics& g, const juce::Path& path,
+                                  juce::Image& cachedImage) override;
+    int getCallOutBoxBorderSize(const juce::CallOutBox& box) override;
 
     static constexpr int faderCapHeight = 30;
 };
