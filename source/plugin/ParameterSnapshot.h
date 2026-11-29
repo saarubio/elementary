@@ -39,7 +39,7 @@ private:
     };
     struct RouteValues
     {
-        Value source, target, depth;
+        Value source, target, depth, smooth;
     };
 
     Value gain;

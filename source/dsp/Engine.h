@@ -76,7 +76,16 @@ private:
     EngineSettings chunkSettings;                           // the block's settings with the routes applied
     juce::int64 songSample = 0, expectedSongSample = -1000; // the knob-route grid (v1.1)
     bool newCell = true;
-    std::array<float, modulation::numRoutes> cellSwing{};
+    // rc.2 smoothing: where each route has got to, and what it was connected to (a new
+    // connection starts where its modulator is, not from an old route's value).
+    std::array<float, modulation::numRoutes> routeState{};
+    std::array<int, modulation::numRoutes> routeKey{};
+    float smoothingCoefficient(float ms, int samples) const noexcept
+    {
+        if (ms < 0.5f)
+            return 1.0f;
+        return 1.0f - std::exp(-static_cast<float>(samples) / (ms * 0.001f * static_cast<float>(sampleRate)));
+    }
     TranceGate gate;
     Duck duck;
 

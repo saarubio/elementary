@@ -62,6 +62,11 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
   made before v1.0.0 was signed off: automation lanes on them stop acting. Measured: a
   v1.0.1 project renders within 0.000002 of v1.0.1 (the depth's round trip through its new
   range), below the 0.00015 the engine already differs between block sizes.
+- `routeN.smooth` (rc.2): ms, 0 = off. Smoothing runs per sample on the five original targets
+  and once per grid cell on knobs, so it is the same in real time and in an export.
+- `lfoN.unipolar` default became on in v1.1 (depth starts from the knob). Migration step 3
+  writes every old project's polarity explicitly (off when it was never saved), so nothing
+  older changes; only new sounds start unipolar.
 
 ## 4. Audio thread
 

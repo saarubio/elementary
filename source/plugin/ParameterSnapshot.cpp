@@ -92,7 +92,7 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
             get(ids::modEnvelopeRelease[i])};
     for (int i = 0; i < modulation::numRoutes; ++i)
         routes[static_cast<size_t>(i)] = {get(ids::routeSource[i]), get(ids::routeTarget[i]),
-                                          get(ids::routeDepth[i])};
+                                          get(ids::routeDepth[i]), get(ids::routeSmooth[i])};
 
     driveType = get(ids::driveType);
     driveAmount = get(ids::driveAmount);
@@ -235,6 +235,7 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm) const noexcept
         r.source = asInt(routes[i].source);
         r.destination = asInt(routes[i].target);
         r.depth = asFloat(routes[i].depth);
+        r.smoothMs = asFloat(routes[i].smooth);
         // A route from a modulator that is switched off plays nothing.
         if (r.source >= 1 && r.source <= modulation::numModulators &&
             s.modulators[static_cast<size_t>(r.source - 1)].type == modulation::Type::off)

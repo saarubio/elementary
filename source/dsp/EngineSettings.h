@@ -50,6 +50,7 @@ struct RouteSettings
     int source = 0; // 0 none, 1..4 modulator slot
     int destination = 0;
     float depth = 0.0f;
+    float smoothMs = 0.0f; // rc.2: how slowly the route follows its modulator
 
     bool isActive() const noexcept
     {

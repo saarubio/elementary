@@ -209,6 +209,11 @@ inline constexpr const char* routeDepth[numRoutes] = {"route1.depth", "route2.de
                                                       "route4.depth", "route5.depth", "route6.depth",
                                                       "route7.depth", "route8.depth"};
 
+// v1.1 (rc.2): how slowly each route follows its modulator, ms (0 = at once).
+inline constexpr const char* routeSmooth[numRoutes] = {"route1.smooth", "route2.smooth", "route3.smooth",
+                                                       "route4.smooth", "route5.smooth", "route6.smooth",
+                                                       "route7.smooth", "route8.smooth"};
+
 // Every LFO setting by slot (slot 4 has its own IDs).
 inline const char* slotLfoShape(int slot)
 {
