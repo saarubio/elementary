@@ -206,7 +206,7 @@ void PresetBar::showMenu()
                  current == juce::File() ? juce::String("Delete") : "Delete \"" + shownName + "\"...",
                  current != juce::File());
     menu.addSeparator();
-    menu.addItem(initItem, "Init (the default sound)");
+    menu.addItem(initItem, "Init (the default " + presets.element() + " sound)");
     menu.addItem(folderItem, "Show the presets folder");
 
     juce::Component::SafePointer<PresetBar> safe(this);

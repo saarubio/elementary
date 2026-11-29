@@ -146,9 +146,26 @@ bool PresetManager::load(const juce::File& file)
     return true;
 }
 
+juce::ValueTree PresetManager::initialSound() const
+{
+    // The default sound of the element you are on: every parameter at its default, except the
+    // header's choices, element and genre, which stay as they are. An element whose starting
+    // sound differs from the defaults (Acid, Lead and Pad, from v1.2) adds its values here.
+    juce::ValueTree sound(PluginProcessor::parametersType);
+    for (const auto* id : {ids::element, ids::genre})
+    {
+        const auto* choice = processor.getParameters().getParameter(id);
+        juce::ValueTree value(parameterType);
+        value.setProperty(idProperty, id, nullptr);
+        value.setProperty(valueProperty, choice->convertFrom0to1(choice->getValue()), nullptr);
+        sound.appendChild(value, nullptr);
+    }
+    return sound;
+}
+
 void PresetManager::loadInit()
 {
-    apply(juce::ValueTree(PluginProcessor::parametersType));
+    apply(initialSound());
     setCurrent({}, {});
 }
 

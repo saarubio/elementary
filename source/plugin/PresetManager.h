@@ -31,13 +31,14 @@ public:
     bool isChanged() const;
 
     bool load(const juce::File& file);
-    void loadInit();          // every parameter at its default, the factory patterns
+    void loadInit();          // the element's default sound (element and genre kept)
     bool step(int direction); // the arrows: next or previous preset, wrapping around
     bool save();              // over the loaded preset
     bool saveAs(const juce::String& name);
     bool removeCurrent();
 
 private:
+    juce::ValueTree initialSound() const;
     juce::String fingerprintNow() const;
     juce::String fingerprintOf(const juce::ValueTree& parameters) const;
     void apply(const juce::ValueTree& parameters);

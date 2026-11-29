@@ -2,6 +2,12 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.0.1-rc.3 (Init by element)
+
+- Init gives the default sound of the element you are on: the element and genre stay as they
+  are (it used to reset them to Bassline and Goa too). The menu says which: "Init (the default
+  Bassline sound)". Acid, Lead and Pad bring their own starting sounds here when they arrive.
+
 ## v1.0.1-rc.2 (presets: naming fixed)
 
 - Fix: Save as opened the name box but it never took the typing, so SAVE stayed grey and the
