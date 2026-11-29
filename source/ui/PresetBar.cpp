@@ -44,6 +44,7 @@ PresetBar::PresetBar(PresetManager& presetsToUse)
     nameEditor.setColour(juce::CaretComponent::caretColourId, colours::ink);
     nameEditor.setIndents(10, 7);
     nameEditor.setInputRestrictions(64);
+    nameEditor.setTextToShowWhenEmpty("Type a name for this sound, then Return", colours::quiet);
     nameEditor.onReturnKey = [this] { confirm(); };
     nameEditor.onEscapeKey = [this] { close(); };
     nameEditor.onTextChange = [this] { updateConfirmText(); };
@@ -246,8 +247,12 @@ void PresetBar::showMenu()
 void PresetBar::openNaming()
 {
     mode = Mode::naming;
-    nameEditor.setText(shownName.isNotEmpty() ? shownName : juce::String(), false);
+    nameEditor.setText(presets.currentName(), false);
     nameEditor.selectAll();
+    // The panel keeps every control off the keyboard so the computer keys play notes. The name
+    // box is the one exception, and only while it is open.
+    nameEditor.setWantsKeyboardFocus(true);
+    nameEditor.setMouseClickGrabsKeyboardFocus(true);
     nameEditor.setVisible(true);
     confirmButton.setVisible(true);
     cancelButton.setVisible(true);
@@ -300,7 +305,9 @@ void PresetBar::confirm()
 void PresetBar::close()
 {
     mode = Mode::none;
+    nameEditor.giveAwayKeyboardFocus();
     nameEditor.setVisible(false);
+    neverTakeFocus(nameEditor);
     confirmButton.setVisible(false);
     cancelButton.setVisible(false);
     previous.setEnabled(true);

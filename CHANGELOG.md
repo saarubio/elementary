@@ -2,6 +2,14 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.0.1-rc.2 (presets: naming fixed)
+
+- Fix: Save as opened the name box but it never took the typing, so SAVE stayed grey and the
+  box could not be confirmed. The panel keeps every control off the computer keyboard (so the
+  keys keep playing notes), and the name box was caught by that. It now takes the keyboard
+  while it is open, and gives it back when it closes.
+- The empty name box says what to do: "Type a name for this sound, then Return".
+
 ## v1.0.1-rc.1 (user presets)
 
 - **Save your sounds.** Click the preset display for the menu: your presets, Save, Save as,
