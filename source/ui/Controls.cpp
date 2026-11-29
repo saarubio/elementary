@@ -1,5 +1,6 @@
 #include "ui/Controls.h"
 
+#include "core/ModRouting.h"
 #include "core/ParameterIds.h"
 
 namespace elementary::ui
@@ -265,41 +266,41 @@ void Knob::refresh(const Frame& frame, bool animate)
 void Knob::updateArcs(const Frame& frame)
 {
     // The ranges something moves this knob over, and where it has it right now. Cutoff: the
-    // filter envelope and the LFOs, on the knob's own travel. Osc Width: the LFOs.
+    // filter envelope; every knob: the routes that reach it (v1.1), on the knob's own travel.
     const auto& id = bindingState.parameter().getParameterID();
     const auto& s = frame.effective;
     const bool sounding = frame.filterEnvelopeNow >= 0.0f;
     const float at = shown;
     std::vector<ModArc> newArcs;
-    auto lfoSwing = [&frame](size_t index) { return frame.lfoSwingNow[index]; };
+    namespace knob = choices::cutoffKnob;
 
-    if (id == ids::shapeCutoff)
+    if (id == ids::shapeCutoff && std::abs(s.envAmount) > 0.005f)
+        newArcs.push_back({at, at + knob::offset(at, s.envAmount, 1.0f), colours::ledOn.darker(0.15f),
+                           sounding ? at + knob::offset(at, s.envAmount, frame.filterEnvelopeNow) : -1.0f});
+
+    for (const auto& route : s.routes)
     {
-        namespace knob = choices::cutoffKnob;
-        if (std::abs(s.envAmount) > 0.005f)
-            newArcs.push_back(
-                {at, at + knob::offset(at, s.envAmount, 1.0f), colours::ledOn.darker(0.15f),
-                 sounding ? at + knob::offset(at, s.envAmount, frame.filterEnvelopeNow) : -1.0f});
-        for (size_t l = 0; l < s.lfos.size(); ++l)
-        {
-            const auto& lfo = s.lfos[l];
-            if (lfo.target == choices::LfoTarget::cutoff && lfo.depth > 0.005f)
-                newArcs.push_back({lfo.unipolar ? at : at + knob::offset(at, -lfo.depth, 1.0f),
-                                   at + knob::offset(at, lfo.depth, 1.0f), colours::lfos.darker(0.6f),
-                                   sounding ? at + knob::offset(at, lfoSwing(l) * lfo.depth, 1.0f) : -1.0f});
-        }
-    }
-    else if (id == ids::osc1Width || id == ids::osc2Width)
-    {
-        for (size_t l = 0; l < s.lfos.size(); ++l)
-        {
-            const auto& lfo = s.lfos[l];
-            if (lfo.target == choices::LfoTarget::width && lfo.depth > 0.005f)
-                newArcs.push_back(
-                    {juce::jlimit(0.0f, 1.0f, lfo.unipolar ? at : at - lfo.depth),
-                     juce::jlimit(0.0f, 1.0f, at + lfo.depth), colours::lfos.darker(0.6f),
-                     sounding ? juce::jlimit(0.0f, 1.0f, at + lfoSwing(l) * lfo.depth) : -1.0f});
-        }
+        if (!route.isActive() || std::abs(route.depth) < 0.005f)
+            continue;
+        const auto& destination = modulation::destinationAt(route.destination);
+        const bool reaches = (destination.parameterId != nullptr && id == destination.parameterId) ||
+                             (route.destination == modulation::destination::width &&
+                              (id == ids::osc1Width || id == ids::osc2Width));
+        if (!reaches)
+            continue;
+        const auto& modulator = s.modulators[static_cast<size_t>(route.source - 1)];
+        const bool oneWay = modulator.type == modulation::Type::envelope || modulator.lfo.unipolar;
+        const float now = frame.modulatorNow[static_cast<size_t>(route.source - 1)] * route.depth;
+        const float low = juce::jmin(0.0f, route.depth, oneWay ? 0.0f : -route.depth);
+        const float high = juce::jmax(0.0f, route.depth, oneWay ? 0.0f : -route.depth);
+        const auto colour = modulator.type == modulation::Type::envelope ? colours::envelopes.darker(0.6f)
+                                                                         : colours::lfos.darker(0.6f);
+        if (route.destination == modulation::destination::cutoff)
+            newArcs.push_back({at + knob::offset(at, low, 1.0f), at + knob::offset(at, high, 1.0f), colour,
+                               sounding ? at + knob::offset(at, now, 1.0f) : -1.0f});
+        else
+            newArcs.push_back({juce::jlimit(0.0f, 1.0f, at + low), juce::jlimit(0.0f, 1.0f, at + high),
+                               colour, sounding ? juce::jlimit(0.0f, 1.0f, at + now) : -1.0f});
     }
 
     // Gentle: each dot glides (about 40 ms at 30 frames a second) and fades in and out.

@@ -1,0 +1,75 @@
+#pragma once
+
+#include "core/ModRouting.h"
+#include "ui/Controls.h"
+
+#include <array>
+#include <memory>
+
+namespace elementary::ui
+{
+
+// The modulation section (v1.1), on the Synth page where the three LFOs were. Up to four
+// modulators, each an LFO or an envelope, one line each: its controls, then a tag for every
+// knob it moves. Click a tag for its depth, its x to remove it, + to add a target (a menu of
+// every knob a route can reach). "+ ADD" makes a new LFO or envelope; a modulator's x removes
+// it with its targets. Eight connections in all, shared by the modulators.
+class ModPanel final : public juce::Component
+{
+public:
+    explicit ModPanel(juce::AudioProcessorValueTreeState& parameters);
+
+    void refresh(const Frame& frame, bool animate);
+    void paint(juce::Graphics& g) override;
+    void resized() override;
+    void mouseDown(const juce::MouseEvent& e) override;
+    void mouseMove(const juce::MouseEvent& e) override;
+    void mouseExit(const juce::MouseEvent& e) override;
+
+    static constexpr int preferredHeight = 236;
+
+    // For tests and the drag-and-drop to come (v1.1.1): connects a modulator to a destination
+    // on the first free route. Returns the route, or -1 when all eight are in use.
+    int connect(int slot, int destination, float depth = 0.5f);
+    void disconnect(int route);
+    void addModulator(modulation::Type type);
+    void removeModulator(int slot);
+    void showDepth(int route); // the depth editor for one tag
+
+private:
+    struct Slot
+    {
+        std::unique_ptr<Menu> shape, rate;
+        std::unique_ptr<Knob> phase;
+        std::unique_ptr<juce::TextButton> retrigger, unipolar;
+        std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> retriggerAttachment,
+            unipolarAttachment;
+        std::array<std::unique_ptr<Knob>, 4> envelope; // attack, decay, sustain, release
+        juce::TextButton remove;
+        juce::Rectangle<int> bounds, badge, tags, add;
+    };
+    struct Tag
+    {
+        int route = -1;
+        juce::Rectangle<int> bounds, close;
+    };
+
+    modulation::Type typeOf(int slot) const;
+    int routeValue(const char* const* ids, int route) const;
+    float depthOf(int route) const;
+    int freeRoute() const;
+    juce::String signature() const;
+    void layoutRows();
+    void showTargetMenu(int slot);
+    juce::Component& calloutParent();
+
+    juce::AudioProcessorValueTreeState& parameters;
+    std::array<Slot, modulation::numModulators> slots;
+    juce::TextButton addButton{"+ ADD LFO / ENV"};
+    std::vector<Tag> tags;
+    juce::String shownSignature;
+    int hoveredTag = -1;
+    bool hoveredClose = false;
+};
+
+} // namespace elementary::ui

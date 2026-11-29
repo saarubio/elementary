@@ -2,6 +2,7 @@
 
 #include "core/Choices.h"
 #include "core/FactorModel.h"
+#include "core/ModRouting.h"
 #include "core/ParameterIds.h"
 
 namespace elementary::state
@@ -50,6 +51,43 @@ void migrateOneStep(juce::ValueTree& parameters, int fromSchema)
         // v0.12 saves edited SEQ patterns as a child of the parameter tree ("SeqEdits").
         // A project from before has none: it plays the factory patterns. Nothing to change.
         break;
+    case 3:
+    {
+        // v1.1: each LFO had one target (Cutoff, Pitch, Osc mix, Width, Volume) and a depth.
+        // Those become routes 1-3, which apply them exactly as before; the old parameters stay
+        // in the list but do nothing now. LFO 3 stays an LFO only if it was in use (new sounds
+        // start with two).
+        auto savedFloat = [&parameters](const char* id, float fallback)
+        {
+            const auto child = parameters.getChildWithProperty(idProperty, id);
+            return child.isValid() ? static_cast<float>(child.getProperty(valueProperty)) : fallback;
+        };
+        const choices::LfoTarget oldDefaults[ids::numLfos] = {
+            choices::LfoTarget::cutoff, choices::LfoTarget::volume, choices::LfoTarget::width};
+        int route = 0;
+        bool lfo3InUse = false;
+        for (int i = 0; i < ids::numLfos; ++i)
+        {
+            const float depth = savedFloat(ids::lfoDepth[i], 0.0f);
+            if (depth < 0.0005f) // the engine skipped these before v1.1 too
+                continue;
+            const int oldTarget =
+                juce::roundToInt(savedFloat(ids::lfoTarget[i], static_cast<float>(oldDefaults[i])));
+            setSavedValue(parameters, ids::routeSource[route], static_cast<float>(i + 1));
+            setSavedValue(
+                parameters, ids::routeTarget[route],
+                static_cast<float>(modulation::destination::cutoff + juce::jlimit(0, 4, oldTarget)));
+            setSavedValue(parameters, ids::routeDepth[route], depth);
+            ++route;
+            lfo3InUse = lfo3InUse || i == 2;
+        }
+        setSavedValue(parameters, ids::modType[0], static_cast<float>(modulation::Type::lfo));
+        setSavedValue(parameters, ids::modType[1], static_cast<float>(modulation::Type::lfo));
+        setSavedValue(parameters, ids::modType[2],
+                      static_cast<float>(lfo3InUse ? modulation::Type::lfo : modulation::Type::off));
+        setSavedValue(parameters, ids::modType[3], static_cast<float>(modulation::Type::off));
+        break;
+    }
     default:
         jassertfalse; // A schema bump was made without a migration step.
         break;

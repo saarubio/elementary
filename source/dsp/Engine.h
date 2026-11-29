@@ -2,6 +2,7 @@
 
 #include "dsp/Effects.h"
 #include "dsp/EngineSettings.h"
+#include "dsp/Envelope.h"
 #include "dsp/Groove.h"
 #include "dsp/Lfo.h"
 #include "dsp/Space.h"
@@ -10,6 +11,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_dsp/juce_dsp.h>
 
+#include <algorithm>
 #include <array>
 #include <vector>
 
@@ -40,22 +42,41 @@ public:
     float modWheel() const noexcept { return voices.modWheelValue(); }
 
     // Where the modulators have the sound at the end of the last block (v0.13, for the UI):
-    // the newest note's filter envelope (-1 = nothing sounds) and each LFO's swing (-1..1,
-    // 0..1 when unipolar), before depth.
+    // the newest note's filter envelope (-1 = nothing sounds) and each modulator's value before
+    // depth (an LFO -1..1, or 0..1 when unipolar; an envelope 0..1).
     float filterEnvelopeNow() const noexcept { return voices.newestFilterEnvelope(); }
-    float lfoSwingNow(int index) const noexcept { return lfoSwing[static_cast<size_t>(index)]; }
+    float modulatorNow(int slot) const noexcept { return modulatorValue[static_cast<size_t>(slot)]; }
+
+    // v1.1: the travel of each knob a route can move (the plugin copies the parameter ranges in
+    // once, before playing). A route's depth is a share of this travel.
+    void setDestinationRange(int destination, juce::NormalisableRange<float> range) noexcept
+    {
+        if (destination > 0 && destination < modulation::numDestinations)
+            destinationRanges[static_cast<size_t>(destination)] = range;
+    }
     float pitchBend() const noexcept { return voices.pitchBendNormalised(); }
 
 private:
     void computeModulation(int length, double ppqAtChunk, double ppqPerSample, const EngineSettings& settings,
                            const juce::MidiBuffer& midi, int chunkStart) noexcept;
+    // Moves the knobs the routes reach every chunk; false when no route does (nothing copied).
+    bool applyChunkModulation(int length, const EngineSettings& settings) noexcept;
+    static float* fieldFor(EngineSettings& settings, int destination) noexcept;
     void applyEffects(int length, double bpm, const EngineSettings& settings) noexcept;
 
     double sampleRate = 44100.0;
     VoiceManager voices;
-    std::array<Lfo, 3> lfos;
+    std::array<Lfo, modulation::numModulators> lfos;
+    std::array<Envelope, modulation::numModulators> envelopes; // one per slot, for the newest note
+    int heldNotes = 0;                                         // for the envelopes' release
     double noteStartPpq = 0.0; // where the latest note started, for retriggered LFOs
-    std::array<float, 3> lfoSwing{};
+    std::array<float, modulation::numModulators> modulatorValue{};
+    std::array<std::vector<float>, modulation::numModulators> modSwing, modRaw; // per sample
+    std::array<juce::NormalisableRange<float>, modulation::numDestinations> destinationRanges{};
+    EngineSettings chunkSettings;                           // the block's settings with the routes applied
+    juce::int64 songSample = 0, expectedSongSample = -1000; // the knob-route grid (v1.1)
+    bool newCell = true;
+    std::array<float, modulation::numRoutes> cellSwing{};
     TranceGate gate;
     Duck duck;
 

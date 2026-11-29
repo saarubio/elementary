@@ -33,9 +33,13 @@ private:
     {
         Value wave, octave, semi, fine, level, unison, detune, width, phaseReset, phase, phaseRandom;
     };
-    struct LfoValues
+    struct ModulatorValues
     {
-        Value shape, rate, depth, target, retrigger, phase, unipolar;
+        Value type, shape, rate, retrigger, phase, unipolar, attack, decay, sustain, release;
+    };
+    struct RouteValues
+    {
+        Value source, target, depth;
     };
 
     Value gain;
@@ -45,7 +49,8 @@ private:
     Value filterType, filterDrive, keyTrack, accent, filterAttack, filterDecay, filterSustain, filterRelease;
     Value modAttack, modDecay, modAmount, modTarget;
     Value voiceMode, glide, polyphony, bendRange;
-    std::array<LfoValues, 3> lfos;
+    std::array<ModulatorValues, modulation::numModulators> modulators;
+    std::array<RouteValues, modulation::numRoutes> routes;
     Value driveType, driveAmount, chorusRate, chorusDepth, chorusMix, delayTime, delayFeedback, delayMix;
     Value reverbSize, reverbDamping, reverbPreDelay, reverbMix, eqLow, eqMid, eqHigh, mobile;
     Value element, genre;

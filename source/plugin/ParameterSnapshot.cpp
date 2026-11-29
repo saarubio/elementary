@@ -84,10 +84,15 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     polyphony = get(ids::voicePolyphony);
     bendRange = get(ids::voiceBendRange);
 
-    for (size_t i = 0; i < lfos.size(); ++i)
-        lfos[i] = {get(ids::lfoShape[i]),   get(ids::lfoRate[i]),      get(ids::lfoDepth[i]),
-                   get(ids::lfoTarget[i]),  get(ids::lfoRetrigger[i]), get(ids::lfoPhase[i]),
-                   get(ids::lfoUnipolar[i])};
+    for (int i = 0; i < modulation::numModulators; ++i)
+        modulators[static_cast<size_t>(i)] = {
+            get(ids::modType[i]),           get(ids::slotLfoShape(i)),     get(ids::slotLfoRate(i)),
+            get(ids::slotLfoRetrigger(i)),  get(ids::slotLfoPhase(i)),     get(ids::slotLfoUnipolar(i)),
+            get(ids::modEnvelopeAttack[i]), get(ids::modEnvelopeDecay[i]), get(ids::modEnvelopeSustain[i]),
+            get(ids::modEnvelopeRelease[i])};
+    for (int i = 0; i < modulation::numRoutes; ++i)
+        routes[static_cast<size_t>(i)] = {get(ids::routeSource[i]), get(ids::routeTarget[i]),
+                                          get(ids::routeDepth[i])};
 
     driveType = get(ids::driveType);
     driveAmount = get(ids::driveAmount);
@@ -209,15 +214,31 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm) const noexcept
     s.polyphony = asInt(polyphony);
     s.bendRangeSemitones = asInt(bendRange);
 
-    for (size_t i = 0; i < lfos.size(); ++i)
+    for (size_t i = 0; i < modulators.size(); ++i)
     {
-        s.lfos[i].shape = asEnum<LfoShape>(lfos[i].shape);
-        s.lfos[i].beats = beatsFor(lfoRates, lfos[i].rate);
-        s.lfos[i].depth = asFloat(lfos[i].depth);
-        s.lfos[i].target = asEnum<LfoTarget>(lfos[i].target);
-        s.lfos[i].retrigger = asFloat(lfos[i].retrigger) >= 0.5f;
-        s.lfos[i].phase = asFloat(lfos[i].phase) / 360.0f;
-        s.lfos[i].unipolar = asFloat(lfos[i].unipolar) >= 0.5f;
+        const auto& v = modulators[i];
+        auto& m = s.modulators[i];
+        m.type = asEnum<modulation::Type>(v.type);
+        m.lfo.shape = asEnum<LfoShape>(v.shape);
+        m.lfo.beats = beatsFor(lfoRates, v.rate);
+        m.lfo.retrigger = asFloat(v.retrigger) >= 0.5f;
+        m.lfo.phase = asFloat(v.phase) / 360.0f;
+        m.lfo.unipolar = asFloat(v.unipolar) >= 0.5f;
+        m.attackMs = asFloat(v.attack);
+        m.decayMs = asFloat(v.decay);
+        m.sustain = asFloat(v.sustain);
+        m.releaseMs = asFloat(v.release);
+    }
+    for (size_t i = 0; i < routes.size(); ++i)
+    {
+        auto& r = s.routes[i];
+        r.source = asInt(routes[i].source);
+        r.destination = asInt(routes[i].target);
+        r.depth = asFloat(routes[i].depth);
+        // A route from a modulator that is switched off plays nothing.
+        if (r.source >= 1 && r.source <= modulation::numModulators &&
+            s.modulators[static_cast<size_t>(r.source - 1)].type == modulation::Type::off)
+            r.depth = 0.0f;
     }
 
     s.driveType = asEnum<DriveType>(driveType);

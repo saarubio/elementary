@@ -1,0 +1,553 @@
+#include "ui/ModPanel.h"
+
+#include "core/ParameterIds.h"
+
+namespace elementary::ui
+{
+namespace
+{
+
+constexpr int padding = 16;
+constexpr int headerHeight = 46;
+constexpr int rowHeight = 44;
+constexpr int badgeWidth = 46;
+constexpr int controlsWidth = 306;
+constexpr int tagHeight = 26;
+constexpr int closeWidth = 15;
+
+juce::String times()
+{
+    return juce::String::fromUTF8("\xc3\x97");
+}
+
+juce::String depthText(float depth)
+{
+    const int percent = juce::roundToInt(depth * 100.0f);
+    return (percent > 0 ? "+" : "") + juce::String(percent) + "%";
+}
+
+const char* groupName(modulation::Group group)
+{
+    switch (group)
+    {
+    case modulation::Group::filter:
+        return "Filter";
+    case modulation::Group::amp:
+        return "Amp";
+    case modulation::Group::oscillators:
+        return "Oscillators";
+    case modulation::Group::modulation:
+        return "Mod envelope and voice";
+    case modulation::Group::effects:
+        return "Effects";
+    case modulation::Group::play:
+        return "Duck and gate";
+    case modulation::Group::none:
+        break;
+    }
+    return "";
+}
+
+// The depth of one tag: a bipolar slider on the route's depth, in a small callout.
+class DepthEditor final : public juce::Component
+{
+public:
+    DepthEditor(juce::AudioProcessorValueTreeState& parameters, int route, const juce::String& title)
+        : heading(title)
+        , attachment(parameters, ids::routeDepth[route], slider)
+    {
+        slider.setSliderStyle(juce::Slider::LinearHorizontal);
+        slider.setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0);
+        slider.setDoubleClickReturnValue(true, 0.0);
+        slider.onValueChange = [this] { repaint(); };
+        addAndMakeVisible(slider);
+        neverTakeFocusDeep(*this);
+        setSize(280, 86);
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        g.setColour(colours::ink);
+        g.setFont(labelFont(11.0f));
+        g.drawText(heading, getLocalBounds().reduced(12, 8).removeFromTop(16),
+                   juce::Justification::centredLeft);
+        g.setFont(font(15.0f, true));
+        g.drawText(depthText(static_cast<float>(slider.getValue())),
+                   getLocalBounds().reduced(12, 8).removeFromTop(16), juce::Justification::centredRight);
+        g.setColour(colours::quiet);
+        g.setFont(font(10.5f));
+        g.drawText("left = down, right = up" + separator() + "double-click = 0",
+                   getLocalBounds().reduced(12, 6).removeFromBottom(14), juce::Justification::centredLeft);
+    }
+
+    void resized() override { slider.setBounds(getLocalBounds().reduced(8, 30)); }
+
+private:
+    juce::String heading;
+    juce::Slider slider;
+    juce::AudioProcessorValueTreeState::SliderAttachment attachment;
+};
+
+} // namespace
+
+ModPanel::ModPanel(juce::AudioProcessorValueTreeState& parametersToUse)
+    : parameters(parametersToUse)
+{
+    for (int i = 0; i < modulation::numModulators; ++i)
+    {
+        auto& slot = slots[static_cast<size_t>(i)];
+        slot.shape = std::make_unique<Menu>(parameters, ids::slotLfoShape(i), "Shape", false);
+        slot.rate = std::make_unique<Menu>(parameters, ids::slotLfoRate(i), "Rate", false);
+        slot.phase = std::make_unique<Knob>(parameters, ids::slotLfoPhase(i), "Phase", Knob::Style::compact);
+        slot.phase->setTooltip("Where in its cycle the LFO is on the beat (or at each note with RTRG)");
+        auto ledButton = [this](const char* text, const char* id, const char* tip,
+                                std::unique_ptr<juce::TextButton>& button,
+                                std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>& attach)
+        {
+            button = std::make_unique<juce::TextButton>(text);
+            button->setClickingTogglesState(true);
+            button->setColour(juce::TextButton::buttonOnColourId, colours::paper);
+            button->setColour(juce::TextButton::textColourOnId, colours::ink);
+            giveLed(*button);
+            button->setTooltip(tip);
+            attach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(parameters, id,
+                                                                                            *button);
+            addChildComponent(*button);
+        };
+        ledButton("RTRG", ids::slotLfoRetrigger(i),
+                  "Retrigger: the cycle restarts on every note. Off: it follows the bar", slot.retrigger,
+                  slot.retriggerAttachment);
+        ledButton("UNI", ids::slotLfoUnipolar(i),
+                  "Unipolar: swings one way, up from the knob. Off: both ways around it", slot.unipolar,
+                  slot.unipolarAttachment);
+        const char* envelopeIds[] = {ids::modEnvelopeAttack[i], ids::modEnvelopeDecay[i],
+                                     ids::modEnvelopeSustain[i], ids::modEnvelopeRelease[i]};
+        const char* envelopeNames[] = {"A", "D", "S", "R"};
+        for (size_t k = 0; k < slot.envelope.size(); ++k)
+        {
+            slot.envelope[k] =
+                std::make_unique<Knob>(parameters, envelopeIds[k], envelopeNames[k], Knob::Style::compact);
+            addChildComponent(*slot.envelope[k]);
+        }
+        slot.envelope[0]->setTooltip("Attack: starts on every note");
+        slot.envelope[3]->setTooltip("Release: when the last key is let go");
+        addChildComponent(*slot.shape);
+        addChildComponent(*slot.rate);
+        addChildComponent(*slot.phase);
+
+        slot.remove.setButtonText(times());
+        slot.remove.setTooltip("Remove this modulator and its targets");
+        slot.remove.onClick = [this, i] { removeModulator(i); };
+        addChildComponent(slot.remove);
+    }
+    addButton.setTooltip("Add an LFO or an envelope (up to four)");
+    addButton.onClick = [this]
+    {
+        juce::PopupMenu menu;
+        menu.addItem(1, "LFO");
+        menu.addItem(2, "Envelope");
+        juce::Component::SafePointer<ModPanel> safe(this);
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&addButton),
+                           [safe](int result)
+                           {
+                               if (safe != nullptr && result > 0)
+                                   safe->addModulator(result == 1 ? modulation::Type::lfo
+                                                                  : modulation::Type::envelope);
+                           });
+    };
+    addChildComponent(addButton);
+    neverTakeFocusDeep(*this);
+}
+
+modulation::Type ModPanel::typeOf(int slot) const
+{
+    const auto* parameter = parameters.getParameter(ids::modType[slot]);
+    return static_cast<modulation::Type>(juce::roundToInt(parameter->convertFrom0to1(parameter->getValue())));
+}
+
+int ModPanel::routeValue(const char* const* routeIds, int route) const
+{
+    const auto* parameter = parameters.getParameter(routeIds[route]);
+    return juce::roundToInt(parameter->convertFrom0to1(parameter->getValue()));
+}
+
+float ModPanel::depthOf(int route) const
+{
+    const auto* parameter = parameters.getParameter(ids::routeDepth[route]);
+    return parameter->convertFrom0to1(parameter->getValue());
+}
+
+int ModPanel::freeRoute() const
+{
+    for (int r = 0; r < modulation::numRoutes; ++r)
+        if (routeValue(ids::routeSource, r) == 0 || routeValue(ids::routeTarget, r) == 0)
+            return r;
+    return -1;
+}
+
+juce::String ModPanel::signature() const
+{
+    juce::String text;
+    for (int i = 0; i < modulation::numModulators; ++i)
+        text << static_cast<int>(typeOf(i)) << ",";
+    for (int r = 0; r < modulation::numRoutes; ++r)
+        text << routeValue(ids::routeSource, r) << ":" << routeValue(ids::routeTarget, r) << ":"
+             << juce::roundToInt(depthOf(r) * 100.0f) << ",";
+    return text;
+}
+
+int ModPanel::connect(int slot, int destination, float depth)
+{
+    const int route = freeRoute();
+    if (route < 0)
+        return -1;
+    setAsGesture(*parameters.getParameter(ids::routeTarget[route]), static_cast<float>(destination));
+    setAsGesture(*parameters.getParameter(ids::routeDepth[route]), depth);
+    setAsGesture(*parameters.getParameter(ids::routeSource[route]), static_cast<float>(slot + 1));
+    shownSignature = signature(); // lay the new tag out now, so its depth opens next to it
+    layoutRows();
+    repaint();
+    return route;
+}
+
+void ModPanel::disconnect(int route)
+{
+    setAsGesture(*parameters.getParameter(ids::routeSource[route]), 0.0f);
+    setAsGesture(*parameters.getParameter(ids::routeTarget[route]), 0.0f);
+    setAsGesture(*parameters.getParameter(ids::routeDepth[route]), 0.0f);
+}
+
+void ModPanel::addModulator(modulation::Type type)
+{
+    for (int i = 0; i < modulation::numModulators; ++i)
+        if (typeOf(i) == modulation::Type::off)
+        {
+            setAsGesture(*parameters.getParameter(ids::modType[i]), static_cast<float>(type));
+            return;
+        }
+}
+
+void ModPanel::removeModulator(int slot)
+{
+    for (int r = 0; r < modulation::numRoutes; ++r)
+        if (routeValue(ids::routeSource, r) == slot + 1)
+            disconnect(r);
+    setAsGesture(*parameters.getParameter(ids::modType[slot]), static_cast<float>(modulation::Type::off));
+}
+
+juce::Component& ModPanel::calloutParent()
+{
+    // The panel the whole interface hangs from (it carries the window's scale).
+    juce::Component* component = this;
+    while (component->getParentComponent() != nullptr &&
+           component->getParentComponent()->getParentComponent() != nullptr)
+        component = component->getParentComponent();
+    return *component;
+}
+
+void ModPanel::showDepth(int route)
+{
+    const int source = routeValue(ids::routeSource, route);
+    if (source < 1)
+        return;
+    const auto type = typeOf(source - 1);
+    const juce::String title = juce::String(type == modulation::Type::envelope ? "ENV " : "LFO ") +
+                               juce::String(source) + " " + arrowRight() + " " +
+                               modulation::destinationAt(routeValue(ids::routeTarget, route)).name;
+    juce::Rectangle<int> area;
+    for (const auto& tag : tags)
+        if (tag.route == route)
+            area = tag.bounds;
+    auto& parent = calloutParent();
+    juce::CallOutBox::launchAsynchronously(std::make_unique<DepthEditor>(parameters, route, title),
+                                           parent.getLocalArea(this, area), &parent);
+}
+
+void ModPanel::showTargetMenu(int slot)
+{
+    juce::PopupMenu menu;
+    if (freeRoute() < 0)
+        menu.addItem(-1, "All " + juce::String(modulation::numRoutes) + " connections are in use", false);
+    else
+    {
+        std::array<bool, modulation::numDestinations> taken{};
+        for (int r = 0; r < modulation::numRoutes; ++r)
+            if (routeValue(ids::routeSource, r) == slot + 1)
+                taken[static_cast<size_t>(juce::jlimit(0, modulation::numDestinations - 1,
+                                                       routeValue(ids::routeTarget, r)))] = true;
+        for (auto group :
+             {modulation::Group::filter, modulation::Group::amp, modulation::Group::oscillators,
+              modulation::Group::modulation, modulation::Group::effects, modulation::Group::play})
+        {
+            juce::PopupMenu sub;
+            for (int d = 1; d < modulation::numDestinations; ++d)
+                if (modulation::destinationAt(d).group == group)
+                    sub.addItem(d, modulation::destinationAt(d).name, !taken[static_cast<size_t>(d)],
+                                taken[static_cast<size_t>(d)]);
+            menu.addSubMenu(groupName(group), sub);
+        }
+    }
+    juce::Component::SafePointer<ModPanel> safe(this);
+    const auto area = slots[static_cast<size_t>(slot)].add;
+    menu.showMenuAsync(
+        juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(area)),
+        [safe, slot](int result)
+        {
+            if (safe == nullptr || result <= 0)
+                return;
+            const int route = safe->connect(slot, result);
+            if (route >= 0)
+                safe->showDepth(route); // set the depth right away
+        });
+}
+
+void ModPanel::refresh(const Frame& frame, bool animate)
+{
+    for (int i = 0; i < modulation::numModulators; ++i)
+    {
+        auto& slot = slots[static_cast<size_t>(i)];
+        const auto type = typeOf(i);
+        if (type == modulation::Type::lfo)
+        {
+            slot.shape->refresh(frame);
+            slot.rate->refresh(frame);
+            slot.phase->refresh(frame, animate);
+        }
+        else if (type == modulation::Type::envelope)
+            for (auto& knob : slot.envelope)
+                knob->refresh(frame, animate);
+    }
+    const auto now = signature();
+    if (now != shownSignature)
+    {
+        shownSignature = now;
+        layoutRows();
+        repaint();
+    }
+}
+
+void ModPanel::resized()
+{
+    layoutRows();
+}
+
+void ModPanel::layoutRows()
+{
+    auto area = getLocalBounds().reduced(padding, 0);
+    area.removeFromTop(headerHeight);
+    tags.clear();
+    int shown = 0;
+    for (int i = 0; i < modulation::numModulators; ++i)
+    {
+        auto& slot = slots[static_cast<size_t>(i)];
+        const auto type = typeOf(i);
+        const bool isLfo = type == modulation::Type::lfo, isEnvelope = type == modulation::Type::envelope;
+        for (juce::Component* c :
+             {static_cast<juce::Component*>(slot.shape.get()), static_cast<juce::Component*>(slot.rate.get()),
+              static_cast<juce::Component*>(slot.phase.get()),
+              static_cast<juce::Component*>(slot.retrigger.get()),
+              static_cast<juce::Component*>(slot.unipolar.get())})
+            c->setVisible(isLfo);
+        for (auto& knob : slot.envelope)
+            knob->setVisible(isEnvelope);
+        slot.remove.setVisible(isLfo || isEnvelope);
+        if (!(isLfo || isEnvelope))
+        {
+            slot.bounds = slot.badge = slot.tags = slot.add = {};
+            continue;
+        }
+
+        slot.bounds = area.removeFromTop(rowHeight);
+        ++shown;
+        auto line = slot.bounds.withSizeKeepingCentre(slot.bounds.getWidth(), 32);
+        slot.badge = line.removeFromLeft(badgeWidth);
+        line.removeFromLeft(8);
+        slot.remove.setBounds(line.removeFromRight(22).withSizeKeepingCentre(22, 22));
+        line.removeFromRight(4);
+        auto controls = line.removeFromLeft(controlsWidth);
+        if (isLfo)
+        {
+            slot.shape->setBounds(controls.removeFromLeft(80));
+            controls.removeFromLeft(3);
+            slot.rate->setBounds(controls.removeFromLeft(66));
+            controls.removeFromLeft(3);
+            slot.unipolar->setBounds(controls.removeFromLeft(40).withSizeKeepingCentre(40, 26));
+            controls.removeFromLeft(2);
+            slot.retrigger->setBounds(controls.removeFromLeft(48).withSizeKeepingCentre(48, 26));
+            controls.removeFromLeft(2);
+            slot.phase->setBounds(controls);
+        }
+        else
+        {
+            const int each = controls.getWidth() / 4;
+            for (auto& knob : slot.envelope)
+                knob->setBounds(controls.removeFromLeft(each));
+        }
+        line.removeFromLeft(8);
+        slot.tags = line;
+
+        // Tags: this modulator's routes, then a +. They share the width if many.
+        std::vector<int> routes;
+        for (int r = 0; r < modulation::numRoutes; ++r)
+            if (routeValue(ids::routeSource, r) == i + 1 && routeValue(ids::routeTarget, r) > 0)
+                routes.push_back(r);
+        auto row = slot.tags.withSizeKeepingCentre(slot.tags.getWidth(), tagHeight);
+        slot.add = row.removeFromRight(tagHeight);
+        row.removeFromRight(4);
+        // Each tag as wide as its name; squeezed evenly when they do not all fit.
+        const int count = static_cast<int>(routes.size());
+        int natural = 0;
+        std::vector<int> widths;
+        for (int r : routes)
+        {
+            widths.push_back(
+                textWidth(font(11.0f), modulation::destinationAt(routeValue(ids::routeTarget, r)).name) +
+                closeWidth + 14);
+            natural += widths.back();
+        }
+        const int room = row.getWidth() - 3 * juce::jmax(0, count - 1);
+        for (size_t k = 0; k < routes.size(); ++k)
+        {
+            const int width = natural <= room ? widths[k] : room / count;
+            Tag tag;
+            tag.route = routes[k];
+            tag.bounds = row.removeFromLeft(width);
+            tag.close = tag.bounds.withLeft(tag.bounds.getRight() - closeWidth - 2);
+            row.removeFromLeft(3);
+            tags.push_back(tag);
+        }
+    }
+    addButton.setVisible(shown < modulation::numModulators);
+    if (shown < modulation::numModulators)
+        addButton.setBounds(
+            area.removeFromTop(rowHeight).withSizeKeepingCentre(area.getWidth(), 30).withWidth(170));
+}
+
+void ModPanel::paint(juce::Graphics& g)
+{
+    g.fillAll(colours::lfos);
+    auto header = getLocalBounds().reduced(padding, 0).removeFromTop(headerHeight);
+    const auto title = header.removeFromLeft(56).withSizeKeepingCentre(56, 28).toFloat();
+    g.setColour(colours::ink);
+    g.fillRect(title);
+    g.setColour(colours::lfos);
+    g.setFont(labelFont(11.5f));
+    g.drawText("MOD", title, juce::Justification::centred);
+    int used = 0;
+    for (int r = 0; r < modulation::numRoutes; ++r)
+        used += (routeValue(ids::routeSource, r) > 0 && routeValue(ids::routeTarget, r) > 0) ? 1 : 0;
+    drawPanelLabel(g,
+                   "LFOs and envelopes " + arrowRight() + " any knob" + separator() + juce::String(used) +
+                       " of " + juce::String(modulation::numRoutes) + " connections",
+                   header, juce::Justification::centredRight, 10.0f);
+
+    for (int i = 0; i < modulation::numModulators; ++i)
+    {
+        const auto& slot = slots[static_cast<size_t>(i)];
+        if (slot.bounds.isEmpty())
+            continue;
+        g.setColour(colours::ink);
+        g.fillRect(slot.bounds.getX(), slot.bounds.getY(), slot.bounds.getWidth(), sizes::rule);
+        const bool isEnvelope = typeOf(i) == modulation::Type::envelope;
+        const auto badge = slot.badge.withSizeKeepingCentre(slot.badge.getWidth(), 28).toFloat();
+        g.fillRect(badge);
+        g.setColour(isEnvelope ? colours::envelopes : colours::lfos);
+        g.setFont(font(12.5f, true));
+        g.drawText((isEnvelope ? "ENV " : "LFO ") + juce::String(i + 1), badge, juce::Justification::centred);
+
+        // The + for a new target.
+        const auto add = slot.add.toFloat();
+        g.setColour(colours::paper);
+        g.fillRect(add);
+        g.setColour(colours::ink);
+        g.drawRect(add, 1.5f);
+        g.setFont(font(15.0f, true));
+        g.drawText("+", add, juce::Justification::centred);
+        if (std::none_of(tags.begin(), tags.end(),
+                         [&slot](const Tag& t) { return slot.tags.contains(t.bounds); }))
+        {
+            g.setColour(colours::ink.withAlpha(0.55f));
+            g.setFont(font(11.0f));
+            g.drawText("no targets: + adds one", slot.tags.withRight(slot.add.getX() - 6),
+                       juce::Justification::centredRight);
+        }
+    }
+
+    for (size_t t = 0; t < tags.size(); ++t)
+    {
+        const auto& tag = tags[t];
+        const auto box = tag.bounds.toFloat();
+        const bool hovered = static_cast<int>(t) == hoveredTag;
+        g.setColour(hovered && !hoveredClose ? colours::paper.brighter(0.5f) : colours::paper);
+        g.fillRoundedRectangle(box, 4.0f);
+        g.setColour(colours::ink);
+        g.drawRoundedRectangle(box.reduced(0.75f), 4.0f, 1.5f);
+        const auto& destination = modulation::destinationAt(routeValue(ids::routeTarget, tag.route));
+        auto text = tag.bounds.withTrimmedLeft(7).withTrimmedRight(closeWidth + 2).withTrimmedBottom(4);
+        g.setFont(font(11.0f));
+        g.drawText(destination.name, text, juce::Justification::centredLeft, true);
+        // The depth as a small bar along the bottom: from the middle, right = up, left = down.
+        const float depth = depthOf(tag.route);
+        const auto track = box.reduced(7.0f, 0.0f)
+                               .withTrimmedRight(static_cast<float>(closeWidth))
+                               .removeFromBottom(6.0f)
+                               .withSizeKeepingCentre(box.getWidth() - 14.0f - closeWidth, 2.0f);
+        g.setColour(colours::ink.withAlpha(0.15f));
+        g.fillRect(track);
+        const float half = track.getWidth() / 2.0f;
+        g.setColour(colours::ink);
+        g.fillRect(juce::Rectangle<float>(track.getCentreX() + juce::jmin(0.0f, depth) * half, track.getY(),
+                                          std::abs(depth) * half, track.getHeight()));
+        g.setColour(hovered && hoveredClose ? colours::ledOn.darker(0.3f) : colours::quiet);
+        g.setFont(font(13.0f, true));
+        g.drawText(times(), tag.close, juce::Justification::centred);
+    }
+}
+
+void ModPanel::mouseDown(const juce::MouseEvent& e)
+{
+    const auto position = e.getPosition();
+    for (const auto& tag : tags)
+        if (tag.bounds.contains(position))
+        {
+            if (tag.close.contains(position))
+                disconnect(tag.route);
+            else
+                showDepth(tag.route);
+            return;
+        }
+    for (int i = 0; i < modulation::numModulators; ++i)
+        if (slots[static_cast<size_t>(i)].add.contains(position))
+        {
+            showTargetMenu(i);
+            return;
+        }
+}
+
+void ModPanel::mouseMove(const juce::MouseEvent& e)
+{
+    int over = -1;
+    bool close = false;
+    for (size_t t = 0; t < tags.size(); ++t)
+        if (tags[t].bounds.contains(e.getPosition()))
+        {
+            over = static_cast<int>(t);
+            close = tags[t].close.contains(e.getPosition());
+        }
+    if (over != hoveredTag || close != hoveredClose)
+    {
+        hoveredTag = over;
+        hoveredClose = close;
+        setMouseCursor(over >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+        repaint();
+    }
+}
+
+void ModPanel::mouseExit(const juce::MouseEvent&)
+{
+    hoveredTag = -1;
+    hoveredClose = false;
+    repaint();
+}
+
+} // namespace elementary::ui

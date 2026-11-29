@@ -2,6 +2,30 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.1.0-rc.1 (modulation everywhere, step 1)
+
+- **The MOD section** replaces the three LFO rows on the Synth page. A new sound starts with
+  two LFOs and no targets. "+ ADD LFO / ENV" makes another modulator, an LFO or an envelope,
+  up to four. The x at the end of a row removes the modulator and its targets.
+- **Targets as tags.** Each modulator shows a tag for every knob it moves. + opens a menu of
+  every knob a modulator can reach (filter, amp, oscillators, mod envelope and voice,
+  effects, duck and gate), and the new tag's depth opens right away. Click a tag for its
+  depth (left = down, right = up, double-click = 0); its x removes it. A small bar in each
+  tag shows its depth at a glance. Eight connections in all, shared by the modulators (the
+  header counts them).
+- **Envelopes as modulators:** attack, decay, sustain and release, starting on every note
+  and releasing when the last key is let go. Up: a pluck on the cutoff, a swell on the
+  reverb, a detune that opens with each note.
+- **The knobs show it:** every knob a route reaches shows its range on the arc and a dot
+  riding where the modulator has it now (LFOs in violet, envelopes in green).
+- Where it applies: after the Factors, so a knob the Factors drive can be modulated too.
+  Cutoff, Pitch, Osc mix, Width and Volume move every sample as before; every other knob
+  every 256 samples (5 ms), on a grid tied to the song position, so exports match playback.
+- **Old projects and presets sound the same:** each LFO's target and depth become a tag on
+  load (measured within 0.000002 of v1.0.1). The old per-LFO Depth and Target parameters
+  stay in Cubase's list as "(unused)".
+- Next (v1.1.1): drag an LFO or envelope onto any knob, and set depth by dragging the arc.
+
 ## v1.0.1-rc.3 (Init by element)
 
 - Init gives the default sound of the element you are on: the element and genre stay as they

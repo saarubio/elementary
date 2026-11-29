@@ -279,4 +279,19 @@ void Theme::drawPopupMenuBackground(juce::Graphics& g, int width, int height)
     g.drawRect(0, 0, width, height, 2);
 }
 
+void Theme::drawCallOutBoxBackground(juce::CallOutBox&, juce::Graphics& g, const juce::Path& path,
+                                     juce::Image&)
+{
+    // A paper card with a black rule, like the panel's own boxes (v1.1: the depth of a tag).
+    g.setColour(colours::paper);
+    g.fillPath(path);
+    g.setColour(colours::ink);
+    g.strokePath(path, juce::PathStrokeType(2.0f));
+}
+
+int Theme::getCallOutBoxBorderSize(const juce::CallOutBox&)
+{
+    return 14;
+}
+
 } // namespace elementary::ui
