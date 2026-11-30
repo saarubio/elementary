@@ -60,6 +60,7 @@ private:
 
     int slot = 0;
     int genre = 0;
+    int element = 0; // v1.2: each element keeps its own patterns
     int playStep = -1;
     bool painting = false;      // a drag that draws notes
     bool paintingRests = false; // the first click made a rest: the drag erases

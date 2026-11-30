@@ -23,6 +23,7 @@ inline constexpr int introducedIn_0_9 = 9;
 inline constexpr int introducedIn_0_10 = 10;
 inline constexpr int introducedIn_0_11 = 11;
 inline constexpr int introducedIn_1_1 = 101;
+inline constexpr int introducedIn_1_2 = 102;
 
 // Master (v0.1)
 inline constexpr const char* masterGain = "master.gain";

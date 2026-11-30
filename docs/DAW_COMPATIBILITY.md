@@ -68,6 +68,18 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
   writes every old project's polarity explicitly (off when it was never saved), so nothing
   older changes; only new sounds start unipolar.
 
+- **Elements (v1.2).** Three Link switches appended for Acid (`filter.accent.linked`,
+  `fx.drive.amount.linked`, `fx.delay.mix.linked`, introducedIn_1_2). A Link switch only hands a
+  knob to the Factors when the current element's Factors drive it (`driversOf`), so Bassline
+  projects, whose Factors never drove these, play exactly as before. The element tabs keep each
+  element's sound in an `ElementMemory` child of the parameter tree (with its preset link);
+  presets never carry it. SEQ edits are kept per element: Bassline keeps its v0.12 keys
+  (`g0s1`), other elements add their number (`e1g0s1`); older versions ignore the new keys.
+  No schema bump: nothing older needs migrating.
+- **Acid's Evolve** drifts cutoff and filter decay on the knob-route grid (song position), so
+  exports match playback. Measured: Acid's resonant Diode line differs 0.0027 between blocks
+  of 512 and 333 with or without Evolve (Bassline: 0.00014); in the known issues.
+
 ## 4. Audio thread
 
 - No memory allocation, locks, file or network access, or logging in

@@ -60,6 +60,7 @@ public:
     int getPlayStep() const noexcept { return playStep.load(); }                     // -1 when idle
     int getGateStep() const noexcept { return gateStep.load(); }                     // -1 when off
     float getFilterEnvelopeNow() const noexcept { return filterEnvelopeNow.load(); } // -1: nothing sounds
+    double getCurrentPpq() const noexcept { return currentPpq.load(); }
     float getModulatorNow(int slot) const noexcept { return modulatorNow[static_cast<size_t>(slot)].load(); }
     float getModulatorPhaseNow(int slot) const noexcept
     {
@@ -101,6 +102,7 @@ private:
     std::atomic<int> playStep{-1}, gateStep{-1};
     std::atomic<float> filterEnvelopeNow{-1.0f};
     std::array<std::atomic<float>, modulation::numModulators> modulatorNow{}, modulatorPhaseNow{};
+    std::atomic<double> currentPpq{0.0};
     std::atomic<float> screenPitch{0.0f}, screenMod{-1.0f}; // -1: the mod wheel was never touched
     std::atomic<float> pitchWheelShown{0.0f}, modWheelShown{0.0f};
     float sentPitch = 0.0f, sentMod = -1.0f;

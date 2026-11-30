@@ -142,6 +142,22 @@ inline constexpr std::array<std::array<SeqPattern, 3>, 3> bassSeq{{
       seq("Offbeat octave", "Offbeat that pops an octave", ". . 0! 12  . . 0! 0  . . 0! 12  . . 0! 7")}},
 }};
 
+// Acid (v1.2), [genre][A, B, C]: 303 lines, kept simple as the originals were: rests, accents,
+// a slide or two and the odd octave jump. The Slide Factor decides how many slides play.
+inline constexpr std::array<std::array<SeqPattern, 3>, 3> acidSeq{{
+    {{seq("Squelch roll", "Rolling 16ths with a slide into the octave",
+          "0 0! 12~ 0  0 3 0! 0  0 0! 12 0~  3 0 7! 0"),
+      seq("Octave jumper", "Rests, octave jumps and two slides",
+          "0! . 12 0~  0 . 0! 12  0 0~ 12! 0  . 0 10~ 12"),
+      seq("Phrygian", "The dark half-step of Goa acid", "0 1~ 0! 0  12 0 1! 0  0 0 13~ 12  0! 1 0 7")}},
+    {{seq("Rolling minor", "A minor line with room to breathe", "0! . 0 3~  . 0 7! .  0 . 0 10~  12! . 7 ."),
+      seq("Sparse", "Few notes, long slides", "0! . . 0~  3 . . 0!  . 0 . 12~  0 . 7! ."),
+      seq("Hypnotic", "Repeating, then a falling run", "0 0 12! 0  0 3~ 5 0  0 0 12! 0  10~ 7 5 3")}},
+    {{seq("Driving", "Accented 16ths with an octave", "0! 0 12 0  0! 0 12~ 0  0! 0 12 0  0! 7 10~ 12"),
+      seq("Offbeat acid", "Off the kick, sliding up", ". 0 0! 12~  . 0 0! 0  . 0 0! 12~  . 0 3! 5"),
+      seq("Climber", "Climbs a fifth and comes back", "0 3 5! 7~  0 3 5 7!  12 10~ 7 5  3! 5 7 0~")}},
+}};
+
 inline constexpr std::array<std::array<ArpPattern, 3>, 3> bassArp{{
     {{arp("Root and fifth", "Rolling, root and fifth", ArpOrder::rootFifth, ".Xxx .Xxx .Xxx .Xxx"),
       arp("Rolling up", "Rolling, up through the chord", ArpOrder::up, ".Xxx .Xxx .Xxx .Xxx"),
@@ -156,10 +172,12 @@ inline constexpr std::array<std::array<ArpPattern, 3>, 3> bassArp{{
 
 } // namespace detail
 
-// Patterns for the element and genre; index 0..2 = A..C. Acid, Lead and Pad get their own sets later.
-constexpr const SeqPattern& seqPattern(choices::Element, choices::Genre genre, int index) noexcept
+// Patterns for the element and genre; index 0..2 = A..C. Acid has its own SEQ lines (v1.2);
+// Lead and Pad get theirs later. The ARP patterns are shared for now.
+constexpr const SeqPattern& seqPattern(choices::Element element, choices::Genre genre, int index) noexcept
 {
-    return detail::bassSeq[static_cast<size_t>(genre)][static_cast<size_t>(index)];
+    const auto& table = element == choices::Element::acid ? detail::acidSeq : detail::bassSeq;
+    return table[static_cast<size_t>(genre)][static_cast<size_t>(index)];
 }
 
 constexpr const ArpPattern& arpPattern(choices::Element, choices::Genre genre, int index) noexcept

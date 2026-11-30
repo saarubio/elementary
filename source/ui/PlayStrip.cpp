@@ -108,7 +108,7 @@ juce::String PlayStrip::patternName(choices::PlayPattern p, bool withDescription
     juce::String name = isSeq(p) ? patterns::seqPattern(element, genre, indexOf(p)).name
                         : plain  ? patterns::plainArp.name
                                  : patterns::arpPattern(element, genre, indexOf(p)).name;
-    if (isSeq(p) && bank.isEdited(static_cast<int>(genre), indexOf(p)))
+    if (isSeq(p) && bank.isEdited(static_cast<int>(element), static_cast<int>(genre), indexOf(p)))
         name << " (edited)";
     const char* description = isSeq(p) ? patterns::seqPattern(element, genre, indexOf(p)).description
                               : plain  ? patterns::plainArp.description
@@ -152,7 +152,7 @@ void PlayStrip::paintSwitches(juce::Graphics& g, juce::Rectangle<int> area, int 
                 juce::Rectangle<float>(8.0f, 8.0f).withCentre({bounds.getCentreX(), bounds.getY() + 11.0f}),
                 on);
         if (firstPattern == static_cast<int>(choices::PlayPattern::seqA) &&
-            bank.isEdited(static_cast<int>(genre), i))
+            bank.isEdited(static_cast<int>(element), static_cast<int>(genre), i))
         {
             // Edited: an orange corner, top right.
             juce::Path corner;
@@ -193,7 +193,7 @@ void PlayStrip::paintPreview(juce::Graphics& g, juce::Rectangle<int> area) const
         }
         else
         {
-            const auto s = bank.step(static_cast<int>(genre), index, step);
+            const auto s = bank.step(static_cast<int>(element), static_cast<int>(genre), index, step);
             on = s.on;
             accent = s.accent;
         }

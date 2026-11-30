@@ -31,6 +31,7 @@ public:
             voice.kill();
         heldKeys.clear();
         sustainPedal = false;
+        accentCharge = 0.0f;
         pitchWheel = 8192;
         modWheel = 0.0f;
     }
@@ -111,6 +112,16 @@ private:
     void noteOn(int note, float velocity) noexcept
     {
         ++counter;
+        // The 303 accent sweep (v1.2, Acid): accents in a row charge up and each pushes the
+        // filter further than the last; a plain note drains it. Off (0) for Bassline.
+        const bool accented = velocity > 0.9f;
+        accentCharge = accented ? accentCharge + (1.0f - accentCharge) * 0.5f : accentCharge * 0.35f;
+        const float sweep = accented ? 0.5f * settings->accentSweep * accentCharge : 0.0f;
+        auto begin = [&](Voice& voice, bool glide)
+        {
+            voice.start(note, velocity, counter, glide, *settings);
+            voice.accentSweep = sweep;
+        };
         if (mode != choices::VoiceMode::poly)
         {
             removeHeld(note);
@@ -119,7 +130,7 @@ private:
             if (mode == choices::VoiceMode::legato && voice.keyDown)
                 voice.legatoTo(note, glideEnabled());
             else
-                voice.start(note, velocity, counter, glideEnabled(), *settings);
+                begin(voice, glideEnabled());
             return;
         }
 
@@ -131,7 +142,7 @@ private:
             auto& voice = voices[static_cast<size_t>(i)];
             if (voice.isActive() && voice.note == note && (voice.keyDown || voice.sustained))
             {
-                voice.start(note, velocity, counter, false, *settings);
+                begin(voice, false);
                 return;
             }
         }
@@ -157,7 +168,7 @@ private:
                     target = &voice;
             }
 
-        target->start(note, velocity, counter, false, *settings);
+        begin(*target, false);
     }
 
     void noteOff(int note) noexcept
@@ -219,6 +230,7 @@ private:
     const EngineSettings* settings = nullptr;
     choices::VoiceMode mode = choices::VoiceMode::poly;
     juce::uint32 counter = 0;
+    float accentCharge = 0.0f; // v1.2: the accent sweep's charge
     int pitchWheel = 8192;
     bool sustainPedal = false;
     float modWheel = 0.0f;

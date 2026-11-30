@@ -239,10 +239,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         b.addFloat(ids::factor[i], "Factor " + juce::String(i + 1), Range(0.0f, 100.0f), factorDefaults[i],
                    [](float v, int) { return juce::String(juce::roundToInt(v)); });
 
-    const char* linkNames[factors::numLinkables] = {
-        "Cutoff",       "Resonance",      "Env Amount",   "Attack",    "Decay", "Sustain",    "Release",
-        "Filter Decay", "Filter Sustain", "Filter Drive", "Sub Level", "Glide", "Voice Mode", "Mobile"};
-    for (int i = 0; i < factors::numLinkables; ++i)
+    // The Link switches up to v1.1 (v1.2 appends Acid's three at the end of the list).
+    const char* linkNames[] = {"Cutoff",    "Resonance", "Env Amount",   "Attack",         "Decay",
+                               "Sustain",   "Release",   "Filter Decay", "Filter Sustain", "Filter Drive",
+                               "Sub Level", "Glide",     "Voice Mode",   "Mobile"};
+    for (int i = 0; i < static_cast<int>(factors::Linkable::accent); ++i)
         b.addBool(factors::linkIdFor(factors::linkableAt(i)), juce::String(linkNames[i]) + " Linked", true);
 
     // ---- v0.4: play strip and trance gate ----
@@ -369,6 +370,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         b.addFloat(ids::routeSmooth[i], "Route " + juce::String(i + 1) + " Smooth",
                    skewedRange(0.0f, 2000.0f, 150.0f), 0.0f,
                    [](float ms, int) { return ms < 0.5f ? juce::String("Off") : formatMilliseconds(ms, 0); });
+
+    // ---- v1.2: Acid's Link switches ----
+    b.setVersion(ids::introducedIn_1_2);
+    b.addBool(factors::linkIdFor(factors::Linkable::accent), "Accent Linked", true);
+    b.addBool(factors::linkIdFor(factors::Linkable::driveAmount), "Drive Linked", true);
+    b.addBool(factors::linkIdFor(factors::Linkable::delayMix), "Delay Mix Linked", true);
 
     return b.take();
 }

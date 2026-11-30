@@ -36,6 +36,10 @@ enum class Linkable
     glide,
     voiceMode,
     mobile,
+    // v1.2: knobs Acid's Factors drive (appended; Bassline's Factors leave them alone)
+    accent,
+    driveAmount,
+    delayMix,
     count
 };
 inline constexpr int numLinkables = static_cast<int>(Linkable::count);
@@ -57,7 +61,8 @@ struct FactorInfo
 // Names and captions of the five Factors for an element.
 const std::array<FactorInfo, numFactors>& infoFor(choices::Element element) noexcept;
 
-// Which Factors drive a linkable, as a bit mask (bit 0 = Factor 1). 0 = none.
+// Which Factors drive a linkable, as a bit mask (bit 0 = Factor 1). 0 = none: the element's
+// Factors leave that knob alone, so it keeps its own value whatever its Link switch says.
 std::uint8_t driversOf(choices::Element element, Linkable linkable) noexcept;
 
 struct Inputs
@@ -66,6 +71,7 @@ struct Inputs
     choices::Genre genre = choices::Genre::goa;
     std::array<float, numFactors> factors{0.65f, 0.55f, 0.30f, 0.35f, 0.40f}; // 0..1
     double bpm = 145.0;
+    double ppq = 0.0; // song position in quarter notes (v1.2: Acid's Evolve drifts along it)
 };
 
 struct Derived
@@ -73,11 +79,18 @@ struct Derived
     std::array<float, numLinkables> values{}; // plain parameter units (Hz, ms, 0..1, menu index)
     float trimDb = 0.0f;                      // loudness compensation, always applied
     float driftCents = 0.0f;                  // analog pitch drift per note (classic production)
+    float accentSweep = 0.0f;                 // v1.2: the 303 accent sweep, 0 = off (Bassline)
+    float slideUse = 1.0f;                    // v1.2: share of a pattern's slides that play
+    float evolve = 0.0f;                      // v1.2: Acid's Evolve (the engine applies it)
 
     float operator[](Linkable linkable) const noexcept { return values[static_cast<size_t>(linkable)]; }
 };
 
 Derived evaluate(const Inputs& inputs) noexcept;
+
+// Acid's Evolve (v1.2): how many octaves cutoff (which 0) or filter decay (which 1) have drifted
+// at this song position. The engine applies it on its song-position grid.
+float evolveOctaves(double ppq, float evolve, int which) noexcept;
 
 // One line describing the current sound, e.g. "Tight, clicky rolling Goa bass".
 juce::String describe(const Inputs& inputs);

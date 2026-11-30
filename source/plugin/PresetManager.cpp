@@ -14,6 +14,16 @@ const juce::Identifier presetFileProperty{"preset.file"}; // saved with the proj
 const juce::Identifier parameterType{"PARAM"};
 const juce::Identifier idProperty{"id"};
 const juce::Identifier valueProperty{"value"};
+const juce::Identifier memoryType{"ElementMemory"}; // v1.2: each element's sound, kept in the project
+const juce::Identifier elementProperty{"element"};
+
+void addValue(juce::ValueTree& sound, const char* id, float plain)
+{
+    juce::ValueTree value(parameterType);
+    value.setProperty(idProperty, id, nullptr);
+    value.setProperty(valueProperty, plain, nullptr);
+    sound.appendChild(value, nullptr);
+}
 
 // Values are compared at this resolution: finer than any knob shows, coarser than float noise.
 juce::String quantised(float normalised)
@@ -24,9 +34,10 @@ juce::String quantised(float normalised)
 juce::String patternsText(const patterns::PatternBank& bank)
 {
     juce::String text;
-    for (int g = 0; g < patterns::PatternBank::numGenres; ++g)
-        for (int s = 0; s < patterns::PatternBank::numSlots; ++s)
-            text << bank.toText(g, s) << "|";
+    for (int e = 0; e < patterns::PatternBank::numElements; ++e)
+        for (int g = 0; g < patterns::PatternBank::numGenres; ++g)
+            for (int s = 0; s < patterns::PatternBank::numSlots; ++s)
+                text << bank.toText(e, g, s) << "|";
     return text;
 }
 
@@ -103,7 +114,7 @@ bool PresetManager::isChanged() const
     return current() != juce::File() && fingerprintNow() != baseline;
 }
 
-void PresetManager::apply(const juce::ValueTree& parameters)
+void PresetManager::apply(const juce::ValueTree& parameters, bool withPatterns)
 {
     // Each parameter as one gesture: the host hears it like a knob turned by hand. A parameter
     // the preset predates gets its default, which is what that older version played.
@@ -122,8 +133,11 @@ void PresetManager::apply(const juce::ValueTree& parameters)
                 ranged->endChangeGesture();
             }
         }
-    processor.getPatternBank().readFrom(parameters);
-    processor.patternsEdited();
+    if (withPatterns)
+    {
+        processor.getPatternBank().readFrom(parameters);
+        processor.patternsEdited();
+    }
 }
 
 void PresetManager::setCurrent(const juce::File& file, const juce::String& fingerprint)
@@ -148,19 +162,99 @@ bool PresetManager::load(const juce::File& file)
 
 juce::ValueTree PresetManager::initialSound() const
 {
-    // The default sound of the element you are on: every parameter at its default, except the
-    // header's choices, element and genre, which stay as they are. An element whose starting
-    // sound differs from the defaults (Acid, Lead and Pad, from v1.2) adds its values here.
+    const auto* choice = processor.getParameters().getParameter(ids::element);
+    return initialSound(
+        static_cast<choices::Element>(juce::roundToInt(choice->convertFrom0to1(choice->getValue()))));
+}
+
+juce::ValueTree PresetManager::initialSound(choices::Element element) const
+{
+    // The element's starting sound: every parameter at its default, except the header's choices
+    // (the element, and the genre as it is now) and what the element changes.
     juce::ValueTree sound(PluginProcessor::parametersType);
-    for (const auto* id : {ids::element, ids::genre})
+    addValue(sound, ids::element, static_cast<float>(element));
+    const auto* genre = processor.getParameters().getParameter(ids::genre);
+    addValue(sound, ids::genre, genre->convertFrom0to1(genre->getValue()));
+    if (element == choices::Element::acid)
     {
-        const auto* choice = processor.getParameters().getParameter(id);
-        juce::ValueTree value(parameterType);
-        value.setProperty(idProperty, id, nullptr);
-        value.setProperty(valueProperty, choice->convertFrom0to1(choice->getValue()), nullptr);
-        sound.appendChild(value, nullptr);
+        // The 303 recipe: one saw into the Diode 18 filter, mono, no sub; the amp holds while
+        // the filter's decay does the talking. The SEQ is on: hold a key and the line plays.
+        addValue(sound, ids::osc1Wave, static_cast<float>(choices::OscWave::saw));
+        addValue(sound, ids::osc1Unison, 1.0f);
+        addValue(sound, ids::osc1Level, 0.85f);
+        addValue(sound, ids::osc2Level, 0.0f);
+        addValue(sound, ids::subLevel, 0.0f);
+        addValue(sound, ids::noiseLevel, 0.0f);
+        addValue(sound, ids::filterType, static_cast<float>(choices::FilterType::diode18));
+        addValue(sound, ids::filterKeyTrack, 0.3f);
+        addValue(sound, ids::filterEnvSustain, 0.0f);
+        addValue(sound, ids::shapeAttack, 1.0f);
+        addValue(sound, ids::shapeDecay, 900.0f);
+        addValue(sound, ids::shapeSustain, 0.65f);
+        addValue(sound, ids::driveType, static_cast<float>(choices::DriveType::tube));
+        addValue(sound, ids::mobileAmount, 0.0f);
+        addValue(sound, ids::playPattern, static_cast<float>(choices::PlayPattern::seqA));
     }
     return sound;
+}
+
+choices::Element PresetManager::currentElement() const
+{
+    const auto* choice = processor.getParameters().getParameter(ids::element);
+    return static_cast<choices::Element>(juce::roundToInt(choice->convertFrom0to1(choice->getValue())));
+}
+
+juce::ValueTree PresetManager::captureSound() const
+{
+    // The sound as a preset holds it, without the patterns (they are kept per element anyway),
+    // the window's settings, the preset link, the memory of the other elements and the tempo.
+    auto parameters = processor.getParameters().copyState();
+    for (int i = parameters.getNumProperties(); --i >= 0;)
+        if (const auto key = parameters.getPropertyName(i).toString();
+            key.startsWith("ui.") || key.startsWith("preset."))
+            parameters.removeProperty(parameters.getPropertyName(i), nullptr);
+    for (auto* type : {&memoryType, &patterns::PatternBank::treeType})
+        if (auto child = parameters.getChildWithName(*type); child.isValid())
+            parameters.removeChild(child, nullptr);
+    if (auto tempo = parameters.getChildWithProperty(idProperty, ids::internalTempo); tempo.isValid())
+        parameters.removeChild(tempo, nullptr);
+    return parameters;
+}
+
+void PresetManager::switchElement(choices::Element element)
+{
+    const auto from = currentElement();
+    if (element == from)
+        return;
+    auto& state = processor.getParameters().state;
+    auto memory = state.getOrCreateChildWithName(memoryType, nullptr);
+
+    // Keep where this element was, with its preset link.
+    auto leaving = captureSound();
+    leaving.setProperty(elementProperty, static_cast<int>(from), nullptr);
+    leaving.setProperty(presetFileProperty, current().getFullPathName(), nullptr);
+    if (auto old = memory.getChildWithProperty(elementProperty, static_cast<int>(from)); old.isValid())
+        memory.removeChild(old, nullptr);
+    memory.appendChild(leaving, nullptr);
+
+    // Come back to where the other element was, or start its own sound; the genre stays.
+    const auto* genre = processor.getParameters().getParameter(ids::genre);
+    const float genreNow = genre->convertFrom0to1(genre->getValue());
+    auto arriving = memory.getChildWithProperty(elementProperty, static_cast<int>(element)).createCopy();
+    const juce::File file(arriving.isValid() ? arriving.getProperty(presetFileProperty).toString()
+                                             : juce::String());
+    if (!arriving.isValid())
+        arriving = initialSound(element);
+    if (auto saved = arriving.getChildWithProperty(idProperty, ids::genre); saved.isValid())
+        saved.setProperty(valueProperty, genreNow, nullptr);
+    apply(arriving, false);
+
+    const auto presetFile = juce::File::isAbsolutePath(file.getFullPathName()) ? file : juce::File();
+    const auto saved = presets::PresetLibrary::read(presetFile);
+    const auto parameters =
+        saved ? state::unwrap(*saved, PluginProcessor::parametersType) : std::optional<juce::ValueTree>();
+    setCurrent(parameters ? presetFile : juce::File(),
+               parameters ? fingerprintOf(*parameters) : juce::String());
 }
 
 void PresetManager::loadInit()
@@ -190,15 +284,9 @@ bool PresetManager::saveAs(const juce::String& name)
 {
     if (presets::PresetLibrary::cleanName(name).isEmpty())
         return false;
-    auto parameters = processor.getParameters().copyState();
+    // The sound with the patterns; not the window, the preset link, the other elements, the tempo.
+    auto parameters = captureSound();
     processor.getPatternBank().writeTo(parameters);
-    // The window's own settings and the preset link stay with the project, not the sound.
-    for (int i = parameters.getNumProperties(); --i >= 0;)
-        if (const auto key = parameters.getPropertyName(i).toString();
-            key.startsWith("ui.") || key.startsWith("preset."))
-            parameters.removeProperty(parameters.getPropertyName(i), nullptr);
-    if (auto tempo = parameters.getChildWithProperty(idProperty, ids::internalTempo); tempo.isValid())
-        parameters.removeChild(tempo, nullptr);
 
     const auto file = fileFor(name);
     if (!library.save(file, state::wrap(parameters)))
