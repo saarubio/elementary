@@ -27,26 +27,6 @@ juce::String depthText(float depth)
     return (percent > 0 ? "+" : "") + juce::String(percent) + "%";
 }
 
-juce::Colour groupColour(modulation::Group group)
-{
-    switch (group)
-    {
-    case modulation::Group::filter:
-        return colours::filter;
-    case modulation::Group::amp:
-    case modulation::Group::modulation:
-        return colours::envelopes;
-    case modulation::Group::oscillators:
-        return colours::oscillators;
-    case modulation::Group::effects:
-        return colours::effects;
-    case modulation::Group::play:
-    case modulation::Group::none:
-        break;
-    }
-    return colours::paper;
-}
-
 const char* groupName(modulation::Group group)
 {
     switch (group)
@@ -401,7 +381,7 @@ void ModPanel::showDepth(int route)
     juce::CallOutBox::launchAsynchronously(
         std::make_unique<DepthEditor>(parameters, route, (envelope ? "ENV " : "LFO ") + juce::String(source),
                                       destination.name, envelope ? colours::envelopes : colours::lfos,
-                                      groupColour(destination.group),
+                                      routeColour(route),
                                       [safe = juce::Component::SafePointer<ModPanel>(this), route]
                                       { return safe != nullptr ? safe->rangeText(route) : juce::String(); }),
         parent.getLocalArea(this, area), &parent);
@@ -675,8 +655,8 @@ void ModPanel::paint(juce::Graphics& g)
         const auto box = tag.bounds.toFloat();
         const bool hovered = static_cast<int>(t) == hoveredTag;
         const auto& destination = modulation::destinationAt(routeValue(ids::routeTarget, tag.route));
-        // The colour of the section the knob lives in, as on the Synth page.
-        const auto fill = groupColour(destination.group);
+        // The connection's own colour (the same on the scope and in its dialog).
+        const auto fill = routeColour(tag.route);
         g.setColour(hovered && !hoveredClose ? fill.brighter(0.25f) : fill);
         g.fillRoundedRectangle(box, 4.0f);
         g.setColour(colours::ink);

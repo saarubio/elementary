@@ -2,6 +2,18 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.1.1-rc.2 (scope: drag the envelope, a colour per tag, all lines moving)
+
+- **Drag an envelope on the scope:** the peak sets Attack, the knee Decay and Sustain, the end
+  Release, like the Amp graph. The value shows while you hover or drag; each drag is one
+  gesture, so Cubase records it.
+- **Every tag has its own colour** (eight, by connection, so a tag keeps it): the tag, its
+  line on the scope and its dialog match. No violet, which the MOD section is.
+- **All lines move together:** every target of the modulator runs on the scope with its own
+  dot; the focused one is bold and carries the real units.
+- **Trance gate:** its steps keep their size next to the taller MOD section (they stretched
+  in rc.1); the gate sits centred in the room.
+
 ## v1.1.1-rc.1 (the modulation scope)
 
 - **Scope** under the MOD rows: the modulator's real shape (an LFO's waveform with a playhead

@@ -189,8 +189,13 @@ void TranceGatePanel::resized()
     for (auto& button : presets)
         button.setBounds(header.removeFromLeft(74).withSizeKeepingCentre(76, 30));
 
+    // The steps keep their size (v1.1.1: the MOD section beside grew taller); the gate's
+    // block sits in the middle of the room.
+    constexpr int maxStepHeight = 96;
+    const int stepHeight = juce::jlimit(36, maxStepHeight, area.getHeight() - 14 - 84);
+    area.removeFromTop((area.getHeight() - (14 + stepHeight + 84)) / 2);
     area.removeFromTop(14); // playhead lane
-    stepArea = area.removeFromTop(juce::jmax(36, area.getHeight() - 84));
+    stepArea = area.removeFromTop(stepHeight);
     area.removeFromTop(20); // step numbers
 
     auto controls = area.removeFromTop(50);
