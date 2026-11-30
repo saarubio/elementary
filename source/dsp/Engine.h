@@ -46,6 +46,11 @@ public:
     // depth (an LFO -1..1, or 0..1 when unipolar; an envelope 0..1).
     float filterEnvelopeNow() const noexcept { return voices.newestFilterEnvelope(); }
     float modulatorNow(int slot) const noexcept { return modulatorValue[static_cast<size_t>(slot)]; }
+    // An LFO's place in its cycle (0..1) at the end of the last block (v1.1.1, the scope).
+    float modulatorPhaseNow(int slot) const noexcept { return lfos[static_cast<size_t>(slot)].position(); }
+
+    // The EngineSettings field a knob route moves (nullptr for the five per-sample targets).
+    static float* fieldFor(EngineSettings& settings, int destination) noexcept;
 
     // v1.1: the travel of each knob a route can move (the plugin copies the parameter ranges in
     // once, before playing). A route's depth is a share of this travel.
@@ -61,7 +66,6 @@ private:
                            const juce::MidiBuffer& midi, int chunkStart) noexcept;
     // Moves the knobs the routes reach every chunk; false when no route does (nothing copied).
     bool applyChunkModulation(int length, const EngineSettings& settings) noexcept;
-    static float* fieldFor(EngineSettings& settings, int destination) noexcept;
     void applyEffects(int length, double bpm, const EngineSettings& settings) noexcept;
 
     double sampleRate = 44100.0;

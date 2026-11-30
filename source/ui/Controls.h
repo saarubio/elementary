@@ -22,10 +22,12 @@ struct Frame
     factors::Derived derived;
     dsp::EngineSettings effective; // every value as the engine will use it
     std::array<bool, factors::numLinkables> linked{};
-    int playStep = -1;                   // pattern step playing now, -1 when idle
-    int gateStep = -1;                   // trance gate step playing now, -1 when off
-    float filterEnvelopeNow = -1.0f;     // newest note's filter envelope, -1 when nothing sounds (v0.13)
-    std::array<float, 4> modulatorNow{}; // each modulator's value now, before depth (v1.1)
+    int playStep = -1;                        // pattern step playing now, -1 when idle
+    int gateStep = -1;                        // trance gate step playing now, -1 when off
+    float filterEnvelopeNow = -1.0f;          // newest note's filter envelope, -1 when nothing sounds (v0.13)
+    std::array<float, 4> modulatorNow{};      // each modulator's value now, before depth (v1.1)
+    std::array<float, 4> modulatorPhaseNow{}; // each LFO's place in its cycle, 0..1 (v1.1.1)
+    double bpm = 120.0;                       // the tempo the engine plays at (v1.1.1)
 };
 
 // Sets a parameter as one complete user gesture (for buttons and step clicks).

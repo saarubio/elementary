@@ -2,6 +2,7 @@
 
 #include "core/ModRouting.h"
 #include "ui/Controls.h"
+#include "ui/ModScope.h"
 
 #include <array>
 #include <memory>
@@ -27,7 +28,7 @@ public:
     void mouseExit(const juce::MouseEvent& e) override;
     juce::String getTooltip() override;
 
-    static constexpr int preferredHeight = 236;
+    static constexpr int preferredHeight = 352; // v1.1.1: four rows and the scope
 
     // Also used by tests: connects a modulator to a destination
     // on the first free route. Returns the route, or -1 when all eight are in use.
@@ -35,7 +36,8 @@ public:
     void disconnect(int route);
     void addModulator(modulation::Type type);
     void removeModulator(int slot);
-    void showDepth(int route); // the depth editor for one tag
+    void showDepth(int route);       // the depth editor for one tag
+    void focus(int slot, int route); // what the scope shows: a modulator, and one of its tags
 
 private:
     struct Slot
@@ -69,6 +71,11 @@ private:
     juce::TextButton addButton{"+ ADD LFO / ENV"};
     std::vector<Tag> tags;
     juce::String shownSignature;
+    ModScope scope;
+    const Frame* lastFrame = nullptr;
+    int focusedSlot = -1, focusedRoute = -1; // what the scope shows (v1.1.1)
+    int slotOf(int route) const;
+    juce::String rangeText(int route) const;
     int hoveredTag = -1;
     bool hoveredClose = false;
 };

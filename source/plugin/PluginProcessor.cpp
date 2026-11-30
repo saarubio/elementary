@@ -135,7 +135,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     gateStep.store(engine.gateStep());
     filterEnvelopeNow.store(engine.filterEnvelopeNow());
     for (size_t i = 0; i < modulatorNow.size(); ++i)
+    {
         modulatorNow[i].store(engine.modulatorNow(static_cast<int>(i)));
+        modulatorPhaseNow[i].store(engine.modulatorPhaseNow(static_cast<int>(i)));
+    }
     pitchWheelShown.store(engine.pitchBend());
     modWheelShown.store(engine.modWheel());
 

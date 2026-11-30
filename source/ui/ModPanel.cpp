@@ -9,7 +9,8 @@ namespace
 
 constexpr int padding = 16;
 constexpr int headerHeight = 46;
-constexpr int rowHeight = 44;
+constexpr int rowHeight = 40;
+constexpr int scopeGap = 8;
 constexpr int badgeWidth = 46;
 constexpr int controlsWidth = 298;
 constexpr int tagHeight = 26;
@@ -105,8 +106,10 @@ class DepthEditor final : public juce::Component
 {
 public:
     DepthEditor(juce::AudioProcessorValueTreeState& parameters, int route, const juce::String& source,
-                const juce::String& target, juce::Colour sourceColourToUse, juce::Colour targetColourToUse)
-        : sourceName(source)
+                const juce::String& target, juce::Colour sourceColourToUse, juce::Colour targetColourToUse,
+                std::function<juce::String()> rangeTextToUse)
+        : rangeText(std::move(rangeTextToUse))
+        , sourceName(source)
         , targetName(target)
         , sourceColour(sourceColourToUse)
         , targetColour(targetColourToUse)
@@ -126,7 +129,7 @@ public:
             addAndMakeVisible(*slider);
         }
         neverTakeFocusDeep(*this);
-        setSize(300, 164);
+        setSize(310, 186);
     }
 
     ~DepthEditor() override
@@ -171,6 +174,13 @@ public:
             g.drawText(value, line, juce::Justification::centredRight);
         };
         row(depthLabel, "Depth", depthText(static_cast<float>(depth.getValue())));
+        // The knob's real range at this depth (v1.1.1).
+        if (rangeText)
+        {
+            g.setColour(colours::ink);
+            g.setFont(font(11.5f, true));
+            g.drawText(rangeText(), rangeLine, juce::Justification::centredLeft, true);
+        }
         row(smoothLabel, "Smooth", smoothParameter.getCurrentValueAsText());
         g.setColour(colours::quiet);
         g.setFont(font(10.5f));
@@ -184,12 +194,15 @@ public:
         area.removeFromTop(38);
         depthLabel = area.removeFromTop(18);
         depth.setBounds(area.removeFromTop(26).expanded(4, 0));
-        area.removeFromTop(6);
+        rangeLine = area.removeFromTop(18);
+        area.removeFromTop(4);
         smoothLabel = area.removeFromTop(18);
         smooth.setBounds(area.removeFromTop(26).expanded(4, 0));
     }
 
 private:
+    std::function<juce::String()> rangeText;
+    juce::Rectangle<int> rangeLine;
     juce::String sourceName, targetName;
     juce::Colour sourceColour, targetColour;
     juce::RangedAudioParameter& smoothParameter;
@@ -203,7 +216,9 @@ private:
 
 ModPanel::ModPanel(juce::AudioProcessorValueTreeState& parametersToUse)
     : parameters(parametersToUse)
+    , scope(parametersToUse)
 {
+    addAndMakeVisible(scope);
     for (int i = 0; i < modulation::numModulators; ++i)
     {
         auto& slot = slots[static_cast<size_t>(i)];
@@ -233,7 +248,7 @@ ModPanel::ModPanel(juce::AudioProcessorValueTreeState& parametersToUse)
                   slot.unipolarAttachment);
         const char* envelopeIds[] = {ids::modEnvelopeAttack[i], ids::modEnvelopeDecay[i],
                                      ids::modEnvelopeSustain[i], ids::modEnvelopeRelease[i]};
-        const char* envelopeNames[] = {"A", "D", "S", "R"};
+        const char* envelopeNames[] = {"Attack", "Decay", "Sustain", "Release"};
         for (size_t k = 0; k < slot.envelope.size(); ++k)
         {
             slot.envelope[k] =
@@ -386,8 +401,27 @@ void ModPanel::showDepth(int route)
     juce::CallOutBox::launchAsynchronously(
         std::make_unique<DepthEditor>(parameters, route, (envelope ? "ENV " : "LFO ") + juce::String(source),
                                       destination.name, envelope ? colours::envelopes : colours::lfos,
-                                      groupColour(destination.group)),
+                                      groupColour(destination.group),
+                                      [safe = juce::Component::SafePointer<ModPanel>(this), route]
+                                      { return safe != nullptr ? safe->rangeText(route) : juce::String(); }),
         parent.getLocalArea(this, area), &parent);
+}
+
+juce::String ModPanel::rangeText(int route) const
+{
+    // "Cutoff 412 Hz to 2.1 kHz" for the tag dialog, by the same rules as the scope.
+    if (lastFrame == nullptr || routeValue(ids::routeSource, route) < 1)
+        return {};
+    const int slot = routeValue(ids::routeSource, route) - 1;
+    const int destination = routeValue(ids::routeTarget, route);
+    const float depth = depthOf(route);
+    const auto& modulator = lastFrame->effective.modulators[static_cast<size_t>(slot)];
+    const bool bothWays = modulator.type == modulation::Type::lfo && !modulator.lfo.unipolar;
+    const auto& units = scope.units();
+    const auto from = units.at(*lastFrame, destination, depth, bothWays ? -1.0f : 0.0f, -1.0f);
+    const auto to = units.at(*lastFrame, destination, depth, 1.0f, 1.0f);
+    return juce::String(modulation::destinationAt(destination).name) + "  " + from.text + " " + arrowRight() +
+           " " + to.text;
 }
 
 void ModPanel::showTargetMenu(int slot)
@@ -428,8 +462,24 @@ void ModPanel::showTargetMenu(int slot)
         });
 }
 
+int ModPanel::slotOf(int route) const
+{
+    return route < 0 ? -1 : routeValue(ids::routeSource, route) - 1;
+}
+
+void ModPanel::focus(int slot, int route)
+{
+    if (slot != focusedSlot || route != focusedRoute)
+    {
+        focusedSlot = slot;
+        focusedRoute = route;
+        repaint();
+    }
+}
+
 void ModPanel::refresh(const Frame& frame, bool animate)
 {
+    lastFrame = &frame;
     for (int i = 0; i < modulation::numModulators; ++i)
     {
         auto& slot = slots[static_cast<size_t>(i)];
@@ -451,6 +501,25 @@ void ModPanel::refresh(const Frame& frame, bool animate)
         layoutRows();
         repaint();
     }
+
+    // The scope follows the hovered tag, else the focused one, else the first modulator.
+    if (focusedSlot < 0 || typeOf(focusedSlot) == modulation::Type::off)
+    {
+        focusedSlot = -1;
+        for (int i = 0; i < modulation::numModulators && focusedSlot < 0; ++i)
+            if (typeOf(i) != modulation::Type::off)
+                focusedSlot = i;
+        focusedRoute = -1;
+    }
+    if (focusedRoute >= 0 && slotOf(focusedRoute) != focusedSlot)
+        focusedRoute = -1;
+    const int hovered = hoveredTag >= 0 && hoveredTag < static_cast<int>(tags.size())
+                            ? tags[static_cast<size_t>(hoveredTag)].route
+                            : -1;
+    if (hovered >= 0)
+        scope.show(frame, slotOf(hovered), hovered);
+    else
+        scope.show(frame, focusedSlot, focusedRoute);
 }
 
 void ModPanel::resized()
@@ -461,7 +530,10 @@ void ModPanel::resized()
 void ModPanel::layoutRows()
 {
     auto area = getLocalBounds().reduced(padding, 0);
-    area.removeFromTop(headerHeight);
+    // Header: + ADD on the right (v1.1.1), the title and count paint around it.
+    addButton.setBounds(area.removeFromTop(headerHeight).removeFromRight(150).withSizeKeepingCentre(150, 28));
+    scope.setBounds(area.removeFromBottom(area.getHeight() - rowHeight * modulation::numModulators - scopeGap)
+                        .withTrimmedBottom(12));
     tags.clear();
     int shown = 0;
     for (int i = 0; i < modulation::numModulators; ++i)
@@ -535,10 +607,8 @@ void ModPanel::layoutRows()
             tags.push_back(tag);
         }
     }
-    addButton.setVisible(shown < modulation::numModulators);
-    if (shown < modulation::numModulators)
-        addButton.setBounds(
-            area.removeFromTop(rowHeight).withSizeKeepingCentre(area.getWidth(), 30).withWidth(170));
+    addButton.setEnabled(shown < modulation::numModulators);
+    addButton.setVisible(true);
 }
 
 void ModPanel::paint(juce::Graphics& g)
@@ -554,6 +624,7 @@ void ModPanel::paint(juce::Graphics& g)
     int used = 0;
     for (int r = 0; r < modulation::numRoutes; ++r)
         used += (routeValue(ids::routeSource, r) > 0 && routeValue(ids::routeTarget, r) > 0) ? 1 : 0;
+    header.removeFromRight(160); // + ADD
     drawPanelLabel(g,
                    "LFOs and envelopes " + arrowRight() + " any knob" + separator() + juce::String(used) +
                        " of " + juce::String(modulation::numRoutes) + " connections",
@@ -569,6 +640,13 @@ void ModPanel::paint(juce::Graphics& g)
         const bool isEnvelope = typeOf(i) == modulation::Type::envelope;
         const auto badge = slot.badge.withSizeKeepingCentre(slot.badge.getWidth(), 28).toFloat();
         g.fillRect(badge);
+        if (i == focusedSlot) // the modulator the scope shows: a pointer to its left
+        {
+            juce::Path pointer;
+            pointer.addTriangle(badge.getX() - 9.0f, badge.getCentreY() - 5.0f, badge.getX() - 9.0f,
+                                badge.getCentreY() + 5.0f, badge.getX() - 3.0f, badge.getCentreY());
+            g.fillPath(pointer);
+        }
         g.setColour(isEnvelope ? colours::envelopes : colours::lfos);
         g.setFont(font(12.5f, true));
         g.drawText((isEnvelope ? "ENV " : "LFO ") + juce::String(i + 1), badge, juce::Justification::centred);
@@ -602,7 +680,8 @@ void ModPanel::paint(juce::Graphics& g)
         g.setColour(hovered && !hoveredClose ? fill.brighter(0.25f) : fill);
         g.fillRoundedRectangle(box, 4.0f);
         g.setColour(colours::ink);
-        g.drawRoundedRectangle(box.reduced(0.75f), 4.0f, 1.5f);
+        const bool inScope = tag.route == focusedRoute;
+        g.drawRoundedRectangle(box.reduced(inScope ? 1.25f : 0.75f), 4.0f, inScope ? 2.5f : 1.5f);
         // The short name; the x appears over the tag's right end while the mouse is on it.
         auto text =
             tag.bounds.withTrimmedLeft(6).withTrimmedRight(hovered ? closeWidth + 1 : 4).withTrimmedBottom(4);
@@ -637,7 +716,18 @@ void ModPanel::mouseDown(const juce::MouseEvent& e)
             if (tag.close.contains(position))
                 disconnect(tag.route);
             else
+            {
+                focus(slotOf(tag.route), tag.route);
                 showDepth(tag.route);
+            }
+            return;
+        }
+    // A click anywhere else on a row shows that modulator in the scope.
+    for (int i = 0; i < modulation::numModulators; ++i)
+        if (slots[static_cast<size_t>(i)].bounds.contains(position) &&
+            !slots[static_cast<size_t>(i)].add.contains(position))
+        {
+            focus(i, -1);
             return;
         }
     for (int i = 0; i < modulation::numModulators; ++i)

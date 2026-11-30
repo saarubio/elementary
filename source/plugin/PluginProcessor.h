@@ -61,6 +61,10 @@ public:
     int getGateStep() const noexcept { return gateStep.load(); }                     // -1 when off
     float getFilterEnvelopeNow() const noexcept { return filterEnvelopeNow.load(); } // -1: nothing sounds
     float getModulatorNow(int slot) const noexcept { return modulatorNow[static_cast<size_t>(slot)].load(); }
+    float getModulatorPhaseNow(int slot) const noexcept
+    {
+        return modulatorPhaseNow[static_cast<size_t>(slot)].load();
+    }
 
     // The on-screen wheels. Pitch -1..1 (springs back), mod 0..1. Sent to the engine as MIDI.
     void setScreenPitchWheel(float value) noexcept { screenPitch.store(value); }
@@ -96,7 +100,7 @@ private:
     std::atomic<bool> tempoFromHost{false};
     std::atomic<int> playStep{-1}, gateStep{-1};
     std::atomic<float> filterEnvelopeNow{-1.0f};
-    std::array<std::atomic<float>, modulation::numModulators> modulatorNow{};
+    std::array<std::atomic<float>, modulation::numModulators> modulatorNow{}, modulatorPhaseNow{};
     std::atomic<float> screenPitch{0.0f}, screenMod{-1.0f}; // -1: the mod wheel was never touched
     std::atomic<float> pitchWheelShown{0.0f}, modWheelShown{0.0f};
     float sentPitch = 0.0f, sentMod = -1.0f;
