@@ -2,6 +2,12 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.1.0-rc.3 (tag dialog readable in the standalone app)
+
+- Fix: in the standalone app the tag dialog drew dark with dark lettering (unreadable). It
+  hung from the app's own window, which does not wear Elementary's look; it now hangs from the
+  front panel (so it also scales with the window), and paints its own paper card underneath.
+
 ## v1.1.0-rc.2 (modulation: depth from the knob, smoothing, coloured tags)
 
 - **Depth always starts from the knob.** New LFOs swing one way (UNI on): with the knob at 50%,

@@ -137,6 +137,10 @@ public:
 
     void paint(juce::Graphics& g) override
     {
+        // Its own card underneath, so it reads on any callout background.
+        g.setColour(colours::paper);
+        g.fillRoundedRectangle(getLocalBounds().toFloat(), 4.0f);
+
         // Header: the modulator's badge, an arrow, the target in its section's colour.
         auto header = getLocalBounds().reduced(10, 8).removeFromTop(28);
         const auto sourceBox = header.removeFromLeft(textWidth(labelFont(11.5f), sourceName) + 20).toFloat();
@@ -354,11 +358,16 @@ void ModPanel::removeModulator(int slot)
 
 juce::Component& ModPanel::calloutParent()
 {
-    // The panel the whole interface hangs from (it carries the window's scale).
+    // The highest component that still wears Elementary's look: the front panel, which also
+    // carries the window's scale. (Not the top of the window: in the standalone app that is the
+    // app's own window, whose default look drew the callout dark - fixed in rc.3.)
     juce::Component* component = this;
-    while (component->getParentComponent() != nullptr &&
-           component->getParentComponent()->getParentComponent() != nullptr)
-        component = component->getParentComponent();
+    while (auto* parent = component->getParentComponent())
+    {
+        if (dynamic_cast<Theme*>(&parent->getLookAndFeel()) == nullptr)
+            break;
+        component = parent;
+    }
     return *component;
 }
 
