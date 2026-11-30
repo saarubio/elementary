@@ -38,11 +38,12 @@ ParameterBinding::ParameterBinding(juce::AudioProcessorValueTreeState& parameter
 
 std::uint8_t ParameterBinding::drivers() const noexcept
 {
-    return linkableId ? factors::driversOf(choices::Element::bassline, *linkableId) : std::uint8_t{0};
+    return linkableId ? factors::driversOf(element, *linkableId) : std::uint8_t{0};
 }
 
 float ParameterBinding::shownNormalised(const Frame& frame) const noexcept
 {
+    follow(frame);
     if (isLinked())
         return value->convertTo0to1(frame.derived[*linkableId]);
     return value->getValue();
@@ -50,6 +51,7 @@ float ParameterBinding::shownNormalised(const Frame& frame) const noexcept
 
 void ParameterBinding::beginEdit(const Frame& frame)
 {
+    follow(frame);
     if (isLinked())
         takeOver(frame);
     value->beginChangeGesture();
@@ -67,6 +69,7 @@ void ParameterBinding::endEdit()
 
 void ParameterBinding::takeOver(const Frame& frame)
 {
+    follow(frame);
     if (!isLinked())
         return;
     // One gesture: copy what is heard into the parameter, then switch the link off.
@@ -215,7 +218,11 @@ juce::String Knob::driverNames(const Frame& frame) const
 void Knob::refresh(const Frame& frame, bool animate)
 {
     lastFrame = &frame;
+    bindingState.follow(frame);
     const bool linked = bindingState.isLinked();
+    // A knob this element's Factors do not drive is simply yours: no link mark (v1.2).
+    if (linkButton != nullptr)
+        linkButton->setVisible(bindingState.drivers() != 0);
 
     // A host lane moving a linked knob is ignored: say so for a moment.
     const float parameterValue = bindingState.parameter().getValue();
@@ -503,7 +510,10 @@ void Menu::toggleLink()
 void Menu::refresh(const Frame& frame)
 {
     lastFrame = &frame;
+    bindingState.follow(frame);
     const bool linked = bindingState.isLinked();
+    if (linkButton != nullptr)
+        linkButton->setVisible(bindingState.drivers() != 0);
     const auto index =
         juce::roundToInt(bindingState.parameter().convertFrom0to1(bindingState.shownNormalised(frame)));
     if (index != box.getSelectedItemIndex())

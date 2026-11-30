@@ -19,13 +19,15 @@ class ParameterSnapshot
 public:
     explicit ParameterSnapshot(juce::AudioProcessorValueTreeState& parameters);
 
-    void read(dsp::EngineSettings& settings, double bpm) const noexcept;
+    void read(dsp::EngineSettings& settings, double bpm, double ppq = 0.0) const noexcept;
 
-    factors::Inputs factorInputs(double bpm) const noexcept;
-    bool isLinked(factors::Linkable linkable) const noexcept;
+    factors::Inputs factorInputs(double bpm, double ppq = 0.0) const noexcept;
+    bool isLinked(factors::Linkable linkable) const noexcept; // the switch alone
+    // Linked and driven by the current element's Factors (v1.2): only then do they set it.
+    bool isFactorDriven(factors::Linkable linkable) const noexcept;
 
 private:
-    void applyFactors(dsp::EngineSettings& settings, double bpm) const noexcept;
+    void applyFactors(dsp::EngineSettings& settings, double bpm, double ppq) const noexcept;
 
     using Value = const std::atomic<float>*;
 

@@ -40,7 +40,7 @@ SeqEditor::SeqEditor(juce::AudioProcessorValueTreeState& parameters, patterns::P
     resetButton.setTooltip("Bring back this genre's factory pattern for this slot");
     resetButton.onClick = [this]
     {
-        bank.reset(genre, slot);
+        bank.reset(element, genre, slot);
         changed();
     };
     closeButton.onClick = [this]
@@ -78,12 +78,14 @@ void SeqEditor::changed()
 void SeqEditor::refresh(const Frame& frame)
 {
     const int newGenre = static_cast<int>(frame.effective.genre);
+    const int newElement = static_cast<int>(frame.effective.element);
     const bool thisSlotPlays =
         static_cast<int>(frame.effective.play.pattern) == static_cast<int>(choices::PlayPattern::seqA) + slot;
     const int newStep = thisSlotPlays ? frame.playStep : -1;
-    if (newGenre != genre || newStep != playStep)
+    if (newGenre != genre || newElement != element || newStep != playStep)
     {
         genre = newGenre;
+        element = newElement;
         playStep = newStep;
         repaint();
     }
@@ -159,7 +161,7 @@ void SeqEditor::mouseDown(const juce::MouseEvent& e)
     const auto hit = hitAt(e.getPosition());
     if (hit.lane == Lane::none)
         return;
-    auto step = bank.step(genre, slot, hit.step);
+    auto step = bank.step(element, genre, slot, hit.step);
     if (hit.lane == Lane::notes)
     {
         // The lit cell again: a rest. Anywhere else: the note goes there.
@@ -179,7 +181,7 @@ void SeqEditor::mouseDown(const juce::MouseEvent& e)
     {
         return; // a rest has no accent or slide
     }
-    bank.setStep(genre, slot, hit.step, step);
+    bank.setStep(element, genre, slot, hit.step, step);
     changed();
 }
 
@@ -190,14 +192,14 @@ void SeqEditor::mouseDrag(const juce::MouseEvent& e)
     const auto hit = hitAt(e.getPosition());
     if (hit.lane != Lane::notes)
         return;
-    auto step = bank.step(genre, slot, hit.step);
+    auto step = bank.step(element, genre, slot, hit.step);
     const bool on = !paintingRests;
     if (step.on == on && (!on || step.semitones == hit.semitones))
         return;
     step.on = on;
     if (on)
         step.semitones = static_cast<std::int8_t>(hit.semitones);
-    bank.setStep(genre, slot, hit.step, step);
+    bank.setStep(element, genre, slot, hit.step, step);
     changed();
 }
 
@@ -218,8 +220,8 @@ void SeqEditor::paint(juce::Graphics& g)
     g.setColour(colours::panel);
     g.setFont(labelFont(11.5f));
     g.drawText("PATTERN EDITOR", tag, juce::Justification::centred);
-    const auto& factory = patterns::PatternBank::factoryPattern(genre, slot);
-    const bool edited = bank.isEdited(genre, slot);
+    const auto& factory = patterns::PatternBank::factoryPattern(element, genre, slot);
+    const bool edited = bank.isEdited(element, genre, slot);
     auto info = header.withTrimmedLeft(190 + 3 * 44 + 18).withTrimmedRight(190);
     drawPanelLabel(g,
                    "SEQ " + juce::String::charToString(static_cast<juce::juce_wchar>('A' + slot)) +
@@ -266,7 +268,7 @@ void SeqEditor::paint(juce::Graphics& g)
     // The steps: a note block, its slide into the next, rests as a dash on the root line.
     for (int step = 0; step < patterns::numSteps; ++step)
     {
-        const auto s = bank.step(genre, slot, step);
+        const auto s = bank.step(element, genre, slot, step);
         if (!s.on)
         {
             g.setColour(colours::lcdInk.withAlpha(0.35f));
@@ -280,7 +282,7 @@ void SeqEditor::paint(juce::Graphics& g)
         g.fillRect(block);
         if (s.slide && step + 1 < patterns::numSteps)
         {
-            const auto next = bank.step(genre, slot, step + 1);
+            const auto next = bank.step(element, genre, slot, step + 1);
             const float y2 =
                 next.on ? cell(step + 1, juce::jlimit(lowest, highest, static_cast<int>(next.semitones)))
                               .getCentreY()
@@ -296,7 +298,7 @@ void SeqEditor::paint(juce::Graphics& g)
                    juce::Justification::centredRight, 9.5f);
     for (int step = 0; step < patterns::numSteps; ++step)
     {
-        const auto s = bank.step(genre, slot, step);
+        const auto s = bank.step(element, genre, slot, step);
         for (const auto lane : {Lane::accent, Lane::slide})
         {
             const auto box = toggle(lane, step);

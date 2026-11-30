@@ -167,11 +167,12 @@ void FrontPanel::timerCallback()
     // One frame, computed exactly as the audio thread computes the sound.
     const auto& snapshot = processor.getSnapshot();
     const double bpm = processor.getCurrentBpm();
-    frame.inputs = snapshot.factorInputs(bpm);
+    const double ppq = processor.getCurrentPpq();
+    frame.inputs = snapshot.factorInputs(bpm, ppq);
     frame.derived = factors::evaluate(frame.inputs);
-    snapshot.read(frame.effective, bpm);
+    snapshot.read(frame.effective, bpm, ppq);
     for (int i = 0; i < factors::numLinkables; ++i)
-        frame.linked[static_cast<size_t>(i)] = snapshot.isLinked(factors::linkableAt(i));
+        frame.linked[static_cast<size_t>(i)] = snapshot.isFactorDriven(factors::linkableAt(i));
     frame.playStep = processor.getPlayStep();
     frame.gateStep = processor.getGateStep();
     frame.filterEnvelopeNow = processor.getFilterEnvelopeNow();
@@ -197,6 +198,11 @@ void FrontPanel::timerCallback()
 #endif
 
     presetBar.setCharacter(factors::describe(frame.inputs));
+    if (static_cast<int>(frame.inputs.element) != shownElement) // a tab, a preset, automation
+    {
+        shownElement = static_cast<int>(frame.inputs.element);
+        repaint(headerArea);
+    }
     presetBar.refresh();
 }
 
@@ -243,7 +249,8 @@ void FrontPanel::paint(juce::Graphics& g)
     {
         auto tab = header.removeFromLeft(115).withSizeKeepingCentre(108, 52).toFloat();
         tabAreas[static_cast<size_t>(i)] = tab.toNearestInt();
-        const bool active = i == 0; // Acid, Lead and Pad arrive in later versions
+        const bool active = i == static_cast<int>(frame.inputs.element);
+        const bool available = i <= static_cast<int>(choices::Element::acid); // Lead and Pad come later
         g.setColour(active ? colours::ink : colours::paper);
         g.fillRect(tab);
         drawFrame(g, tab);
@@ -251,7 +258,7 @@ void FrontPanel::paint(juce::Graphics& g)
                 juce::Rectangle<float>(10.0f, 10.0f).withPosition(tab.getRight() - 18.0f, tab.getY() + 8.0f),
                 active, colours::factors[0]);
         auto text = tab.reduced(12.0f, 7.0f);
-        g.setColour(active ? colours::panel : colours::ink.withAlpha(0.55f));
+        g.setColour(active ? colours::panel : colours::ink.withAlpha(available ? 1.0f : 0.45f));
         g.setFont(labelFont(13.0f));
         g.drawText(elementTabs[i].name, text.removeFromTop(text.getHeight() / 2),
                    juce::Justification::bottomLeft);
@@ -279,12 +286,26 @@ void FrontPanel::paint(juce::Graphics& g)
 juce::String FrontPanel::getTooltip()
 {
     const auto mouse = getMouseXYRelative();
-    const char* tips[] = {"Bassline: the five Factors shape a rolling bass", "Acid arrives in v1.2",
+    const char* tips[] = {"Bassline: the five Factors shape a rolling bass",
+                          "Acid: a 303 line, shaped by Squelch, Accent, Slide, Dirt and Evolve",
                           "Lead arrives in v1.3", "Pad arrives in v1.4"};
     for (size_t i = 0; i < tabAreas.size(); ++i)
         if (tabAreas[i].contains(mouse))
             return tips[i];
     return {};
+}
+
+void FrontPanel::mouseDown(const juce::MouseEvent& e)
+{
+    // The element tabs (v1.2): Bassline and Acid. Each keeps its own sound, saved in the project.
+    for (int i = 0; i <= static_cast<int>(choices::Element::acid); ++i)
+        if (tabAreas[static_cast<size_t>(i)].contains(e.getPosition()))
+        {
+            presetManager.switchElement(static_cast<choices::Element>(i));
+            repaint(headerArea);
+            repaint(presetArea);
+            return;
+        }
 }
 
 bool FrontPanel::keyPressed(const juce::KeyPress& key)

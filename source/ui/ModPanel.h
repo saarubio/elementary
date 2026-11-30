@@ -48,8 +48,7 @@ private:
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> retriggerAttachment,
             unipolarAttachment;
         std::array<std::unique_ptr<Knob>, 4> envelope; // attack, decay, sustain, release
-        juce::TextButton remove;
-        juce::Rectangle<int> bounds, badge, tags, add;
+        juce::Rectangle<int> bounds, badge, tags, add, removeArea;
     };
     struct Tag
     {

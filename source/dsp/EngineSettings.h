@@ -74,7 +74,8 @@ struct PlaySettings
     bool latch = false;
     float length = 0.6f; // of a step
     float swing = 0.0f;
-    int arpOctaves = 1; // 1..3
+    int arpOctaves = 1;    // 1..3
+    float slideUse = 1.0f; // v1.2: share of a SEQ pattern's slides that play (Acid's Slide)
 };
 
 struct EngineSettings
@@ -139,6 +140,9 @@ struct EngineSettings
     // Set by the Factors (always applied, not linkable)
     float factorTrimDb = 0.0f; // loudness compensation
     float driftCents = 0.0f;   // random pitch offset per note: classic production
+    float accentSweep = 0.0f;  // v1.2: Acid's accent sweep, chained accents ramp up (0 = off)
+    float evolveCutoff = 0.0f; // v1.2: Acid's Evolve on the cutoff and the filter decay (0 = off)
+    float evolveDecay = 0.0f;
 };
 
 // Where we are in musical time at the start of a block.

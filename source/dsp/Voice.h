@@ -127,6 +127,7 @@ public:
     bool sustained = false; // released while the sustain pedal was down
     juce::uint32 age = 0;
     float velocity = 1.0f;
+    float accentSweep = 0.0f; // v1.2: extra filter envelope depth from chained accents (Acid)
 
     void prepare(double newSampleRate, juce::uint32 seed)
     {
@@ -244,8 +245,16 @@ public:
         const bool glides = s.glideMs > 0.5f && s.voiceMode != choices::VoiceMode::poly;
         const float glideCoefficient =
             glides ? static_cast<float>(1.0 - std::exp(-1.0 / (s.glideMs * 0.001 * sampleRate))) : 1.0f;
-        const float accentScale = 1.0f - s.accent + s.accent * velocity;
-        const float level = 0.2f * (0.35f + 0.65f * velocity);
+        // Bassline: velocity shapes level and envelope depth, Accent scales the envelope part.
+        // Acid (v1.2), as on a 303: Accent owns the whole difference. At zero an accented step
+        // sounds like any other; up full it hits about 4 dB louder with a much deeper sweep,
+        // plus the sweep of accents in a row.
+        const bool acid = s.element == choices::Element::acid;
+        const float accented = juce::jlimit(0.0f, 1.0f, (velocity - 0.8f) / 0.2f);
+        const float accentScale = acid ? 0.75f + 0.85f * s.accent * accented + accentSweep
+                                       : 1.0f - s.accent + s.accent * velocity + accentSweep;
+        const float level =
+            acid ? 0.16f * (1.0f + 0.6f * s.accent * accented) : 0.2f * (0.35f + 0.65f * velocity);
         const float maxCutoff = static_cast<float>(sampleRate * 0.45);
         const auto invSampleRate = static_cast<float>(1.0 / sampleRate);
 

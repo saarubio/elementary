@@ -117,7 +117,9 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     if (!hostPlaying)
         transport.ppqAtStart = freeRunningPpq;
 
-    snapshot.read(settings, transport.bpm); // after the tempo: Slide is tempo-synced
+    // After the tempo (Slide is tempo-synced) and the position (Acid's Evolve follows the song).
+    snapshot.read(settings, transport.bpm, transport.ppqAtStart);
+    currentPpq.store(transport.ppqAtStart);
 
     // The play strip turns held keys into its pattern before the engine hears them.
     patternPlayer.process(midi, patternMidi, numSamples, transport, settings);

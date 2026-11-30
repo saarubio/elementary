@@ -71,6 +71,12 @@ const char* parameterIdFor(Linkable linkable) noexcept
         return ids::voiceMode;
     case Linkable::mobile:
         return ids::mobileAmount;
+    case Linkable::accent:
+        return ids::filterAccent;
+    case Linkable::driveAmount:
+        return ids::driveAmount;
+    case Linkable::delayMix:
+        return ids::delayMix;
     case Linkable::count:
         break;
     }
@@ -90,19 +96,119 @@ const juce::String& linkIdFor(Linkable linkable)
     return table[static_cast<size_t>(linkable)];
 }
 
-const std::array<FactorInfo, numFactors>& infoFor(choices::Element) noexcept
+const std::array<FactorInfo, numFactors>& infoFor(choices::Element element) noexcept
 {
-    // Acid, Lead and Pad get their own Factors in v1.1 to v1.3.
+    // Lead and Pad get their own Factors later; until then they show Bassline's.
     static const std::array<FactorInfo, numFactors> bassline{{{"Punch", "pluck and click"},
                                                               {"Sub", "low-end weight"},
                                                               {"Slide", "legato glide"},
                                                               {"Production", "classic to modern"},
                                                               {"Mobile", "phone translation"}}};
-    return bassline;
+    static const std::array<FactorInfo, numFactors> acid{{{"Squelch", "muted to screaming"},
+                                                          {"Accent", "flat to jumping"},
+                                                          {"Slide", "staccato to gliding"},
+                                                          {"Dirt", "clean to overdriven"},
+                                                          {"Evolve", "fixed to wandering"}}};
+    return element == choices::Element::acid ? acid : bassline;
 }
 
-std::uint8_t driversOf(choices::Element, Linkable linkable) noexcept
+namespace
 {
+
+// Acid's Factors (v1.2), as bit masks.
+constexpr std::uint8_t squelch = 1u << 0;
+constexpr std::uint8_t accentFactor = 1u << 1;
+constexpr std::uint8_t acidSlide = 1u << 2;
+constexpr std::uint8_t dirt = 1u << 3;
+constexpr std::uint8_t evolve = 1u << 4;
+
+std::uint8_t acidDriversOf(Linkable linkable) noexcept
+{
+    switch (linkable)
+    {
+    case Linkable::cutoff:
+        return squelch | evolve;
+    case Linkable::resonance:
+    case Linkable::envAmount:
+        return squelch;
+    case Linkable::filterEnvDecay:
+        return evolve;
+    case Linkable::accent:
+        return accentFactor;
+    case Linkable::release:
+    case Linkable::glide:
+    case Linkable::voiceMode:
+        return acidSlide;
+    case Linkable::filterDrive:
+    case Linkable::driveAmount:
+    case Linkable::delayMix:
+        return dirt;
+    // The amp envelope, sub, mobile and filter sustain are the Acid sound's own (its Init).
+    case Linkable::attack:
+    case Linkable::decay:
+    case Linkable::sustain:
+    case Linkable::filterEnvSustain:
+    case Linkable::subLevel:
+    case Linkable::mobile:
+    case Linkable::count:
+        break;
+    }
+    return 0;
+}
+
+Derived evaluateAcid(const Inputs& in) noexcept
+{
+    const float q = juce::jlimit(0.0f, 1.0f, in.factors[0]);  // Squelch
+    const float a = juce::jlimit(0.0f, 1.0f, in.factors[1]);  // Accent
+    const float sl = juce::jlimit(0.0f, 1.0f, in.factors[2]); // Slide
+    const float d = juce::jlimit(0.0f, 1.0f, in.factors[3]);  // Dirt
+    const float e = juce::jlimit(0.0f, 1.0f, in.factors[4]);  // Evolve
+    const auto voicing = voicingFor(in.genre);
+    const auto sixteenthMs = static_cast<float>(15000.0 / juce::jmax(40.0, in.bpm));
+
+    Derived out;
+    auto set = [&out](Linkable l, float v) { out.values[static_cast<size_t>(l)] = v; };
+
+    // Evolve: the engine moves cutoff and decay along the song (evolveOctaves), on the same grid
+    // as knob modulation, so an export plays exactly what was heard. Here only its amount.
+    out.evolve = e;
+
+    // Squelch: resonance (classic near two-thirds) and envelope depth rise, the cutoff comes down
+    // so the sweep does the talking. The genre's voicing brightens or darkens the whole line.
+    const float baseCutoff = 6.0f * voicing.baseCutoffHz; // 720 Hz in Goa
+    set(Linkable::cutoff, juce::jlimit(20.0f, 20000.0f, baseCutoff * std::exp2(-1.6f * q)));
+    set(Linkable::resonance, 0.22f + 0.62f * q);
+    set(Linkable::envAmount, 0.30f + 0.62f * q);
+    set(Linkable::filterEnvDecay, juce::jlimit(30.0f, 3000.0f, 240.0f * voicing.decayScale));
+
+    // Accent: how hard accented steps hit the filter and the level; the sweep ramps chained accents.
+    set(Linkable::accent, 0.10f + 0.85f * a);
+    out.accentSweep = a;
+
+    // Slide: glide time (a share of a 16th, so it scales with tempo), legato above zero, and how
+    // many of the pattern's slides play: none at zero, all of them from about 80% up.
+    set(Linkable::glide, (0.25f + 0.55f * sl) * sixteenthMs);
+    set(Linkable::voiceMode,
+        static_cast<float>(sl > 0.05f ? choices::VoiceMode::legato : choices::VoiceMode::mono));
+    set(Linkable::release, 25.0f + 60.0f * sl);
+    out.slideUse = juce::jlimit(0.0f, 1.0f, sl * 1.25f);
+
+    // Dirt: the drive after the filter, a little into the filter, a touch of delay.
+    set(Linkable::driveAmount, 0.05f + 0.75f * d);
+    set(Linkable::filterDrive, 0.05f + 0.35f * d);
+    set(Linkable::delayMix, 0.22f * d);
+
+    out.trimDb = -2.5f * (q - 0.5f) - 3.0f * (d - 0.5f) - 1.0f * (a - 0.5f);
+    out.driftCents = 1.5f; // a 303 holds its tune well
+    return out;
+}
+
+} // namespace
+
+std::uint8_t driversOf(choices::Element element, Linkable linkable) noexcept
+{
+    if (element == choices::Element::acid)
+        return acidDriversOf(linkable);
     switch (linkable)
     {
     case Linkable::cutoff:
@@ -125,14 +231,36 @@ std::uint8_t driversOf(choices::Element, Linkable linkable) noexcept
         return sub | mobile;
     case Linkable::mobile:
         return mobile;
+    case Linkable::accent: // v1.2: Bassline's Factors leave these alone
+    case Linkable::driveAmount:
+    case Linkable::delayMix:
     case Linkable::count:
         break;
     }
     return 0;
 }
 
+float evolveOctaves(double ppq, float evolve, int which) noexcept
+{
+    // A slow, smooth wander between -1 and 1 along the song (two sines whose periods never line
+    // up) over 8 to 32 bars, faster as Evolve rises: up to about an octave of cutoff (which 0)
+    // and a doubling of decay (which 1) at full. A function of the song position alone.
+    if (evolve <= 0.0f)
+        return 0.0f;
+    const double period = (32.0 - 24.0 * evolve) * (which == 0 ? 1.0 : 1.3);
+    const double offset = which == 0 ? 0.0 : 0.21;
+    const double bars = ppq / 4.0;
+    const auto w = static_cast<float>(
+        0.6 * std::sin(juce::MathConstants<double>::twoPi * (bars / period + offset)) +
+        0.4 * std::sin(juce::MathConstants<double>::twoPi * (bars / (period * 1.618) + 0.37 + offset)));
+    return evolve * (which == 0 ? 1.1f : 0.9f) * w;
+}
+
 Derived evaluate(const Inputs& in) noexcept
 {
+    if (in.element == choices::Element::acid)
+        return evaluateAcid(in);
+
     const float p = juce::jlimit(0.0f, 1.0f, in.factors[0]);  // Punch
     const float s = juce::jlimit(0.0f, 1.0f, in.factors[1]);  // Sub
     const float sl = juce::jlimit(0.0f, 1.0f, in.factors[2]); // Slide
@@ -177,6 +305,29 @@ Derived evaluate(const Inputs& in) noexcept
 
 juce::String describe(const Inputs& in)
 {
+    if (in.element == choices::Element::acid)
+    {
+        const float q = in.factors[0], a = in.factors[1], sl = in.factors[2], d = in.factors[3];
+        const juce::String squelchWord = q > 0.6f ? "Squelchy" : q < 0.35f ? "Muted" : "Rubbery";
+        const juce::String accentWord = a > 0.6f ? ", jumping" : a < 0.3f ? ", even" : ", accented";
+        juce::String genreWords;
+        switch (in.genre)
+        {
+        case choices::Genre::goa:
+            genreWords = " Goa acid";
+            break;
+        case choices::Genre::melodicTechno:
+            genreWords = " techno acid";
+            break;
+        case choices::Genre::trance:
+            genreWords = " trance acid";
+            break;
+        }
+        const juce::String slideWord = sl > 0.6f ? ", gliding" : sl < 0.1f ? ", staccato" : "";
+        const juce::String dirtWord = d > 0.6f ? ", overdriven" : "";
+        return squelchWord + accentWord + genreWords + slideWord + dirtWord;
+    }
+
     const float p = in.factors[0];
     const float pr = in.factors[3];
     const juce::String punchWord = p > 0.6f ? "Tight, clicky" : p < 0.35f ? "Round, soft" : "Punchy";

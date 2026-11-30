@@ -55,7 +55,10 @@ public:
     std::uint8_t drivers() const noexcept; // Factor bit mask, 0 when not Factor-driven
 
     bool isLinkable() const noexcept { return link != nullptr; }
-    bool isLinked() const noexcept { return link != nullptr && link->get(); }
+    // Linked: the switch is on and the current element's Factors drive this knob (v1.2). The
+    // element comes from the last frame this binding saw (every refresh passes one).
+    bool isLinked() const noexcept { return link != nullptr && link->get() && drivers() != 0; }
+    void follow(const Frame& frame) const noexcept { element = frame.inputs.element; }
 
     // 0..1 position to show: the Factor value when linked, the parameter otherwise.
     float shownNormalised(const Frame& frame) const noexcept;
@@ -72,6 +75,7 @@ private:
     juce::RangedAudioParameter* value = nullptr;
     juce::AudioParameterBool* link = nullptr;
     std::optional<factors::Linkable> linkableId;
+    mutable choices::Element element = choices::Element::bassline;
 };
 
 // The link toggle. Icon look (Shape strip): a round chain button, filled blue when

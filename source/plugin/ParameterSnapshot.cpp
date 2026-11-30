@@ -141,7 +141,7 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     filterCurve = get(ids::filterEnvCurve);
 }
 
-factors::Inputs ParameterSnapshot::factorInputs(double bpm) const noexcept
+factors::Inputs ParameterSnapshot::factorInputs(double bpm, double ppq) const noexcept
 {
     factors::Inputs inputs;
     inputs.element = asEnum<choices::Element>(element);
@@ -149,6 +149,7 @@ factors::Inputs ParameterSnapshot::factorInputs(double bpm) const noexcept
     for (size_t i = 0; i < factorValues.size(); ++i)
         inputs.factors[i] = asFloat(factorValues[i]) / 100.0f;
     inputs.bpm = bpm;
+    inputs.ppq = ppq;
     return inputs;
 }
 
@@ -157,7 +158,12 @@ bool ParameterSnapshot::isLinked(factors::Linkable linkable) const noexcept
     return linkValues[static_cast<size_t>(linkable)]->load() >= 0.5f;
 }
 
-void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm) const noexcept
+bool ParameterSnapshot::isFactorDriven(factors::Linkable linkable) const noexcept
+{
+    return isLinked(linkable) && factors::driversOf(asEnum<choices::Element>(element), linkable) != 0;
+}
+
+void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) const noexcept
 {
     using namespace choices;
 
@@ -282,18 +288,19 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm) const noexcept
     for (size_t i = 0; i < gateLevels.size(); ++i)
         s.gate.levels[i] = static_cast<std::uint8_t>(juce::jlimit(0, 2, asInt(gateLevels[i])));
 
-    applyFactors(s, bpm);
+    applyFactors(s, bpm, ppq);
 }
 
-void ParameterSnapshot::applyFactors(dsp::EngineSettings& s, double bpm) const noexcept
+void ParameterSnapshot::applyFactors(dsp::EngineSettings& s, double bpm, double ppq) const noexcept
 {
     using factors::Linkable;
-    const auto derived = factors::evaluate(factorInputs(bpm));
+    const auto derived = factors::evaluate(factorInputs(bpm, ppq));
 
-    // The Link switch alone decides the owner: linked = Factors, unlinked = the user's value.
+    // The Link switch decides the owner: linked = Factors, unlinked = the user's value. A knob the
+    // current element's Factors do not drive keeps the user's value either way (v1.2).
     auto take = [this, &derived](Linkable linkable, float& field)
     {
-        if (isLinked(linkable))
+        if (isFactorDriven(linkable))
             field = derived[linkable];
     };
     take(Linkable::cutoff, s.cutoffHz);
@@ -309,7 +316,10 @@ void ParameterSnapshot::applyFactors(dsp::EngineSettings& s, double bpm) const n
     take(Linkable::subLevel, s.subLevel);
     take(Linkable::glide, s.glideMs);
     take(Linkable::mobile, s.mobileAmount);
-    if (isLinked(Linkable::voiceMode))
+    take(Linkable::accent, s.accent);
+    take(Linkable::driveAmount, s.driveAmount);
+    take(Linkable::delayMix, s.delayMix);
+    if (isFactorDriven(Linkable::voiceMode))
         s.voiceMode = static_cast<choices::VoiceMode>(juce::roundToInt(derived[Linkable::voiceMode]));
 
     // With every link off the Factors do nothing at all: fully manual, and a project
@@ -319,6 +329,10 @@ void ParameterSnapshot::applyFactors(dsp::EngineSettings& s, double bpm) const n
         anyLinked = anyLinked || isLinked(factors::linkableAt(i));
     s.factorTrimDb = anyLinked ? derived.trimDb : 0.0f;
     s.driftCents = anyLinked ? derived.driftCents : 0.0f;
+    s.accentSweep = anyLinked ? derived.accentSweep : 0.0f;
+    s.play.slideUse = anyLinked ? derived.slideUse : 1.0f;
+    s.evolveCutoff = isFactorDriven(Linkable::cutoff) ? derived.evolve : 0.0f;
+    s.evolveDecay = isFactorDriven(Linkable::filterEnvDecay) ? derived.evolve : 0.0f;
 }
 
 } // namespace elementary

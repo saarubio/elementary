@@ -4,9 +4,8 @@ A synth built around musical roles instead of presets. Pick an element
 (Bassline, Acid, Lead, Pad), shape it with five high-level Factors, and open
 the full synth only when you want to.
 
-Status: **v1.1.0 release candidate** (modulation everywhere: up to four LFOs and envelopes,
-eight connections to any knob; on top of v1.0's finished Bassline, resizable window and your own
-presets; Acid, Lead and Pad follow from v1.2). Five Bassline
+Status: **v1.2 release candidate** (Bassline and Acid, each with its five Factors and patterns;
+modulation everywhere with a scope; your own presets; Lead and Pad follow from v1.3). Five Bassline
 Factors drive the Shape knobs and more; the Synth view shows the whole synth as a signal flow with a trance gate;
 the play strip plays hand-made SEQ and ARP patterns from the key you hold.
 

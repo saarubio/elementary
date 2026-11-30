@@ -74,6 +74,7 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
     // v1.1: with routes on knobs, chunks follow a fixed grid in song time (not the host's
     // blocks), so real time and an offline export move the knobs at the same moments.
     const bool onGrid =
+        settings.evolveCutoff > 0.0f || settings.evolveDecay > 0.0f ||
         std::any_of(settings.routes.begin(), settings.routes.end(),
                     [](const RouteSettings& r) {
                         return r.isActive() &&
@@ -98,7 +99,8 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
         computeModulation(length, ppqAtChunk, ppqPerSample, settings, midi, chunkStart);
 
         // Knobs moved by routes: this chunk plays a copy of the settings with them applied.
-        const EngineSettings& now = applyChunkModulation(length, settings) ? chunkSettings : settings;
+        const EngineSettings& now =
+            applyChunkModulation(length, ppqAtChunk, settings) ? chunkSettings : settings;
         voices.update(now);
 
         VoiceContext context;
@@ -320,13 +322,28 @@ void Engine::computeModulation(int length, double ppqAtChunk, double ppqPerSampl
     }
 }
 
-bool Engine::applyChunkModulation(int length, const EngineSettings& settings) noexcept
+bool Engine::applyChunkModulation(int length, double ppqAtChunk, const EngineSettings& settings) noexcept
 {
+    // Acid's Evolve (v1.2): cutoff and filter decay drift with the song, held for each grid cell.
+    if (newCell)
+    {
+        evolveCell[0] = factors::evolveOctaves(ppqAtChunk, settings.evolveCutoff, 0);
+        evolveCell[1] = factors::evolveOctaves(ppqAtChunk, settings.evolveDecay, 1);
+    }
+    bool evolved = false;
+    if (settings.evolveCutoff > 0.0f || settings.evolveDecay > 0.0f)
+    {
+        chunkSettings = settings;
+        chunkSettings.cutoffHz = juce::jlimit(20.0f, 20000.0f, settings.cutoffHz * std::exp2(evolveCell[0]));
+        chunkSettings.filterDecayMs =
+            juce::jlimit(5.0f, 10000.0f, settings.filterDecayMs * std::exp2(evolveCell[1]));
+        evolved = true;
+    }
     // The knob routes: the modulator's value at the start of the grid cell, as a share of the
     // knob's own travel, added to where the knob stands (after the Factors), then clamped. A cell
     // the host's block boundary cut in two keeps the value its first part took.
     juce::ignoreUnused(length);
-    bool copied = false;
+    bool copied = evolved;
     for (size_t r = 0; r < settings.routes.size(); ++r)
     {
         const auto& route = settings.routes[r];

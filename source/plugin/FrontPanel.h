@@ -41,7 +41,8 @@ public:
     // Space in the standalone app stops a latched pattern. In a DAW every key the plugin
     // does not use goes back to the host, so Cubase keeps its space = play/stop.
     bool keyPressed(const juce::KeyPress& key) override;
-    juce::String getTooltip() override; // the element tabs say when they arrive
+    void mouseDown(const juce::MouseEvent& e) override; // the element tabs
+    juce::String getTooltip() override;                 // the element tabs say when they arrive
 
 private:
     void timerCallback() override;
@@ -80,6 +81,7 @@ private:
     View view = View::perform;
     juce::Rectangle<int> headerArea, presetArea, presetDisplay, contentArea, playArea, keysCaption;
     std::array<juce::Rectangle<int>, 4> tabAreas;
+    int shownElement = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FrontPanel)
 };

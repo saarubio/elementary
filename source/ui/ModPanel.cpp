@@ -14,11 +14,35 @@ constexpr int scopeGap = 8;
 constexpr int badgeWidth = 46;
 constexpr int controlsWidth = 298;
 constexpr int tagHeight = 26;
-constexpr int closeWidth = 15;
+constexpr int closeWidth = 16;
 
-juce::String times()
+// A cross of two strokes; upright it is the +.
+void drawCross(juce::Graphics& g, juce::Point<float> centre, float half, float thickness, juce::Colour colour,
+               bool upright = false)
 {
-    return juce::String::fromUTF8("\xc3\x97");
+    g.setColour(colour);
+    juce::Path cross;
+    if (upright)
+    {
+        cross.addLineSegment({centre.x - half, centre.y, centre.x + half, centre.y}, thickness);
+        cross.addLineSegment({centre.x, centre.y - half, centre.x, centre.y + half}, thickness);
+    }
+    else
+    {
+        const float d = half * 0.8f;
+        cross.addLineSegment({centre.x - d, centre.y - d, centre.x + d, centre.y + d}, thickness);
+        cross.addLineSegment({centre.x - d, centre.y + d, centre.x + d, centre.y - d}, thickness);
+    }
+    g.fillPath(cross);
+}
+
+void drawSquareButton(juce::Graphics& g, juce::Rectangle<float> area, bool isCross)
+{
+    g.setColour(colours::paper);
+    g.fillRect(area);
+    g.setColour(colours::ink);
+    g.drawRect(area, 1.5f);
+    drawCross(g, area.getCentre(), 6.0f, 2.0f, colours::ink, !isCross);
 }
 
 juce::String depthText(float depth)
@@ -240,11 +264,6 @@ ModPanel::ModPanel(juce::AudioProcessorValueTreeState& parametersToUse)
         addChildComponent(*slot.shape);
         addChildComponent(*slot.rate);
         addChildComponent(*slot.phase);
-
-        slot.remove.setButtonText(times());
-        slot.remove.setTooltip("Remove this modulator and its targets");
-        slot.remove.onClick = [this, i] { removeModulator(i); };
-        addChildComponent(slot.remove);
     }
     addButton.setTooltip("Add an LFO or an envelope (up to four)");
     addButton.onClick = [this]
@@ -529,10 +548,9 @@ void ModPanel::layoutRows()
             c->setVisible(isLfo);
         for (auto& knob : slot.envelope)
             knob->setVisible(isEnvelope);
-        slot.remove.setVisible(isLfo || isEnvelope);
         if (!(isLfo || isEnvelope))
         {
-            slot.bounds = slot.badge = slot.tags = slot.add = {};
+            slot.bounds = slot.badge = slot.tags = slot.add = slot.removeArea = {};
             continue;
         }
 
@@ -541,7 +559,7 @@ void ModPanel::layoutRows()
         auto line = slot.bounds.withSizeKeepingCentre(slot.bounds.getWidth(), 32);
         slot.badge = line.removeFromLeft(badgeWidth);
         line.removeFromLeft(8);
-        slot.remove.setBounds(line.removeFromRight(22).withSizeKeepingCentre(22, 22));
+        slot.removeArea = line.removeFromRight(tagHeight).withSizeKeepingCentre(tagHeight, tagHeight);
         line.removeFromRight(4);
         auto controls = line.removeFromLeft(controlsWidth);
         if (isLfo)
@@ -631,14 +649,10 @@ void ModPanel::paint(juce::Graphics& g)
         g.setFont(font(12.5f, true));
         g.drawText((isEnvelope ? "ENV " : "LFO ") + juce::String(i + 1), badge, juce::Justification::centred);
 
-        // The + for a new target.
-        const auto add = slot.add.toFloat();
-        g.setColour(colours::paper);
-        g.fillRect(add);
-        g.setColour(colours::ink);
-        g.drawRect(add, 1.5f);
-        g.setFont(font(15.0f, true));
-        g.drawText("+", add, juce::Justification::centred);
+        // The + for a new target and the x that removes the modulator: the same square, the same
+        // stroke, so they read as a pair (v1.2).
+        drawSquareButton(g, slot.add.toFloat(), false);
+        drawSquareButton(g, slot.removeArea.toFloat(), true);
         if (std::none_of(tags.begin(), tags.end(),
                          [&slot](const Tag& t) { return slot.tags.contains(t.bounds); }))
         {
@@ -662,9 +676,8 @@ void ModPanel::paint(juce::Graphics& g)
         g.setColour(colours::ink);
         const bool inScope = tag.route == focusedRoute;
         g.drawRoundedRectangle(box.reduced(inScope ? 1.25f : 0.75f), 4.0f, inScope ? 2.5f : 1.5f);
-        // The short name; the x appears over the tag's right end while the mouse is on it.
-        auto text =
-            tag.bounds.withTrimmedLeft(6).withTrimmedRight(hovered ? closeWidth + 1 : 4).withTrimmedBottom(4);
+        // The short name, then the x.
+        auto text = tag.bounds.withTrimmedLeft(6).withTrimmedRight(closeWidth + 1).withTrimmedBottom(4);
         g.setFont(font(10.5f, true));
         g.drawText(destination.shortName, text, juce::Justification::centredLeft, true);
         // The depth as a small bar along the bottom: from the middle, right = up, left = down.
@@ -678,12 +691,9 @@ void ModPanel::paint(juce::Graphics& g)
         g.setColour(colours::ink);
         g.fillRect(juce::Rectangle<float>(track.getCentreX() + juce::jmin(0.0f, depth) * half, track.getY(),
                                           std::abs(depth) * half, track.getHeight()));
-        if (hovered)
-        {
-            g.setColour(hoveredClose ? colours::ledOn.darker(0.3f) : colours::ink);
-            g.setFont(font(13.0f, true));
-            g.drawText(times(), tag.close, juce::Justification::centred);
-        }
+        // Its x, always there (v1.2), red under the mouse.
+        drawCross(g, tag.close.toFloat().withTrimmedBottom(3.0f).getCentre(), 3.5f, 1.8f,
+                  hovered && hoveredClose ? colours::ledOn.darker(0.3f) : colours::ink);
     }
 }
 
@@ -700,6 +710,12 @@ void ModPanel::mouseDown(const juce::MouseEvent& e)
                 focus(slotOf(tag.route), tag.route);
                 showDepth(tag.route);
             }
+            return;
+        }
+    for (int i = 0; i < modulation::numModulators; ++i)
+        if (slots[static_cast<size_t>(i)].removeArea.contains(position))
+        {
+            removeModulator(i);
             return;
         }
     // A click anywhere else on a row shows that modulator in the scope.
@@ -750,8 +766,12 @@ juce::String ModPanel::getTooltip()
                    smooth.getCurrentValueAsText() + ". Click for depth and smooth, x removes it";
         }
     for (const auto& slot : slots)
+    {
         if (slot.add.contains(mouse))
             return "Add a target: any knob this modulator can move";
+        if (slot.removeArea.contains(mouse))
+            return "Remove this modulator and its targets";
+    }
     return {};
 }
 

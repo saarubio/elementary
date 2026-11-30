@@ -31,7 +31,11 @@ public:
     bool isChanged() const;
 
     bool load(const juce::File& file);
-    void loadInit();          // the element's default sound (element and genre kept)
+    void loadInit(); // the element's default sound (element and genre kept)
+    // v1.2: the element tabs. The element being left is remembered in the project; the one
+    // arriving comes back as it was left, or starts from its own sound the first time.
+    void switchElement(choices::Element element);
+    choices::Element currentElement() const;
     bool step(int direction); // the arrows: next or previous preset, wrapping around
     bool save();              // over the loaded preset
     bool saveAs(const juce::String& name);
@@ -39,9 +43,11 @@ public:
 
 private:
     juce::ValueTree initialSound() const;
+    juce::ValueTree initialSound(choices::Element element) const;
+    juce::ValueTree captureSound() const;
     juce::String fingerprintNow() const;
     juce::String fingerprintOf(const juce::ValueTree& parameters) const;
-    void apply(const juce::ValueTree& parameters);
+    void apply(const juce::ValueTree& parameters, bool withPatterns = true);
     void setCurrent(const juce::File& file, const juce::String& fingerprint);
     bool skipped(const juce::String& parameterId) const;
 

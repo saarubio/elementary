@@ -2,6 +2,30 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.2.0-rc.1 (Acid)
+
+- **The Acid tab works.** Click ACID: a 303-style line. Click BASSLINE to go back. Each element
+  keeps its own sound, saved in the project: the first visit to Acid starts from the Acid
+  sound (one saw into the Diode 18 filter, no sub, SEQ A on, hold a key), and switching back
+  and forth never loses either. The genre stays as the header shows it.
+- **Acid's five Factors** on the Perform page:
+  - **Squelch:** resonance and envelope depth rise together while the cutoff comes down.
+  - **Accent:** owns the accents, as on a 303: flat at zero, about +4 dB and a much deeper
+    filter hit at full, and the accent sweep, where accents in a row push further each time.
+  - **Slide:** glide time, legato, and how many of the pattern's slides play (none at zero,
+    all from about 80%).
+  - **Dirt:** the tube drive after the filter, a little into the filter, a touch of delay.
+  - **Evolve:** cutoff and filter decay drift over 8 to 32 bars along the song position,
+    on the engine's grid, so exports play what you heard.
+- **Acid patterns:** SEQ A, B, C for each genre (nine 303 lines). Hand edits are kept per
+  element. The ARP shares Bassline's patterns for now.
+- The sound line describes the acid ("Squelchy, accented Goa acid"); Init gives the element's
+  own sound; Acid presets live in Presets/Acid.
+- Knobs an element's Factors do not drive are simply yours there (no link mark); Bassline's
+  Factors never touch the new ones (accent, drive, delay mix).
+- MOD: the tag's x is always visible; the row's x and + are the same square and stroke.
+- Bassline is unchanged: a v1.0.1 project renders within 0.000002 of v1.0.1.
+
 ## v1.1.1-rc.2 (scope: drag the envelope, a colour per tag, all lines moving)
 
 - **Drag an envelope on the scope:** the peak sets Attack, the knee Decay and Sustain, the end

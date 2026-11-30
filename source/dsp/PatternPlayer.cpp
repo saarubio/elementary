@@ -37,6 +37,18 @@ int patternIndex(choices::PlayPattern pattern) noexcept
     return 0;
 }
 
+// Which slides a pattern keeps when Acid's Slide asks for fewer (v1.2): each step has a fixed
+// rank in (0, 1], so the same slides drop out first every time. use = 1 keeps them all.
+bool keepsSlide(int step, float use) noexcept
+{
+    auto x = static_cast<juce::uint32>(step) * 2654435761u + 0x9e3779b9u;
+    x ^= x >> 15;
+    x *= 0x2c1b3c6dU;
+    x ^= x >> 12;
+    const float rank = 0.05f + 0.95f * static_cast<float>(x & 0xffff) / 65535.0f;
+    return rank <= use;
+}
+
 juce::uint8 velocityFor(int base, bool accent) noexcept
 {
     return static_cast<juce::uint8>(juce::jlimit(1, 127, accent ? base + 30 : base - 12));
@@ -257,13 +269,13 @@ void PatternPlayer::triggerStep(Block& block, std::int64_t index, int sample) no
     {
         const int slot = patternIndex(s.play.pattern);
         const auto seqStep =
-            bank != nullptr ? bank->step(static_cast<int>(s.genre), slot, step)
+            bank != nullptr ? bank->step(static_cast<int>(s.element), static_cast<int>(s.genre), slot, step)
                             : patterns::seqPattern(s.element, s.genre, slot).steps[static_cast<size_t>(step)];
         if (!seqStep.on)
             return;
         note = root + seqStep.semitones;
         accent = seqStep.accent;
-        slide = seqStep.slide;
+        slide = seqStep.slide && keepsSlide(step, s.play.slideUse);
     }
     else
     {
