@@ -53,6 +53,7 @@ private:
     Value voiceMode, glide, polyphony, bendRange;
     std::array<ModulatorValues, modulation::numModulators> modulators;
     std::array<RouteValues, modulation::numRoutes> routes;
+    Value driveBoost;
     Value driveType, driveAmount, chorusRate, chorusDepth, chorusMix, delayTime, delayFeedback, delayMix;
     Value reverbSize, reverbDamping, reverbPreDelay, reverbMix, eqLow, eqMid, eqHigh, mobile;
     Value element, genre;

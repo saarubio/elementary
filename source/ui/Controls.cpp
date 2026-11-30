@@ -280,10 +280,12 @@ void Knob::updateArcs(const Frame& frame)
     const float at = shown;
     std::vector<ModArc> newArcs;
     namespace knob = choices::cutoffKnob;
+    const float ceiling = knob::sweepCeiling(s.element); // v1.2: Acid's sweeps stop near 6 kHz
 
     if (id == ids::shapeCutoff && std::abs(s.envAmount) > 0.005f)
-        newArcs.push_back({at, at + knob::offset(at, s.envAmount, 1.0f), colours::ledOn.darker(0.15f),
-                           sounding ? at + knob::offset(at, s.envAmount, frame.filterEnvelopeNow) : -1.0f});
+        newArcs.push_back(
+            {at, at + knob::offset(at, s.envAmount, 1.0f, ceiling), colours::ledOn.darker(0.15f),
+             sounding ? at + knob::offset(at, s.envAmount, frame.filterEnvelopeNow, ceiling) : -1.0f});
 
     for (const auto& route : s.routes)
     {
@@ -303,8 +305,9 @@ void Knob::updateArcs(const Frame& frame)
         const auto colour = modulator.type == modulation::Type::envelope ? colours::envelopes.darker(0.6f)
                                                                          : colours::lfos.darker(0.6f);
         if (route.destination == modulation::destination::cutoff)
-            newArcs.push_back({at + knob::offset(at, low, 1.0f), at + knob::offset(at, high, 1.0f), colour,
-                               sounding ? at + knob::offset(at, now, 1.0f) : -1.0f});
+            newArcs.push_back({at + knob::offset(at, low, 1.0f, ceiling),
+                               at + knob::offset(at, high, 1.0f, ceiling), colour,
+                               sounding ? at + knob::offset(at, now, 1.0f, ceiling) : -1.0f});
         else
             newArcs.push_back({juce::jlimit(0.0f, 1.0f, at + low), juce::jlimit(0.0f, 1.0f, at + high),
                                colour, sounding ? juce::jlimit(0.0f, 1.0f, at + now) : -1.0f});

@@ -49,8 +49,11 @@ bool keepsSlide(int step, float use) noexcept
     return rank <= use;
 }
 
-juce::uint8 velocityFor(int base, bool accent) noexcept
+juce::uint8 velocityFor(int base, bool accent, choices::Element element) noexcept
 {
+    // A 303 has no key velocity: Acid's steps are accented or not, whatever the key (v1.2).
+    if (element == choices::Element::acid)
+        return static_cast<juce::uint8>(accent ? 127 : 96);
     return static_cast<juce::uint8>(juce::jlimit(1, 127, accent ? base + 30 : base - 12));
 }
 
@@ -306,7 +309,8 @@ void PatternPlayer::triggerStep(Block& block, std::int64_t index, int sample) no
             sound.note = -1;
         }
 
-    block.out->addEvent(juce::MidiMessage::noteOn(channel, note, velocityFor(velocity, accent)), sample);
+    block.out->addEvent(juce::MidiMessage::noteOn(channel, note, velocityFor(velocity, accent, s.element)),
+                        sample);
 
     const double length = slide ? stepLength * (1.0 + slideOverlap)
                                 : stepLength * static_cast<double>(juce::jlimit(0.05f, 1.0f, s.play.length));

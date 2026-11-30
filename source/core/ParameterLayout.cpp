@@ -376,6 +376,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.addBool(factors::linkIdFor(factors::Linkable::accent), "Accent Linked", true);
     b.addBool(factors::linkIdFor(factors::Linkable::driveAmount), "Drive Linked", true);
     b.addBool(factors::linkIdFor(factors::Linkable::delayMix), "Delay Mix Linked", true);
+    b.addFloat(ids::driveBoost, "Drive Boost", Range(0.0f, 1.0f), 0.0f, formatPercent);
+    b.addBool(factors::linkIdFor(factors::Linkable::driveBoost), "Drive Boost Linked", true);
 
     return b.take();
 }

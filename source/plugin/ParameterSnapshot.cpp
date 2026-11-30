@@ -96,6 +96,7 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
 
     driveType = get(ids::driveType);
     driveAmount = get(ids::driveAmount);
+    driveBoost = get(ids::driveBoost);
     chorusRate = get(ids::chorusRate);
     chorusDepth = get(ids::chorusDepth);
     chorusMix = get(ids::chorusMix);
@@ -250,6 +251,7 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) con
 
     s.driveType = asEnum<DriveType>(driveType);
     s.driveAmount = asFloat(driveAmount);
+    s.driveBoost = asFloat(driveBoost);
     s.chorusRateHz = asFloat(chorusRate);
     s.chorusDepth = asFloat(chorusDepth);
     s.chorusMix = asFloat(chorusMix);
@@ -319,6 +321,7 @@ void ParameterSnapshot::applyFactors(dsp::EngineSettings& s, double bpm, double 
     take(Linkable::accent, s.accent);
     take(Linkable::driveAmount, s.driveAmount);
     take(Linkable::delayMix, s.delayMix);
+    take(Linkable::driveBoost, s.driveBoost);
     if (isFactorDriven(Linkable::voiceMode))
         s.voiceMode = static_cast<choices::VoiceMode>(juce::roundToInt(derived[Linkable::voiceMode]));
 

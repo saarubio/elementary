@@ -155,7 +155,7 @@ std::vector<ColumnSpec> columnTable()
         {"EFFECTS",
          "OUT",
          colours::effects,
-         {{{"Drive", {{driveType, "Type", menu}, {driveAmount, "Amount"}}, true}},
+         {{{"Drive", {{driveType, "Type", menu}, {driveAmount, "Amount"}, {driveBoost, "Boost"}}, true}},
           {{"Chorus", {{chorusRate, "Rate"}, {chorusDepth, "Depth"}, {chorusMix, "Mix"}}, true}},
           {{"Delay",
             {{delayTime, "Time", menu}, {delayFeedback, "Fdbk"}, {delayMix, "Mix"}, {spaceDuck, "Duck"}},

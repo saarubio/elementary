@@ -2,6 +2,27 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.2.0-rc.2 (Acid: harder, louder accents, LFOs you hear)
+
+Saar's five points after rc.1, checked against Arturia's Acid V manual and measured:
+
+- **LFOs move Acid's filter audibly.** A Cutoff route on Acid now sweeps up to 6 kHz instead of
+  20 kHz, so going up sounds brighter rather than thin. Square LFO at +80%: spectral centroid
+  about 2,000 → 3,000 Hz; at -80% down to about 900 Hz.
+- **Sequencer accents play.** Accented steps are always velocity 127 and plain steps 96, as on
+  a 303, whatever key holds the pattern. Before, a hard-played key made every step "accented".
+- **Accent is much stronger.** As on the 303 (and Acid V), an accent is louder and its filter
+  hit is shorter and harder. Accent Factor at 100: accented steps about +3 dB over plain ones
+  (0.3 dB at 0), with a deeper, snappier envelope and a stronger accent sweep.
+- **Dirt gets a Boost.** New Drive **Boost** knob (Synth page, Drive cell): a pre-gain of up to
+  16x into the clipper, with the lows partly kept clean and a post filter to tame fizz, level
+  compensated. Acid's Dirt drives it from about 15% up. Dirt 100: crest factor 2.7 → 1.7, four
+  times the energy above 3 kHz.
+- **Wider Factors.** Squelch now reaches resonance 0.97 and full envelope depth, with the
+  cutoff dropping two octaves; filter decay 150 to 800 ms; Dirt also pushes the filter's own
+  drive. Loudness is trimmed so the Factors don't jump the level.
+- Bassline is unchanged: a v1.0.1 project renders within 0.000002 of v1.0.1.
+
 ## v1.2.0-rc.1 (Acid)
 
 - **The Acid tab works.** Click ACID: a 303-style line. Click BASSLINE to go back. Each element

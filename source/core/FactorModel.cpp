@@ -77,6 +77,8 @@ const char* parameterIdFor(Linkable linkable) noexcept
         return ids::driveAmount;
     case Linkable::delayMix:
         return ids::delayMix;
+    case Linkable::driveBoost:
+        return ids::driveBoost;
     case Linkable::count:
         break;
     }
@@ -132,7 +134,7 @@ std::uint8_t acidDriversOf(Linkable linkable) noexcept
     case Linkable::envAmount:
         return squelch;
     case Linkable::filterEnvDecay:
-        return evolve;
+        return squelch | evolve;
     case Linkable::accent:
         return accentFactor;
     case Linkable::release:
@@ -142,6 +144,7 @@ std::uint8_t acidDriversOf(Linkable linkable) noexcept
     case Linkable::filterDrive:
     case Linkable::driveAmount:
     case Linkable::delayMix:
+    case Linkable::driveBoost:
         return dirt;
     // The amp envelope, sub, mobile and filter sustain are the Acid sound's own (its Init).
     case Linkable::attack:
@@ -176,29 +179,33 @@ Derived evaluateAcid(const Inputs& in) noexcept
     // Squelch: resonance (classic near two-thirds) and envelope depth rise, the cutoff comes down
     // so the sweep does the talking. The genre's voicing brightens or darkens the whole line.
     const float baseCutoff = 6.0f * voicing.baseCutoffHz; // 720 Hz in Goa
-    set(Linkable::cutoff, juce::jlimit(20.0f, 20000.0f, baseCutoff * std::exp2(-1.6f * q)));
-    set(Linkable::resonance, 0.22f + 0.62f * q);
-    set(Linkable::envAmount, 0.30f + 0.62f * q);
-    set(Linkable::filterEnvDecay, juce::jlimit(30.0f, 3000.0f, 240.0f * voicing.decayScale));
+    // rc.2 (Saar: more extreme): resonance runs to the edge of self-oscillation, the envelope to
+    // full, the cutoff two octaves down, and the decay lengthens for the long "wow".
+    set(Linkable::cutoff, juce::jlimit(20.0f, 20000.0f, baseCutoff * std::exp2(-2.0f * q)));
+    set(Linkable::resonance, 0.20f + 0.77f * q);
+    set(Linkable::envAmount, 0.35f + 0.65f * q);
+    set(Linkable::filterEnvDecay, juce::jlimit(30.0f, 3000.0f, (150.0f + 650.0f * q) * voicing.decayScale));
 
     // Accent: how hard accented steps hit the filter and the level; the sweep ramps chained accents.
-    set(Linkable::accent, 0.10f + 0.85f * a);
+    set(Linkable::accent, 0.05f + 0.95f * a);
     out.accentSweep = a;
 
     // Slide: glide time (a share of a 16th, so it scales with tempo), legato above zero, and how
     // many of the pattern's slides play: none at zero, all of them from about 80% up.
-    set(Linkable::glide, (0.25f + 0.55f * sl) * sixteenthMs);
+    set(Linkable::glide, (0.3f + 0.9f * sl) * sixteenthMs);
     set(Linkable::voiceMode,
         static_cast<float>(sl > 0.05f ? choices::VoiceMode::legato : choices::VoiceMode::mono));
     set(Linkable::release, 25.0f + 60.0f * sl);
     out.slideUse = juce::jlimit(0.0f, 1.0f, sl * 1.25f);
 
     // Dirt: the drive after the filter, a little into the filter, a touch of delay.
-    set(Linkable::driveAmount, 0.05f + 0.75f * d);
-    set(Linkable::filterDrive, 0.05f + 0.35f * d);
-    set(Linkable::delayMix, 0.22f * d);
+    // rc.2: past about 15% the Boost comes in, up to +24 dB of mid-focused pre-gain.
+    set(Linkable::driveAmount, 0.10f + 0.90f * d);
+    set(Linkable::driveBoost, juce::jlimit(0.0f, 1.0f, (d - 0.15f) / 0.85f));
+    set(Linkable::filterDrive, 0.05f + 0.60f * d);
+    set(Linkable::delayMix, 0.25f * d);
 
-    out.trimDb = -2.5f * (q - 0.5f) - 3.0f * (d - 0.5f) - 1.0f * (a - 0.5f);
+    out.trimDb = -3.0f * (q - 0.5f) - 3.0f * (d - 0.5f) - 2.0f * (a - 0.5f);
     out.driftCents = 1.5f; // a 303 holds its tune well
     return out;
 }
@@ -234,6 +241,7 @@ std::uint8_t driversOf(choices::Element element, Linkable linkable) noexcept
     case Linkable::accent: // v1.2: Bassline's Factors leave these alone
     case Linkable::driveAmount:
     case Linkable::delayMix:
+    case Linkable::driveBoost:
     case Linkable::count:
         break;
     }

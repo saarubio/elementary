@@ -78,7 +78,16 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
   No schema bump: nothing older needs migrating.
 - **Acid's Evolve** drifts cutoff and filter decay on the knob-route grid (song position), so
   exports match playback. Measured: Acid's resonant Diode line differs 0.0027 between blocks
-  of 512 and 333 with or without Evolve (Bassline: 0.00014); in the known issues.
+  of 512 and 333 with or without Evolve (Bassline: 0.00014); in the known issues. Since
+  v1.2.0-rc.2 (more resonance, more drive) that is 0.005 with Evolve off and 0.0047 with it on:
+  Evolve still adds nothing of its own.
+- **v1.2.0-rc.2.** `fx.drive.boost` (0..1, default 0) and its `fx.drive.boost.linked` switch
+  appended (introducedIn_1_2). At 0 the drive runs its old path untouched, so Bassline and
+  every older project are unchanged (measured within 0.000002 of v1.0.1). Acid-only rules,
+  none of which reach Bassline: a knob route on Cutoff sweeps up to 6 kHz rather than 20 kHz
+  (the share-of-travel rule, with a lower ceiling); accented pattern steps play at velocity
+  127 and plain steps at 96 regardless of the played key; an accent also shortens the filter
+  decay, scaled by the Accent knob.
 
 ## 4. Audio thread
 

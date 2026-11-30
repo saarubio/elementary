@@ -57,7 +57,8 @@ RouteUnits::Point RouteUnits::at(const Frame& frame, int destination, float dept
     {
         namespace knob = choices::cutoffKnob;
         const float from = knob::toNormal(frame.effective.cutoffHz);
-        const float y = juce::jlimit(0.0f, 1.0f, from + knob::offset(from, value, 1.0f));
+        const float y = juce::jlimit(
+            0.0f, 1.0f, from + knob::offset(from, value, 1.0f, knob::sweepCeiling(frame.effective.element)));
         const auto* parameter = parameters.getParameter(ids::shapeCutoff);
         return {y, parameter->getText(parameter->convertTo0to1(knob::fromNormal(y)), 16)};
     }
