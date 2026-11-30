@@ -2,6 +2,24 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.1.1-rc.1 (the modulation scope)
+
+- **Scope** under the MOD rows: the modulator's real shape (an LFO's waveform with a playhead
+  moving through its cycle; an envelope's stages, labelled A D S R, with their lengths from
+  the knobs). The focused tag runs on it as a line in its section's colour, exactly where the
+  knob goes over the cycle, from the knob's position (dashed). Its other tags show as thin
+  lines. On the right, in real units: the target, its max, now (live), min, and where the
+  knob stands. Click a tag (or hover it) to put it on the scope; click a row for its modulator.
+  A pointer marks the modulator shown, the focused tag gets a bold outline.
+- **Rate in time:** the scope's header says what the rate means now: "1/16 = 125 ms
+  8.00 Hz at 120 BPM", and whether the LFO swings one way from the knob or both ways.
+- **Envelope rows** name their knobs: Attack, Decay, Sustain, Release (small labels above the
+  values; the LFO's Phase too).
+- **The tag dialog** shows the knob's real range at the depth set: "Cutoff 412 Hz -> 6.15 kHz".
+- "+ ADD LFO / ENV" moved to the section's header (greyed when four are in use).
+- The MOD section is taller (352 px at 100%); the trance gate's steps grow with it.
+- Sound unchanged (old projects still within 0.000002 of v1.0.1).
+
 ## v1.1.0-rc.3 (tag dialog readable in the standalone app)
 
 - Fix: in the standalone app the tag dialog drew dark with dark lettering (unreadable). It

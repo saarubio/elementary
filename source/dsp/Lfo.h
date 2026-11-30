@@ -27,6 +27,7 @@ public:
         const double cycles = ppq / beats + phase;
         const double whole = std::floor(cycles);
         const auto position = static_cast<float>(cycles - whole);
+        lastPosition = position;
 
         float raw = 0.0f;
         switch (shape)
@@ -62,6 +63,30 @@ public:
     // happens at a note start, where the new note's own attack hides the step).
     void restart() noexcept { snap = true; }
 
+    // Where in its cycle the LFO was at the last value (0..1), for the UI's scope (v1.1.1).
+    float position() const noexcept { return lastPosition; }
+
+    // One cycle's shape for drawing: the value at a position 0..1 (S&H: a fixed example).
+    static float shapeAt(choices::LfoShape shape, float position) noexcept
+    {
+        switch (shape)
+        {
+        case choices::LfoShape::sine:
+            return std::sin(juce::MathConstants<float>::twoPi * position);
+        case choices::LfoShape::triangle:
+            return 1.0f - 4.0f * std::abs(position - 0.5f);
+        case choices::LfoShape::sawUp:
+            return 2.0f * position - 1.0f;
+        case choices::LfoShape::sawDown:
+            return 1.0f - 2.0f * position;
+        case choices::LfoShape::square:
+            return position < 0.5f ? 1.0f : -1.0f;
+        case choices::LfoShape::sampleAndHold:
+            return 2.0f * hash(static_cast<juce::int64>(position * 8.0f) + 3) - 1.0f;
+        }
+        return 0.0f;
+    }
+
 private:
     static float hash(juce::int64 n) noexcept
     {
@@ -76,6 +101,7 @@ private:
 
     float smoothing = 0.01f;
     float smoothed = 0.0f;
+    float lastPosition = 0.0f;
     bool snap = false;
 };
 

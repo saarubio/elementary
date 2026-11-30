@@ -176,7 +176,11 @@ void FrontPanel::timerCallback()
     frame.gateStep = processor.getGateStep();
     frame.filterEnvelopeNow = processor.getFilterEnvelopeNow();
     for (int i = 0; i < modulation::numModulators; ++i)
+    {
         frame.modulatorNow[static_cast<size_t>(i)] = processor.getModulatorNow(i);
+        frame.modulatorPhaseNow[static_cast<size_t>(i)] = processor.getModulatorPhaseNow(i);
+    }
+    frame.bpm = bpm;
     playStrip.refresh(frame);
     if (seqEditor.isVisible())
         seqEditor.refresh(frame);

@@ -350,10 +350,14 @@ void Knob::paint(juce::Graphics& g)
 
     if (style == Style::compact)
     {
-        area.removeFromLeft(area.getHeight() + 6);
+        // Value to the right of the knob, its name in small letters above (v1.1.1).
+        area.removeFromLeft(area.getHeight() + 5);
+        auto text = area.withSizeKeepingCentre(area.getWidth(), 26);
+        drawPanelLabel(g, name, text.removeFromTop(11), juce::Justification::centredLeft, 8.5f,
+                       colours::ink.withAlpha(0.7f * alpha));
         g.setFont(font(11.0f, true));
         g.setColour(colours::ink.withAlpha(alpha));
-        g.drawText(shownText, area, juce::Justification::centredLeft);
+        g.drawText(shownText, text, juce::Justification::centredLeft);
         return;
     }
 
