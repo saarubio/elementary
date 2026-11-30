@@ -6,6 +6,18 @@
 namespace elementary::ui
 {
 
+// Every connection's own colour (v1.1.1, Saar: each tag different): its tag, its line on the
+// scope and its dialog. Fixed by route number, so a connection keeps its colour. No violet:
+// the MOD section is violet.
+inline juce::Colour routeColour(int route)
+{
+    static const juce::Colour palette[] = {juce::Colour(0xfff39a4a), juce::Colour(0xff5aa9e6),
+                                           juce::Colour(0xfff2d34f), juce::Colour(0xff72c66a),
+                                           juce::Colour(0xfff07fa8), juce::Colour(0xff4fc9c0),
+                                           juce::Colour(0xffe2574c), juce::Colour(0xffc8a06a)};
+    return palette[static_cast<size_t>(juce::jlimit(0, 7, route))];
+}
+
 // Where a route puts its knob, in the knob's own units (v1.1.1). Shared by the scope and the
 // tag dialog, computed with the engine's own rules: knobs move along their travel from where
 // they stand (after the Factors); Cutoff by a share of the travel left (as since v0.11); Pitch,
@@ -45,6 +57,12 @@ public:
     // slot -1 = nothing to show; route -1 = the modulator alone.
     void show(const Frame& frame, int slot, int route);
     void paint(juce::Graphics& g) override;
+    // An envelope's stages are dragged right on the scope (v1.1.1), like the Amp graph.
+    void mouseMove(const juce::MouseEvent& e) override;
+    void mouseExit(const juce::MouseEvent& e) override;
+    void mouseDown(const juce::MouseEvent& e) override;
+    void mouseDrag(const juce::MouseEvent& e) override;
+    void mouseUp(const juce::MouseEvent& e) override;
 
     const RouteUnits& units() const noexcept { return routeUnits; }
 
@@ -53,6 +71,20 @@ private:
     // The modulator's swing and raw value at x (0..1 across the plot).
     void sampleAt(float x, float& swing, float& raw) const;
     void paintEnvelopeStages(juce::Graphics& g, juce::Rectangle<float> plot) const;
+    enum class Handle
+    {
+        none,
+        attack,
+        decay,
+        release
+    };
+    juce::Rectangle<float> plotBounds() const;
+    std::array<juce::Point<float>, 3> envelopeHandles(juce::Rectangle<float> plot) const;
+    Handle handleAt(juce::Point<float> position) const;
+    std::vector<const char*> draggedIds() const;
+    static constexpr float holdWidth = 0.16f;
+    Handle hovered = Handle::none, dragging = Handle::none;
+    int dragSlot = -1;
 
     juce::AudioProcessorValueTreeState& parameters;
     RouteUnits routeUnits;

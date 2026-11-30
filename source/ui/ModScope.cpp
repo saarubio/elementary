@@ -40,26 +40,6 @@ float stageLevel(float from, float to, float ratio, float u)
     return aim + (from - aim) * std::pow(ratio / (1.0f + ratio), u);
 }
 
-juce::Colour colourFor(modulation::Group group)
-{
-    switch (group)
-    {
-    case modulation::Group::filter:
-        return colours::filter;
-    case modulation::Group::amp:
-    case modulation::Group::modulation:
-        return colours::envelopes;
-    case modulation::Group::oscillators:
-        return colours::oscillators;
-    case modulation::Group::effects:
-        return colours::effects;
-    case modulation::Group::play:
-    case modulation::Group::none:
-        break;
-    }
-    return colours::paper;
-}
-
 } // namespace
 
 RouteUnits::Point RouteUnits::base(const Frame& frame, int destination) const
@@ -111,11 +91,123 @@ RouteUnits::Point RouteUnits::at(const Frame& frame, int destination, float dept
     return {y, parameter->getText(y, 16)};
 }
 
+juce::Rectangle<float> ModScope::plotBounds() const
+{
+    // The same layout paint() uses: header line, then the plot left of the units column.
+    auto area = getLocalBounds().toFloat().reduced(12.0f, 8.0f);
+    area.removeFromTop(20.0f);
+    area.removeFromRight(labelColumn + 8.0f);
+    return area;
+}
+
+std::array<juce::Point<float>, 3> ModScope::envelopeHandles(juce::Rectangle<float> plot) const
+{
+    auto at = [&plot](float x, float y) {
+        return juce::Point<float>(plot.getX() + plot.getWidth() * x, plot.getBottom() - plot.getHeight() * y);
+    };
+    return {at(attackEnd, 1.0f), at(decayEnd, modulator.sustain), at(releaseEnd, 0.0f)};
+}
+
+ModScope::Handle ModScope::handleAt(juce::Point<float> position) const
+{
+    if (slot < 0 || modulator.type != modulation::Type::envelope)
+        return Handle::none;
+    const auto points = envelopeHandles(plotBounds());
+    Handle best = Handle::none;
+    float bestDistance = 12.0f;
+    for (size_t i = 0; i < points.size(); ++i)
+        if (const float distance = points[i].getDistanceFrom(position); distance < bestDistance)
+        {
+            bestDistance = distance;
+            best = static_cast<Handle>(i + 1);
+        }
+    return best;
+}
+
+void ModScope::mouseMove(const juce::MouseEvent& e)
+{
+    const auto handle = handleAt(e.position);
+    if (handle != hovered)
+    {
+        hovered = handle;
+        setMouseCursor(handle == Handle::none ? juce::MouseCursor::NormalCursor
+                                              : juce::MouseCursor::DraggingHandCursor);
+        repaint();
+    }
+}
+
+void ModScope::mouseExit(const juce::MouseEvent&)
+{
+    hovered = Handle::none;
+    repaint();
+}
+
+void ModScope::mouseDown(const juce::MouseEvent& e)
+{
+    dragging = handleAt(e.position);
+    if (dragging == Handle::none)
+        return;
+    dragSlot = slot;
+    for (const char* id : draggedIds())
+        parameters.getParameter(id)->beginChangeGesture();
+}
+
+std::vector<const char*> ModScope::draggedIds() const
+{
+    switch (dragging)
+    {
+    case Handle::attack:
+        return {ids::modEnvelopeAttack[dragSlot]};
+    case Handle::decay:
+        return {ids::modEnvelopeDecay[dragSlot], ids::modEnvelopeSustain[dragSlot]};
+    case Handle::release:
+        return {ids::modEnvelopeRelease[dragSlot]};
+    case Handle::none:
+        break;
+    }
+    return {};
+}
+
+void ModScope::mouseDrag(const juce::MouseEvent& e)
+{
+    if (dragging == Handle::none || dragSlot != slot)
+        return;
+    // Each stage's knob follows its share of a third of the width, as the graph draws it.
+    const auto plot = plotBounds();
+    const float x = (e.position.x - plot.getX()) / plot.getWidth();
+    const float stage = (1.0f - holdWidth) / 3.0f;
+    auto setTravel = [this](const char* id, float travel)
+    { parameters.getParameter(id)->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, travel)); };
+    switch (dragging)
+    {
+    case Handle::attack:
+        setTravel(ids::modEnvelopeAttack[slot], x / stage);
+        break;
+    case Handle::decay:
+        setTravel(ids::modEnvelopeDecay[slot], (x - attackEnd) / stage);
+        setTravel(ids::modEnvelopeSustain[slot], (plot.getBottom() - e.position.y) / plot.getHeight());
+        break;
+    case Handle::release:
+        setTravel(ids::modEnvelopeRelease[slot], (x - holdEnd) / stage);
+        break;
+    case Handle::none:
+        break;
+    }
+}
+
+void ModScope::mouseUp(const juce::MouseEvent&)
+{
+    for (const char* id : draggedIds())
+        parameters.getParameter(id)->endChangeGesture();
+    dragging = Handle::none;
+    repaint();
+}
+
 ModScope::ModScope(juce::AudioProcessorValueTreeState& parametersToUse)
     : parameters(parametersToUse)
     , routeUnits(parametersToUse)
 {
-    setInterceptsMouseClicks(false, false);
+    setRepaintsOnMouseActivity(true);
 }
 
 float ModScope::routeValue(const char* const* routeIds, int route) const
@@ -139,7 +231,7 @@ void ModScope::show(const Frame& newFrame, int newSlot, int route)
             const auto* parameter = parameters.getParameter(id);
             return parameter->getValue();
         };
-        constexpr float hold = 0.16f;
+        constexpr float hold = holdWidth;
         const float stage = (1.0f - hold) / 3.0f;
         attackEnd = stage * travel(ids::modEnvelopeAttack[slot]);
         decayEnd = attackEnd + stage * travel(ids::modEnvelopeDecay[slot]);
@@ -259,7 +351,36 @@ void ModScope::paint(juce::Graphics& g)
         g.strokePath(shape, juce::PathStrokeType(1.4f));
     }
     if (!isLfo)
+    {
         paintEnvelopeStages(g, plot);
+        // The handles to drag (v1.1.1): filled while hovered or dragged, the value on top.
+        const auto points = envelopeHandles(plot);
+        const Handle shown = dragging != Handle::none ? dragging : hovered;
+        for (size_t i = 0; i < points.size(); ++i)
+        {
+            const auto square = juce::Rectangle<float>(9.0f, 9.0f).withCentre(points[i]);
+            g.setColour(static_cast<size_t>(shown) == i + 1 ? colours::envelopes : colours::lcd);
+            g.fillRect(square);
+            g.setColour(colours::lcdInk);
+            g.drawRect(square, 1.3f);
+        }
+        if (shown != Handle::none)
+        {
+            const auto text = [this](const char* id, const char* name)
+            { return juce::String(name) + " " + parameters.getParameter(id)->getCurrentValueAsText(); };
+            juce::String readout;
+            if (shown == Handle::attack)
+                readout = text(ids::modEnvelopeAttack[slot], "Attack");
+            else if (shown == Handle::decay)
+                readout = text(ids::modEnvelopeDecay[slot], "Decay") + separator() +
+                          text(ids::modEnvelopeSustain[slot], "Sustain");
+            else
+                readout = text(ids::modEnvelopeRelease[slot], "Release");
+            g.setColour(colours::lcdInk);
+            g.setFont(font(11.0f, true));
+            g.drawText(readout, plot.withHeight(14.0f), juce::Justification::topRight);
+        }
+    }
 
     // Where the playhead is: an LFO's place in its cycle (an envelope has no fixed place).
     const float playX = isLfo ? frame->modulatorPhaseNow[static_cast<size_t>(slot)] : -1.0f;
@@ -286,7 +407,7 @@ void ModScope::paint(juce::Graphics& g)
     {
         const int destination = juce::roundToInt(routeValue(ids::routeTarget, r));
         const float depth = routeValue(ids::routeDepth, r);
-        const auto colour = colourFor(modulation::destinationAt(destination).group);
+        const auto colour = routeColour(r);
         const bool focused = r == focus;
         juce::Path line;
         float low = 1.0f, high = 0.0f;
@@ -305,8 +426,23 @@ void ModScope::paint(juce::Graphics& g)
         }
         if (!focused)
         {
-            g.setColour(colour.darker(0.5f).withAlpha(0.55f));
-            g.strokePath(line, juce::PathStrokeType(1.5f));
+            // Every other tag moves too (Saar: simultaneous), lighter, with its own dot.
+            g.setColour(colours::ink.withAlpha(0.7f));
+            g.strokePath(line, juce::PathStrokeType(3.0f, juce::PathStrokeType::curved,
+                                                    juce::PathStrokeType::rounded));
+            g.setColour(colour);
+            g.strokePath(line, juce::PathStrokeType(1.8f, juce::PathStrokeType::curved,
+                                                    juce::PathStrokeType::rounded));
+            const float nowSwing = frame->modulatorNow[static_cast<size_t>(slot)];
+            const float nowRaw =
+                isLfo ? (modulator.lfo.unipolar ? 2.0f * nowSwing - 1.0f : nowSwing) : 2.0f * nowSwing - 1.0f;
+            const float y = routeUnits.at(*frame, destination, depth, nowSwing, nowRaw).y;
+            const auto dot = juce::Rectangle<float>(7.0f, 7.0f)
+                                 .withCentre({playX >= 0.0f ? xAt(playX) : plot.getRight() - 4.0f, yAt(y)});
+            g.setColour(colour);
+            g.fillEllipse(dot);
+            g.setColour(colours::ink);
+            g.drawEllipse(dot, 1.2f);
             continue;
         }
 
