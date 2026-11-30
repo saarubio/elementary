@@ -301,7 +301,8 @@ void Engine::computeModulation(int length, double ppqAtChunk, double ppqPerSampl
             {
             case modulation::destination::cutoff:
                 // On the Cutoff knob's travel, Serum-style: 100% reaches the end of the knob.
-                modCutoff[index] += choices::cutoffKnob::offset(knobPosition, value, 1.0f);
+                modCutoff[index] += choices::cutoffKnob::offset(
+                    knobPosition, value, 1.0f, choices::cutoffKnob::sweepCeiling(settings.element));
                 break;
             case modulation::destination::pitch:
                 modPitch[index] += value * 2.0f; // up to +/- 2 semitones
@@ -482,7 +483,7 @@ void Engine::applyEffects(int length, double bpm, const EngineSettings& settings
     float* l = left.data();
     float* r = right.data();
 
-    drive.process(l, r, length, settings.driveType, settings.driveAmount);
+    drive.process(l, r, length, settings.driveType, settings.driveAmount, settings.driveBoost);
     mobile.process(l, r, length, settings.mobileAmount);
 
     if (settings.chorusMix > 0.0005f)

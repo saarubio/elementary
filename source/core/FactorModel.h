@@ -40,6 +40,7 @@ enum class Linkable
     accent,
     driveAmount,
     delayMix,
+    driveBoost,
     count
 };
 inline constexpr int numLinkables = static_cast<int>(Linkable::count);

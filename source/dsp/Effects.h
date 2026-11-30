@@ -126,12 +126,35 @@ private:
 class Drive
 {
 public:
-    void prepare(double sampleRate) { amount.reset(sampleRate, 0.05); }
-    void reset() noexcept { amount.setCurrentAndTargetValue(amount.getTargetValue()); }
+    void prepare(double sampleRate)
+    {
+        amount.reset(sampleRate, 0.05);
+        boost.reset(sampleRate, 0.05);
+        // Boost's tone: a high-pass before the clipping keeps the lows from mushing (the mid
+        // hump of a Tube Screamer), a low-pass after it takes off the fizz.
+        preCoefficient =
+            static_cast<float>(std::exp(-2.0 * juce::MathConstants<double>::pi * 500.0 / sampleRate));
+        postCoefficient =
+            static_cast<float>(std::exp(-2.0 * juce::MathConstants<double>::pi * 6500.0 / sampleRate));
+    }
+    void reset() noexcept
+    {
+        amount.setCurrentAndTargetValue(amount.getTargetValue());
+        boost.setCurrentAndTargetValue(boost.getTargetValue());
+        pre = {};
+        post = {};
+    }
 
-    void process(float* left, float* right, int num, choices::DriveType type, float target) noexcept
+    void process(float* left, float* right, int num, choices::DriveType type, float target,
+                 float boostTarget = 0.0f) noexcept
     {
         amount.setTargetValue(target);
+        boost.setTargetValue(boostTarget);
+        if (boost.isSmoothing() || boostTarget > 0.001f)
+        {
+            processBoosted(left, right, num, type);
+            return;
+        }
         if (!amount.isSmoothing() && target < 0.001f)
             return;
 
@@ -147,6 +170,34 @@ public:
     }
 
 private:
+    // v1.2: Boost adds up to +24 dB before the shaper, with the lows held back (they pass around
+    // the clipping, so the bottom stays round while the mids scream) and the fizz rolled off.
+    void processBoosted(float* left, float* right, int num, choices::DriveType type) noexcept
+    {
+        float* channels[] = {left, right};
+        for (int i = 0; i < num; ++i)
+        {
+            const float a = amount.getNextValue();
+            const float b = boost.getNextValue();
+            const float g = (1.0f + a * 15.0f) * (1.0f + b * 15.0f);
+            // The shaper caps the level, so a hot boost needs make-up gain to stay as loud.
+            const float compensation = (1.0f + 1.1f * b) / (0.6f + 0.4f * std::sqrt(g));
+            const float wet = juce::jmin(1.0f, juce::jmax(a, b) * 4.0f);
+            for (size_t c = 0; c < 2; ++c)
+            {
+                float& x = channels[c][i];
+                // Split: lows below about 500 Hz, the rest above.
+                pre[c] = x + preCoefficient * (pre[c] - x);
+                const float low = pre[c];
+                const float high = x - low;
+                const float driven = shape((high + low * (1.0f - 0.8f * b)) * g, type) * compensation;
+                post[c] = driven + postCoefficient * (post[c] - driven);
+                const float shaped = post[c] + low * 0.8f * b * compensation * 2.0f;
+                x += (shaped - x) * wet;
+            }
+        }
+    }
+
     static float shape(float x, choices::DriveType type) noexcept
     {
         switch (type)
@@ -161,7 +212,9 @@ private:
         return x;
     }
 
-    juce::SmoothedValue<float> amount;
+    juce::SmoothedValue<float> amount, boost;
+    float preCoefficient = 0.0f, postCoefficient = 0.0f;
+    std::array<float, 2> pre{}, post{};
 };
 
 // "Mobile": makes the bass audible on phones and laptops by adding harmonics of

@@ -119,6 +119,7 @@ struct EngineSettings
     // Effects
     choices::DriveType driveType = choices::DriveType::tube;
     float driveAmount = 0.0f;
+    float driveBoost = 0.0f; // v1.2: extra pre-gain with a mid focus (0 = off)
     float chorusRateHz = 0.6f, chorusDepth = 0.4f, chorusMix = 0.0f;
     double delayBeats = 0.75;
     float delayFeedback = 0.35f, delayMix = 0.0f;

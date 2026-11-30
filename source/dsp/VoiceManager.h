@@ -116,7 +116,7 @@ private:
         // filter further than the last; a plain note drains it. Off (0) for Bassline.
         const bool accented = velocity > 0.9f;
         accentCharge = accented ? accentCharge + (1.0f - accentCharge) * 0.5f : accentCharge * 0.35f;
-        const float sweep = accented ? 0.5f * settings->accentSweep * accentCharge : 0.0f;
+        const float sweep = accented ? 0.9f * settings->accentSweep * accentCharge : 0.0f;
         auto begin = [&](Voice& voice, bool glide)
         {
             voice.start(note, velocity, counter, glide, *settings);

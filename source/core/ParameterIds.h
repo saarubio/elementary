@@ -215,6 +215,9 @@ inline constexpr const char* routeSmooth[numRoutes] = {"route1.smooth", "route2.
                                                        "route4.smooth", "route5.smooth", "route6.smooth",
                                                        "route7.smooth", "route8.smooth"};
 
+// v1.2: the drive's Boost: extra pre-gain with a mid focus, the Tube Screamer move (0 = off)
+inline constexpr const char* driveBoost = "fx.drive.boost";
+
 // Every LFO setting by slot (slot 4 has its own IDs).
 inline const char* slotLfoShape(int slot)
 {

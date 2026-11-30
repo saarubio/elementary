@@ -191,9 +191,17 @@ inline float fromNormal(float normal) noexcept
 
 // How far a modulation of `amount` (-1..1) at `level` (0..1) moves the knob from `knob`:
 // a share of the travel left above it (positive) or below it (negative).
-inline float offset(float knob, float amount, float level) noexcept
+inline float offset(float knob, float amount, float level, float ceiling = 1.0f) noexcept
 {
-    return level * amount * (amount >= 0.0f ? 1.0f - knob : knob);
+    return level * amount * (amount >= 0.0f ? juce::jmax(0.0f, ceiling - knob) : knob);
+}
+
+// How far up sweeps may take the cutoff (v1.2). Bassline: the whole knob. Acid: about 6 kHz, the
+// range where a 303 squelches (Acid V calls its version Cutoff Range); higher it only thins out.
+inline float sweepCeiling(Element element) noexcept
+{
+    static const float acid = toNormal(6000.0f);
+    return element == Element::acid ? acid : 1.0f;
 }
 } // namespace cutoffKnob
 
