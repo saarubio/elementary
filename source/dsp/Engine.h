@@ -102,10 +102,12 @@ private:
     PlateReverb reverb;
     SpaceDucker ducker;
     Equaliser equaliser;
+    Isolator isolator; // v1.2.0-rc.3
     LowMono lowMono;
     juce::SmoothedValue<float> masterGain;
 
-    std::vector<float> left, right, dryLeft, dryRight;
+    std::vector<float> left, right, dryLeft, dryRight, accentGain;
+    float accentSmoothed = 1.0f, accentCoefficient = 1.0f; // v1.2.0-rc.3
     std::vector<float> modCutoff, modPitch, modOscMix, modWidth, modVolume;
 };
 

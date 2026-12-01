@@ -2,6 +2,33 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.2.0-rc.3 (Acid: kill EQ, real slides, levelled Dirt, accents through the drive)
+
+Saar's listening notes on rc.2, each confirmed by measurement first:
+
+- **EQ: Isolator mode.** Measured: with all three bands at -12 the Acid line only dropped 5.9 dB
+  (gaps near 250 Hz and 2.5-4 kHz). New EQ **Mode** menu: *Isolator* splits the sound at 250 Hz
+  and 2.5 kHz with no gaps; a band follows its dB down to about -6, then fades to silence at
+  the bottom. All three down is silence. New sounds start on Isolator; saved projects keep
+  *Classic*, the old EQ.
+- **Slides connect.** Every slide marked in the SEQ now plays at any Slide setting, legato (no
+  new envelope). Only slides glide: a plain note jumps straight to its pitch (before, every
+  note glided a little and, low down, the slides were dropped). Slide sets the glide time in
+  fixed time like a 303: there in about 45 ms at 0, about 150 ms at 100.
+- **Dirt keeps the level.** Measured: Dirt 0 to 50 used to jump the level 17 dB, because the
+  drive mostly worked as a gain on Acid's quiet line. Acid's drive now runs the line at a fixed
+  level and gives it back as loud as it came (auto level, like Acid V's "Auto"): Dirt 0 to 100
+  now spans about 2.5 dB, and Squelch about 2 dB. The Dirt curve is gentler low down; Boost
+  starts at 40%.
+- **Accents survive the drive.** Part of an accent's level is now applied after the drive (as a
+  303 into a pedal), so distortion no longer flattens it: accented steps are about +6 dB at
+  Accent 100, still flat at 0. Played keys accent from velocity ~76 to fully at ~121 (before,
+  below 102 gave none, so the Accent knob did nothing from the keyboard).
+- **Env Amount reaches the whole Cutoff travel.** rc.2 capped it at 6 kHz on Acid (only LFO
+  routes should stop there) and scaled plain notes by 0.7. At 100% from 20 Hz it now opens to
+  the top. The Squelch Factor keeps its sound.
+- Bassline is unchanged: a v1.0.1 project renders within 0.000002 of v1.0.1.
+
 ## v1.2.0-rc.2 (Acid: harder, louder accents, LFOs you hear)
 
 Saar's five points after rc.1, checked against Arturia's Acid V manual and measured:

@@ -127,10 +127,13 @@ private:
             removeHeld(note);
             heldKeys.push_back(note);
             auto& voice = voices[0];
+            // Acid (v1.2.0-rc.3), as on a 303: only a slide (a note that starts while the last is
+            // still held) glides; a new note after a gap jumps straight to its pitch.
+            const bool acid = settings->element == choices::Element::acid;
             if (mode == choices::VoiceMode::legato && voice.keyDown)
                 voice.legatoTo(note, glideEnabled());
             else
-                begin(voice, glideEnabled());
+                begin(voice, glideEnabled() && !acid);
             return;
         }
 

@@ -217,6 +217,9 @@ inline constexpr const char* routeSmooth[numRoutes] = {"route1.smooth", "route2.
 
 // v1.2: the drive's Boost: extra pre-gain with a mid focus, the Tube Screamer move (0 = off)
 inline constexpr const char* driveBoost = "fx.drive.boost";
+// v1.2.0-rc.3: Classic (three overlapping bands, as before) or Isolator (three bands that split
+// the sound with no gaps; a band fully down is silent, DJ style). New sounds start on Isolator.
+inline constexpr const char* eqMode = "fx.eq.mode";
 
 // Every LFO setting by slot (slot 4 has its own IDs).
 inline const char* slotLfoShape(int slot)

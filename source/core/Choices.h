@@ -121,6 +121,13 @@ enum class DriveType
 };
 inline const juce::StringArray driveTypeNames{"Tube", "Tape", "Fold"};
 
+enum class EqMode
+{
+    classic,
+    isolator
+};
+inline const juce::StringArray eqModeNames{"Classic", "Isolator"}; // append only
+
 enum class Element
 {
     bassline,

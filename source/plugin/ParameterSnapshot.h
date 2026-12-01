@@ -55,7 +55,7 @@ private:
     std::array<RouteValues, modulation::numRoutes> routes;
     Value driveBoost;
     Value driveType, driveAmount, chorusRate, chorusDepth, chorusMix, delayTime, delayFeedback, delayMix;
-    Value reverbSize, reverbDamping, reverbPreDelay, reverbMix, eqLow, eqMid, eqHigh, mobile;
+    Value reverbSize, reverbDamping, reverbPreDelay, reverbMix, eqLow, eqMid, eqHigh, eqMode, mobile;
     Value element, genre;
     std::array<Value, factors::numFactors> factorValues;
     std::array<Value, factors::numLinkables> linkValues;

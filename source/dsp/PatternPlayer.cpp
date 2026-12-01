@@ -53,7 +53,7 @@ juce::uint8 velocityFor(int base, bool accent, choices::Element element) noexcep
 {
     // A 303 has no key velocity: Acid's steps are accented or not, whatever the key (v1.2).
     if (element == choices::Element::acid)
-        return static_cast<juce::uint8>(accent ? 127 : 96);
+        return static_cast<juce::uint8>(accent ? 127 : 64);
     return static_cast<juce::uint8>(juce::jlimit(1, 127, accent ? base + 30 : base - 12));
 }
 

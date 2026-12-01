@@ -166,7 +166,7 @@ std::vector<ColumnSpec> columnTable()
           {{"Reverb",
             {{reverbSize, "Size"}, {reverbDamping, "Damp"}, {reverbPreDelay, "Pre-dly"}, {reverbMix, "Mix"}},
             true}},
-          {{"EQ", {{eqLow, "Low"}, {eqMid, "Mid"}, {eqHigh, "High"}}, true}},
+          {{"EQ", {{eqMode, "Mode", menu}, {eqLow, "Low"}, {eqMid, "Mid"}, {eqHigh, "High"}}, true}},
           {{"Mobile", {{mobileAmount, "Amount"}}, true},
            {"Master", {{lowMono, "Low mono"}, {masterGain, "Gain"}}, true}}}},
     };

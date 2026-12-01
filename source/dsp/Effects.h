@@ -136,6 +136,7 @@ public:
             static_cast<float>(std::exp(-2.0 * juce::MathConstants<double>::pi * 500.0 / sampleRate));
         postCoefficient =
             static_cast<float>(std::exp(-2.0 * juce::MathConstants<double>::pi * 6500.0 / sampleRate));
+        followCoefficient = static_cast<float>(std::exp(-1.0 / (0.6 * sampleRate)));
     }
     void reset() noexcept
     {
@@ -143,13 +144,22 @@ public:
         boost.setCurrentAndTargetValue(boost.getTargetValue());
         pre = {};
         post = {};
+        inputPower = outputPower = 0.0f;
     }
 
+    // autoLevel (v1.2.0-rc.3, Acid): the drive works on the line at a fixed reference level,
+    // whatever its own level, and gives it back as loud as it came in (a little louder with
+    // Amount). So the knobs set how distorted it is, not how loud: Acid V's "Auto".
     void process(float* left, float* right, int num, choices::DriveType type, float target,
-                 float boostTarget = 0.0f) noexcept
+                 float boostTarget = 0.0f, bool autoLevel = false) noexcept
     {
         amount.setTargetValue(target);
         boost.setTargetValue(boostTarget);
+        if (autoLevel)
+        {
+            processLevelled(left, right, num, type);
+            return;
+        }
         if (boost.isSmoothing() || boostTarget > 0.001f)
         {
             processBoosted(left, right, num, type);
@@ -198,6 +208,41 @@ private:
         }
     }
 
+    void processLevelled(float* left, float* right, int num, choices::DriveType type) noexcept
+    {
+        constexpr float reference = 0.25f; // -12 dBFS rms into the shaper
+        constexpr float floor = 1.0e-7f;   // about -70 dBFS: silence keeps unity gain
+        float* channels[] = {left, right};
+        for (int i = 0; i < num; ++i)
+        {
+            const float a = amount.getNextValue();
+            const float b = boost.getNextValue();
+            const float in = 0.5f * (left[i] * left[i] + right[i] * right[i]);
+            inputPower = in + followCoefficient * (inputPower - in);
+            const float normalise = juce::jlimit(0.25f, 64.0f, reference / std::sqrt(inputPower + floor));
+            const float g = (1.0f + a * 15.0f) * (1.0f + b * 15.0f);
+            const float wet = juce::jmin(1.0f, juce::jmax(a, b) * 4.0f);
+            std::array<float, 2> shaped{};
+            for (size_t c = 0; c < 2; ++c)
+            {
+                const float x = channels[c][i] * normalise;
+                pre[c] = x + preCoefficient * (pre[c] - x);
+                const float low = pre[c];
+                const float high = x - low;
+                const float driven = shape((high + low * (1.0f - 0.8f * b)) * g, type);
+                post[c] = driven + postCoefficient * (post[c] - driven);
+                const float wetSignal = post[c] + low * 0.8f * b * 0.5f;
+                shaped[c] = x + (wetSignal - x) * wet;
+            }
+            const float out = 0.5f * (shaped[0] * shaped[0] + shaped[1] * shaped[1]);
+            outputPower = out + followCoefficient * (outputPower - out);
+            const float makeUp =
+                (1.0f + 0.15f * juce::jmax(a, b)) * std::sqrt((inputPower + floor) / (outputPower + floor));
+            left[i] = shaped[0] * makeUp;
+            right[i] = shaped[1] * makeUp;
+        }
+    }
+
     static float shape(float x, choices::DriveType type) noexcept
     {
         switch (type)
@@ -213,7 +258,8 @@ private:
     }
 
     juce::SmoothedValue<float> amount, boost;
-    float preCoefficient = 0.0f, postCoefficient = 0.0f;
+    float preCoefficient = 0.0f, postCoefficient = 0.0f, followCoefficient = 0.0f;
+    float inputPower = 0.0f, outputPower = 0.0f;
     std::array<float, 2> pre{}, post{};
 };
 
@@ -355,6 +401,97 @@ private:
     double sampleRate = 44100.0;
     Biquad lowLeft, lowRight, midLeft, midRight, highLeft, highRight;
     float lastLow = 0.0f, lastMid = 0.0f, lastHigh = 0.0f;
+};
+
+// The DJ-style EQ (v1.2.0-rc.3, Saar: all three down should leave nothing). Linkwitz-Riley
+// crossovers at 250 Hz and 2.5 kHz split the sound into three bands that add back to the whole
+// (flat, only the phase turns), so every frequency belongs to exactly one band. A band's knob
+// boosts up to +12 dB; down, it follows the dB to about -6 and then fades out to silence at -12.
+class Isolator
+{
+public:
+    void prepare(double sampleRate)
+    {
+        constexpr float butterworth = 0.70710678f;
+        for (auto& channel : channels)
+        {
+            for (auto& f : channel.lowSplit)
+                f.setLowPass(sampleRate, lowHz, butterworth);
+            for (auto& f : channel.restSplit)
+                f.setHighPass(sampleRate, lowHz, butterworth);
+            for (auto& f : channel.midSplit)
+                f.setLowPass(sampleRate, highHz, butterworth);
+            for (auto& f : channel.highSplit)
+                f.setHighPass(sampleRate, highHz, butterworth);
+            for (auto& f : channel.lowAllPassLow)
+                f.setLowPass(sampleRate, highHz, butterworth);
+            for (auto& f : channel.lowAllPassHigh)
+                f.setHighPass(sampleRate, highHz, butterworth);
+        }
+        for (auto& g : gains)
+            g.reset(sampleRate, 0.03);
+        reset();
+    }
+
+    void reset() noexcept
+    {
+        for (auto& channel : channels)
+            for (auto* bank : {&channel.lowSplit, &channel.restSplit, &channel.midSplit, &channel.highSplit,
+                               &channel.lowAllPassLow, &channel.lowAllPassHigh})
+                for (auto& f : *bank)
+                    f.reset();
+        for (auto& g : gains)
+            g.setCurrentAndTargetValue(g.getTargetValue());
+    }
+
+    // The gain a band's knob gives: the dB itself above zero and down to about -6, then a fade to
+    // nothing at the bottom of the travel.
+    static float bandGain(float db) noexcept
+    {
+        const float gain = juce::Decibels::decibelsToGain(db, -100.0f);
+        if (db >= 0.0f)
+            return gain;
+        const float depth = juce::jlimit(0.0f, 1.0f, -db / 12.0f);
+        return gain * (1.0f - depth * depth * depth);
+    }
+
+    void process(float* left, float* right, int num, float lowDb, float midDb, float highDb) noexcept
+    {
+        gains[0].setTargetValue(bandGain(lowDb));
+        gains[1].setTargetValue(bandGain(midDb));
+        gains[2].setTargetValue(bandGain(highDb));
+        float* data[] = {left, right};
+        for (int i = 0; i < num; ++i)
+        {
+            const float low = gains[0].getNextValue();
+            const float mid = gains[1].getNextValue();
+            const float high = gains[2].getNextValue();
+            for (size_t c = 0; c < 2; ++c)
+            {
+                auto& ch = channels[c];
+                const float x = data[c][i];
+                float lowBand = run(ch.lowSplit, x);
+                const float rest = run(ch.restSplit, x);
+                // The low band takes the same phase turn as the others get at 2.5 kHz.
+                lowBand = run(ch.lowAllPassLow, lowBand) + run(ch.lowAllPassHigh, lowBand);
+                const float midBand = run(ch.midSplit, rest);
+                const float highBand = run(ch.highSplit, rest);
+                data[c][i] = lowBand * low + midBand * mid + highBand * high;
+            }
+        }
+    }
+
+private:
+    using Pair = std::array<Biquad, 2>; // two Butterworths in a row: a 24 dB/oct Linkwitz-Riley
+    static float run(Pair& pair, float x) noexcept { return pair[1].process(pair[0].process(x)); }
+
+    static constexpr float lowHz = 250.0f, highHz = 2500.0f;
+    struct Channel
+    {
+        Pair lowSplit, restSplit, midSplit, highSplit, lowAllPassLow, lowAllPassHigh;
+    };
+    std::array<Channel, 2> channels;
+    std::array<juce::SmoothedValue<float>, 3> gains;
 };
 
 } // namespace elementary::dsp
