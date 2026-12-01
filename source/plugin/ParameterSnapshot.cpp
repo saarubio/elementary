@@ -108,6 +108,7 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     reverbPreDelay = get(ids::reverbPreDelay);
     reverbMix = get(ids::reverbMix);
     eqLow = get(ids::eqLow);
+    eqMode = get(ids::eqMode);
     eqMid = get(ids::eqMid);
     eqHigh = get(ids::eqHigh);
     mobile = get(ids::mobileAmount);
@@ -263,6 +264,7 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) con
     s.reverbPreDelayMs = asFloat(reverbPreDelay);
     s.reverbMix = asFloat(reverbMix);
     s.eqLowDb = asFloat(eqLow);
+    s.eqMode = asEnum<EqMode>(eqMode);
     s.eqMidDb = asFloat(eqMid);
     s.eqHighDb = asFloat(eqHigh);
     s.mobileAmount = asFloat(mobile);

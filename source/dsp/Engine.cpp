@@ -27,13 +27,15 @@ void Engine::prepare(double newSampleRate)
     reverb.prepare(sampleRate);
     ducker.prepare(sampleRate, chunkSize);
     equaliser.prepare(sampleRate);
+    isolator.prepare(sampleRate);
     lowMono.prepare(sampleRate);
     gate.prepare(sampleRate);
     duck.prepare(sampleRate);
     masterGain.reset(sampleRate, 0.05);
+    accentCoefficient = static_cast<float>(1.0 - std::exp(-1.0 / (0.002 * sampleRate)));
 
-    for (auto* v :
-         {&left, &right, &dryLeft, &dryRight, &modCutoff, &modPitch, &modOscMix, &modWidth, &modVolume})
+    for (auto* v : {&left, &right, &dryLeft, &dryRight, &accentGain, &modCutoff, &modPitch, &modOscMix,
+                    &modWidth, &modVolume})
         v->assign(chunkSize, 0.0f);
 
     reset();
@@ -42,6 +44,7 @@ void Engine::prepare(double newSampleRate)
 void Engine::reset() noexcept
 {
     voices.reset();
+    accentSmoothed = 1.0f;
     noteStartPpq = 0.0;
     expectedSongSample = -1000;
     routeState.fill(0.0f);
@@ -56,6 +59,7 @@ void Engine::reset() noexcept
     reverb.reset();
     ducker.reset();
     equaliser.reset();
+    isolator.reset();
     lowMono.reset();
     gate.reset();
     duck.reset();
@@ -96,6 +100,7 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
 
         std::fill(left.begin(), left.begin() + length, 0.0f);
         std::fill(right.begin(), right.begin() + length, 0.0f);
+        std::fill(accentGain.begin(), accentGain.begin() + length, 1.0f);
         computeModulation(length, ppqAtChunk, ppqPerSample, settings, midi, chunkStart);
 
         // Knobs moved by routes: this chunk plays a copy of the settings with them applied.
@@ -107,6 +112,7 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
         context.settings = &now;
         context.modulation = {modCutoff.data(), modPitch.data(), modOscMix.data(), modWidth.data(),
                               modVolume.data()};
+        context.accentGain = accentGain.data();
 
         // Render voices between MIDI events, so every note starts on its exact sample.
         int position = 0;
@@ -483,7 +489,16 @@ void Engine::applyEffects(int length, double bpm, const EngineSettings& settings
     float* l = left.data();
     float* r = right.data();
 
-    drive.process(l, r, length, settings.driveType, settings.driveAmount, settings.driveBoost);
+    const bool acid = settings.element == choices::Element::acid;
+    drive.process(l, r, length, settings.driveType, settings.driveAmount, settings.driveBoost, acid);
+    if (acid)
+        for (int i = 0; i < length; ++i)
+        {
+            // About 2 ms, so a slide into an accent swells instead of clicking.
+            accentSmoothed += (accentGain[static_cast<size_t>(i)] - accentSmoothed) * accentCoefficient;
+            l[i] *= accentSmoothed;
+            r[i] *= accentSmoothed;
+        }
     mobile.process(l, r, length, settings.mobileAmount);
 
     if (settings.chorusMix > 0.0005f)
@@ -505,7 +520,10 @@ void Engine::applyEffects(int length, double bpm, const EngineSettings& settings
                   settings.delayMix, settings.delayPingPong, ducker.data());
     reverb.process(dryLeft.data(), dryRight.data(), l, r, length, settings.reverbSize, settings.reverbDamping,
                    settings.reverbPreDelayMs, settings.reverbMix, ducker.data());
-    equaliser.process(l, r, length, settings.eqLowDb, settings.eqMidDb, settings.eqHighDb);
+    if (settings.eqMode == choices::EqMode::isolator)
+        isolator.process(l, r, length, settings.eqLowDb, settings.eqMidDb, settings.eqHighDb);
+    else
+        equaliser.process(l, r, length, settings.eqLowDb, settings.eqMidDb, settings.eqHighDb);
     lowMono.process(l, r, length, settings.lowMonoHz);
 }
 

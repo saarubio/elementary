@@ -378,6 +378,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.addBool(factors::linkIdFor(factors::Linkable::delayMix), "Delay Mix Linked", true);
     b.addFloat(ids::driveBoost, "Drive Boost", Range(0.0f, 1.0f), 0.0f, formatPercent);
     b.addBool(factors::linkIdFor(factors::Linkable::driveBoost), "Drive Boost Linked", true);
+    b.addChoice(ids::eqMode, "EQ Mode", eqModeNames, static_cast<int>(EqMode::classic));
 
     return b.take();
 }

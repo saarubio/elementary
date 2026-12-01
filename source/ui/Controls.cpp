@@ -280,12 +280,12 @@ void Knob::updateArcs(const Frame& frame)
     const float at = shown;
     std::vector<ModArc> newArcs;
     namespace knob = choices::cutoffKnob;
-    const float ceiling = knob::sweepCeiling(s.element); // v1.2: Acid's sweeps stop near 6 kHz
+    // v1.2: Acid's routes stop near 6 kHz; Env Amount reaches the whole travel (v1.2.0-rc.3).
+    const float ceiling = knob::sweepCeiling(s.element);
 
     if (id == ids::shapeCutoff && std::abs(s.envAmount) > 0.005f)
-        newArcs.push_back(
-            {at, at + knob::offset(at, s.envAmount, 1.0f, ceiling), colours::ledOn.darker(0.15f),
-             sounding ? at + knob::offset(at, s.envAmount, frame.filterEnvelopeNow, ceiling) : -1.0f});
+        newArcs.push_back({at, at + knob::offset(at, s.envAmount, 1.0f), colours::ledOn.darker(0.15f),
+                           sounding ? at + knob::offset(at, s.envAmount, frame.filterEnvelopeNow) : -1.0f});
 
     for (const auto& route : s.routes)
     {

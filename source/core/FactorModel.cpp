@@ -108,7 +108,7 @@ const std::array<FactorInfo, numFactors>& infoFor(choices::Element element) noex
                                                               {"Mobile", "phone translation"}}};
     static const std::array<FactorInfo, numFactors> acid{{{"Squelch", "muted to screaming"},
                                                           {"Accent", "flat to jumping"},
-                                                          {"Slide", "staccato to gliding"},
+                                                          {"Slide", "quick to slow slides"},
                                                           {"Dirt", "clean to overdriven"},
                                                           {"Evolve", "fixed to wandering"}}};
     return element == choices::Element::acid ? acid : bassline;
@@ -167,7 +167,6 @@ Derived evaluateAcid(const Inputs& in) noexcept
     const float d = juce::jlimit(0.0f, 1.0f, in.factors[3]);  // Dirt
     const float e = juce::jlimit(0.0f, 1.0f, in.factors[4]);  // Evolve
     const auto voicing = voicingFor(in.genre);
-    const auto sixteenthMs = static_cast<float>(15000.0 / juce::jmax(40.0, in.bpm));
 
     Derived out;
     auto set = [&out](Linkable l, float v) { out.values[static_cast<size_t>(l)] = v; };
@@ -183,29 +182,36 @@ Derived evaluateAcid(const Inputs& in) noexcept
     // full, the cutoff two octaves down, and the decay lengthens for the long "wow".
     set(Linkable::cutoff, juce::jlimit(20.0f, 20000.0f, baseCutoff * std::exp2(-2.0f * q)));
     set(Linkable::resonance, 0.20f + 0.77f * q);
-    set(Linkable::envAmount, 0.35f + 0.65f * q);
+    // rc.3: Env Amount 100% now reaches the top of the cutoff's travel, so the same sweep as rc.2
+    // sits lower on the knob (rc.2 scaled plain notes by 0.7).
+    set(Linkable::envAmount, 0.245f + 0.455f * q);
     set(Linkable::filterEnvDecay, juce::jlimit(30.0f, 3000.0f, (150.0f + 650.0f * q) * voicing.decayScale));
 
     // Accent: how hard accented steps hit the filter and the level; the sweep ramps chained accents.
     set(Linkable::accent, 0.05f + 0.95f * a);
     out.accentSweep = a;
 
-    // Slide: glide time (a share of a 16th, so it scales with tempo), legato above zero, and how
-    // many of the pattern's slides play: none at zero, all of them from about 80% up.
-    set(Linkable::glide, (0.3f + 0.9f * sl) * sixteenthMs);
-    set(Linkable::voiceMode,
-        static_cast<float>(sl > 0.05f ? choices::VoiceMode::legato : choices::VoiceMode::mono));
+    // Slide (rc.3, as on a 303): every slide the pattern marks always connects (legato, no new
+    // envelope), and only slides glide; plain notes jump. Slide sets how long the glide takes,
+    // in fixed time like the 303's: a 15 ms time constant at zero (there in about 45 ms) to
+    // 50 ms at full (about 150 ms, a 16th and a half at 145 BPM).
+    set(Linkable::glide, 15.0f + 35.0f * sl);
+    set(Linkable::voiceMode, static_cast<float>(choices::VoiceMode::legato));
     set(Linkable::release, 25.0f + 60.0f * sl);
-    out.slideUse = juce::jlimit(0.0f, 1.0f, sl * 1.25f);
+    out.slideUse = 1.0f;
 
     // Dirt: the drive after the filter, a little into the filter, a touch of delay.
-    // rc.2: past about 15% the Boost comes in, up to +24 dB of mid-focused pre-gain.
-    set(Linkable::driveAmount, 0.10f + 0.90f * d);
-    set(Linkable::driveBoost, juce::jlimit(0.0f, 1.0f, (d - 0.15f) / 0.85f));
+    // rc.2: the Boost adds up to +24 dB of mid-focused pre-gain.
+    // rc.3: with the drive levelled, the curve is gentler low down (accents still jump out at the
+    // default) and the Boost waits until 40% before it takes the line into fuzz.
+    set(Linkable::driveAmount, 0.05f + 0.95f * d * std::sqrt(d));
+    set(Linkable::driveBoost, juce::jlimit(0.0f, 1.0f, (d - 0.4f) / 0.6f));
     set(Linkable::filterDrive, 0.05f + 0.60f * d);
     set(Linkable::delayMix, 0.25f * d);
 
-    out.trimDb = -3.0f * (q - 0.5f) - 3.0f * (d - 0.5f) - 2.0f * (a - 0.5f);
+    // rc.3: the drive keeps Acid's level by itself (auto level), so Dirt needs only a small trim;
+    // Squelch needs none any more either (measured within 2 dB end to end).
+    out.trimDb = -2.5f * (d - 0.5f) - 2.0f * (a - 0.5f);
     out.driftCents = 1.5f; // a 303 holds its tune well
     return out;
 }

@@ -29,6 +29,10 @@ struct VoiceContext
     ModulationBuffers modulation;
     float pitchBendSemitones = 0.0f;
     float modWheel = 0.0f; // 0..1, opens the filter
+    // Acid (v1.2.0-rc.3): the accent's level is applied after the drive, as the 303's own VCA
+    // would be heard through a pedal set after it: each voice writes its accent gain here (the
+    // loudest wins), so the distortion never squashes the accents flat.
+    float* accentGain = nullptr;
 };
 
 // Up to seven detuned copies of one oscillator, spread across the stereo field.
@@ -144,6 +148,13 @@ public:
     bool isActive() const noexcept { return amp.isActive(); }
     float filterEnvelopeLevel() const noexcept { return filterEnvelope.current(); } // for the UI
 
+    // How accented an Acid note is (v1.2.0-rc.3): the sequencer sends 127 or 64; a played key
+    // is accented from about velocity 76 and fully from 121, so a normal touch (100) is half.
+    static float acidAccent(float velocity) noexcept
+    {
+        return juce::jlimit(0.0f, 1.0f, (velocity - 0.6f) / 0.35f);
+    }
+
     void start(int newNote, float newVelocity, juce::uint32 order, bool glide, const EngineSettings& s)
     {
         const bool wasActive = isActive();
@@ -250,12 +261,15 @@ public:
         // sounds like any other; up full it hits about 4 dB louder with a much deeper sweep,
         // plus the sweep of accents in a row.
         const bool acid = s.element == choices::Element::acid;
-        const float accented = juce::jlimit(0.0f, 1.0f, (velocity - 0.8f) / 0.2f);
-        const float accentScale = acid ? 0.7f + 1.4f * s.accent * accented + accentSweep
+        const float accented = acidAccent(velocity);
+        // v1.2.0-rc.3: a plain note's envelope is the knob's (100% reaches the top of the
+        // travel); an accent adds up to twice as much on top.
+        const float accentScale = acid ? 1.0f + 2.0f * s.accent * accented + 1.4f * accentSweep
                                        : 1.0f - s.accent + s.accent * velocity + accentSweep;
-        const float level =
-            acid ? 0.14f * (1.0f + 1.0f * s.accent * accented) : 0.2f * (0.35f + 0.65f * velocity);
-        const float ceiling = choices::cutoffKnob::sweepCeiling(s.element);
+        // Acid: half a step more into the drive on an accent, and the rest after it (accentAfter).
+        const float level = acid ? 1.0f + 0.5f * s.accent * accented : 0.2f * (0.35f + 0.65f * velocity);
+        const float accentAfter = 1.0f + 0.8f * s.accent * accented;
+        float* const accentGain = acid ? context.accentGain : nullptr;
         const float maxCutoff = static_cast<float>(sampleRate * 0.45);
         const auto invSampleRate = static_cast<float>(1.0 / sampleRate);
 
@@ -289,9 +303,9 @@ public:
             // sweeps from where the knob stands to the end of its travel. Key tracking, the mod
             // wheel and the mod envelope then shift the result in octaves.
             const float knob = choices::cutoffKnob::toNormal(cutoff.getNextValue());
-            const float swept =
-                knob + choices::cutoffKnob::offset(knob, s.envAmount * accentScale, filterEnv, ceiling) +
-                mod.cutoffKnob[i];
+            const float swept = knob +
+                                choices::cutoffKnob::offset(knob, s.envAmount * accentScale, filterEnv) +
+                                mod.cutoffKnob[i];
             const float octaves =
                 s.keyTrack * (currentNote - static_cast<float>(choices::keyTrackCentreNote)) / 12.0f +
                 cutoffOctaves;
@@ -324,6 +338,8 @@ public:
             const float a = amp.next() * level * mod.volumeGain[i];
             left[i] += outLeft * a;
             right[i] += outRight * a;
+            if (accentGain != nullptr)
+                accentGain[i] = juce::jmax(accentGain[i], accentAfter);
 
             if (!amp.isActive())
             {
@@ -352,7 +368,7 @@ private:
     {
         // Acid (v1.2): an accented note's filter decays faster, the 303's sharper "wow".
         const bool acid = s.element == choices::Element::acid;
-        const float accented = juce::jlimit(0.0f, 1.0f, (velocity - 0.8f) / 0.2f);
+        const float accented = acidAccent(velocity);
         const float filterDecay =
             acid ? s.filterDecayMs * (1.0f - 0.7f * s.accent * accented) : s.filterDecayMs;
         amp.setParameters(s.ampAttackMs, s.ampDecayMs, s.ampSustain, s.ampReleaseMs);

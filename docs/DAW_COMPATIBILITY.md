@@ -88,6 +88,13 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
   (the share-of-travel rule, with a lower ceiling); accented pattern steps play at velocity
   127 and plain steps at 96 regardless of the played key; an accent also shortens the filter
   decay, scaled by the Accent knob.
+- **v1.2.0-rc.3.** `fx.eq.mode` appended (Classic, Isolator; default Classic, introducedIn_1_2):
+  every saved project keeps the EQ it had; only new sounds (Init, an element's first visit)
+  start on Isolator. Acid-only rules, none reaching Bassline (measured within 0.000002 of
+  v1.0.1): pattern steps play at velocity 127 (accent) or 64; the drive runs with auto level;
+  part of the accent's gain is applied after the drive; only legato notes glide; Env Amount
+  sweeps the whole Cutoff travel (routes still stop at 6 kHz). Acid's block-size difference is
+  0.0028 again (512 vs 333).
 
 ## 4. Audio thread
 
