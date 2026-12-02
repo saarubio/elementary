@@ -2,6 +2,36 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.2.0-rc.4 (Distortion unit; the space bar stays Cubase's)
+
+- **New Distortion unit** (Synth page, EFFECTS, under Drive): **Type**, **Drive** (+0 to +40 dB),
+  **Tone** (dark to open) and **Mix** (clean to fully distorted). Six styles, each with its own
+  harmonic fingerprint (measured on a 220 Hz tone):
+  - *Overdrive* (Tube Screamer): lows stay clean, the mids clip softly.
+  - *Hard clip* (RAT): big gain into hard diodes, the top end closing as the gain rises.
+    Acid's default.
+  - *Fuzz* (Big Muff): two clipping stages and scooped mids.
+  - *Tube amp*: two triode stages and a speaker's roll-off, rich in even harmonics.
+  - *Rectify*: partly folded to an octave up, buzzy and gnarly.
+  - *Bitcrush*: fewer bits and a lower sample rate, the lo-fi sampler grit.
+- It runs at 8x the sample rate: on a 3.3 kHz tone at full drive the aliasing sits 34 to 46 dB
+  under the sound (without oversampling: 13 to 17 dB).
+- **Auto level:** it works on the sound at a fixed level and gives it back as loud as it came
+  in (+1.3 dB at full Drive). Drive changes the character, not the volume. Mix blends the clean
+  sound back in phase.
+- **Acid's Dirt now drives the Distortion:** it blends in over the first half and its Drive goes
+  from +6 to +40 dB. The old Drive stays as a touch of tube warmth. Measured: Dirt 0 to 100 within
+  about 2.5 dB, peaks under 0.86 even with Squelch at full, accents still about +6.8 dB.
+- Drive's **Boost** is no longer moved by Dirt; it is your own knob on Acid.
+- **Fixed: Acid faded in over about two bars after pressing play** (the auto level settled
+  slowly). It is now at full level from the first bar.
+- **Fixed: the space bar in Cubase.** In a DAW, clicking in Elementary's window no longer takes
+  the keyboard, so Cubase's shortcuts (space = play/stop) keep working while the window is in
+  front. The standalone app is unchanged: space releases the latch, computer keys play notes.
+- CPU: Dirt at 100 about doubles Acid's cost (about 4.5% of one core at 48 kHz in a release
+  build); with Mix at 0 the unit costs nothing.
+- Bassline is unchanged: a v1.0.1 project renders within 0.000002 of v1.0.1.
+
 ## v1.2.0-rc.3 (Acid: kill EQ, real slides, levelled Dirt, accents through the drive)
 
 Saar's listening notes on rc.2, each confirmed by measurement first:

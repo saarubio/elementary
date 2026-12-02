@@ -379,6 +379,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.addFloat(ids::driveBoost, "Drive Boost", Range(0.0f, 1.0f), 0.0f, formatPercent);
     b.addBool(factors::linkIdFor(factors::Linkable::driveBoost), "Drive Boost Linked", true);
     b.addChoice(ids::eqMode, "EQ Mode", eqModeNames, static_cast<int>(EqMode::classic));
+    b.addChoice(ids::distType, "Distortion Type", distTypeNames, static_cast<int>(DistType::hardClip));
+    b.addFloat(ids::distDrive, "Distortion Drive", Range(0.0f, 1.0f), 0.4f,
+               [](float v, int) { return "+" + juce::String(juce::roundToInt(40.0f * v)) + " dB"; });
+    b.addFloat(ids::distTone, "Distortion Tone", Range(0.0f, 1.0f), 0.5f, formatPercent);
+    b.addFloat(ids::distMix, "Distortion Mix", Range(0.0f, 1.0f), 0.0f, formatPercent);
+    b.addBool(factors::linkIdFor(factors::Linkable::distDrive), "Distortion Drive Linked", true);
+    b.addBool(factors::linkIdFor(factors::Linkable::distMix), "Distortion Mix Linked", true);
 
     return b.take();
 }

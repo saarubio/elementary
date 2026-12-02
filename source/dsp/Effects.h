@@ -13,6 +13,13 @@
 namespace elementary::dsp
 {
 
+// A slow power follower for the auto levels (v1.2.0-rc.4) that starts right away: after silence
+// it jumps to the new sound instead of creeping up over seconds (a fade-in on every play).
+inline float followPower(float state, float power, float coefficient) noexcept
+{
+    return power + coefficient * (state - power);
+}
+
 // RBJ cookbook biquad, transposed direct form II. Coefficients are plain floats,
 // so recalculating them on the audio thread is safe (no allocation).
 class Biquad
@@ -218,7 +225,7 @@ private:
             const float a = amount.getNextValue();
             const float b = boost.getNextValue();
             const float in = 0.5f * (left[i] * left[i] + right[i] * right[i]);
-            inputPower = in + followCoefficient * (inputPower - in);
+            inputPower = followPower(inputPower, in, followCoefficient);
             const float normalise = juce::jlimit(0.25f, 64.0f, reference / std::sqrt(inputPower + floor));
             const float g = (1.0f + a * 15.0f) * (1.0f + b * 15.0f);
             const float wet = juce::jmin(1.0f, juce::jmax(a, b) * 4.0f);
@@ -234,10 +241,14 @@ private:
                 const float wetSignal = post[c] + low * 0.8f * b * 0.5f;
                 shaped[c] = x + (wetSignal - x) * wet;
             }
-            const float out = 0.5f * (shaped[0] * shaped[0] + shaped[1] * shaped[1]);
-            outputPower = out + followCoefficient * (outputPower - out);
-            const float makeUp =
-                (1.0f + 0.15f * juce::jmax(a, b)) * std::sqrt((inputPower + floor) / (outputPower + floor));
+            // Both powers are measured at the level the sound came in at (the shaped sound brought back
+            // down by the same factor), so a change of level on the way in never makes the gain
+            // swell (rc.4: rc.3 faded in over about two bars after play) and dynamics never bias it.
+            const float out =
+                0.5f * (shaped[0] * shaped[0] + shaped[1] * shaped[1]) / (normalise * normalise);
+            outputPower = followPower(outputPower, out, followCoefficient);
+            const float makeUp = (1.0f + 0.15f * juce::jmax(a, b)) *
+                                 std::sqrt((inputPower + floor) / (outputPower + floor)) / normalise;
             left[i] = shaped[0] * makeUp;
             right[i] = shaped[1] * makeUp;
         }

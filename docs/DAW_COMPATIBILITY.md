@@ -95,6 +95,16 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
   part of the accent's gain is applied after the drive; only legato notes glide; Env Amount
   sweeps the whole Cutoff travel (routes still stop at 6 kHz). Acid's block-size difference is
   0.0028 again (512 vs 333).
+- **v1.2.0-rc.4.** Appended (introducedIn_1_2): `fx.dist.type` (Overdrive, Hard clip, Fuzz,
+  Tube amp, Rectify, Bitcrush; the list is frozen from here, a choice never grows),
+  `fx.dist.drive`, `fx.dist.tone`, `fx.dist.mix` (default 0 = true bypass, so every older project
+  plays as before), and the Link switches `fx.dist.drive.linked`, `fx.dist.mix.linked`. Acid's
+  Dirt no longer drives `fx.drive.boost` (its link switch stays, unused there). The Distortion's
+  8x oversampling adds a few samples of group delay inside the unit while Mix is above 0; the
+  clean path takes the same delay, and nothing is reported to the host (under 0.1 ms).
+- **Keyboard in a host (rc.4).** In a plugin build no component takes keyboard focus (only the
+  preset name box while it is open), so the host keeps its shortcuts. The standalone app keeps
+  the computer keyboard for notes.
 
 ## 4. Audio thread
 
