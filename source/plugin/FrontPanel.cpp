@@ -160,9 +160,37 @@ void FrontPanel::keepKeyboardFocus()
     }
 }
 
+void FrontPanel::leaveKeysToHost()
+{
+    // In a DAW (v1.2.0-rc.4, Saar: the space bar must stay Cubase's): no click anywhere in the
+    // window may take the keyboard, or the plugin's view becomes the key target and Cubase's
+    // shortcuts (space = play/stop) stop working while it is in front. Only the preset name
+    // box takes the keys, while it is open. Re-applied twice a second for rows and tags added
+    // since.
+    if (processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone)
+        return;
+    if (--focusCheckCountdown > 0)
+        return;
+    focusCheckCountdown = 15;
+    std::function<void(juce::Component&)> apply = [&apply](juce::Component& c)
+    {
+        if (dynamic_cast<juce::TextEditor*>(&c) != nullptr)
+            return;
+        ui::neverTakeFocus(c);
+        for (auto* child : c.getChildren())
+            apply(*child);
+    };
+    apply(*getTopLevelComponent());
+    if (auto* focused = juce::Component::getCurrentlyFocusedComponent();
+        focused != nullptr && dynamic_cast<juce::TextEditor*>(focused) == nullptr &&
+        getTopLevelComponent()->isParentOf(focused))
+        focused->giveAwayKeyboardFocus();
+}
+
 void FrontPanel::timerCallback()
 {
     keepKeyboardFocus();
+    leaveKeysToHost();
 
     // One frame, computed exactly as the audio thread computes the sound.
     const auto& snapshot = processor.getSnapshot();

@@ -193,6 +193,8 @@ juce::ValueTree PresetManager::initialSound(choices::Element element) const
         addValue(sound, ids::shapeDecay, 900.0f);
         addValue(sound, ids::shapeSustain, 0.65f);
         addValue(sound, ids::driveType, static_cast<float>(choices::DriveType::tube));
+        addValue(sound, ids::distType, static_cast<float>(choices::DistType::hardClip)); // rc.4
+        addValue(sound, ids::distTone, 0.45f);
         addValue(sound, ids::mobileAmount, 0.0f);
         addValue(sound, ids::playPattern, static_cast<float>(choices::PlayPattern::seqA));
     }

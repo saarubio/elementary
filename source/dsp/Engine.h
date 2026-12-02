@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/FactorModel.h"
+#include "dsp/Distortion.h"
 #include "dsp/Effects.h"
 #include "dsp/EngineSettings.h"
 #include "dsp/Envelope.h"
@@ -102,7 +103,8 @@ private:
     PlateReverb reverb;
     SpaceDucker ducker;
     Equaliser equaliser;
-    Isolator isolator; // v1.2.0-rc.3
+    Isolator isolator;     // v1.2.0-rc.3
+    Distortion distortion; // v1.2.0-rc.4
     LowMono lowMono;
     juce::SmoothedValue<float> masterGain;
 

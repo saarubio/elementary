@@ -79,6 +79,10 @@ const char* parameterIdFor(Linkable linkable) noexcept
         return ids::delayMix;
     case Linkable::driveBoost:
         return ids::driveBoost;
+    case Linkable::distDrive:
+        return ids::distDrive;
+    case Linkable::distMix:
+        return ids::distMix;
     case Linkable::count:
         break;
     }
@@ -144,8 +148,10 @@ std::uint8_t acidDriversOf(Linkable linkable) noexcept
     case Linkable::filterDrive:
     case Linkable::driveAmount:
     case Linkable::delayMix:
-    case Linkable::driveBoost:
+    case Linkable::distDrive:
+    case Linkable::distMix:
         return dirt;
+    case Linkable::driveBoost: // rc.4: the Distortion does the dirt; Boost is the knob's own
     // The amp envelope, sub, mobile and filter sustain are the Acid sound's own (its Init).
     case Linkable::attack:
     case Linkable::decay:
@@ -202,10 +208,12 @@ Derived evaluateAcid(const Inputs& in) noexcept
 
     // Dirt: the drive after the filter, a little into the filter, a touch of delay.
     // rc.2: the Boost adds up to +24 dB of mid-focused pre-gain.
-    // rc.3: with the drive levelled, the curve is gentler low down (accents still jump out at the
-    // default) and the Boost waits until 40% before it takes the line into fuzz.
-    set(Linkable::driveAmount, 0.05f + 0.95f * d * std::sqrt(d));
-    set(Linkable::driveBoost, juce::jlimit(0.0f, 1.0f, (d - 0.4f) / 0.6f));
+    // rc.4: the Distortion unit does the dirt (Saar: the drive was "hardly enough"). Dirt blends
+    // it in over the first half and turns its Drive from +6 to +40 dB; the old Drive stays a
+    // touch of tube warmth underneath, and its Boost is left to the knob.
+    set(Linkable::driveAmount, 0.05f + 0.25f * d);
+    set(Linkable::distDrive, 0.15f + 0.85f * d);
+    set(Linkable::distMix, juce::jmin(1.0f, d * 2.0f));
     set(Linkable::filterDrive, 0.05f + 0.60f * d);
     set(Linkable::delayMix, 0.25f * d);
 
@@ -248,6 +256,8 @@ std::uint8_t driversOf(choices::Element element, Linkable linkable) noexcept
     case Linkable::driveAmount:
     case Linkable::delayMix:
     case Linkable::driveBoost:
+    case Linkable::distDrive:
+    case Linkable::distMix:
     case Linkable::count:
         break;
     }

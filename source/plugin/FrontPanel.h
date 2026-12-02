@@ -54,6 +54,8 @@ private:
     };
     void showView(View view);
     void keepKeyboardFocus();
+    void leaveKeysToHost();
+    int focusCheckCountdown = 0;
 
     PluginProcessor& processor;
     ui::Theme theme;

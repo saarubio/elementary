@@ -220,6 +220,11 @@ inline constexpr const char* driveBoost = "fx.drive.boost";
 // v1.2.0-rc.3: Classic (three overlapping bands, as before) or Isolator (three bands that split
 // the sound with no gaps; a band fully down is silent, DJ style). New sounds start on Isolator.
 inline constexpr const char* eqMode = "fx.eq.mode";
+// v1.2.0-rc.4: the Distortion unit, after the Drive. Mix 0 (the default) is a true bypass.
+inline constexpr const char* distType = "fx.dist.type";
+inline constexpr const char* distDrive = "fx.dist.drive";
+inline constexpr const char* distTone = "fx.dist.tone";
+inline constexpr const char* distMix = "fx.dist.mix";
 
 // Every LFO setting by slot (slot 4 has its own IDs).
 inline const char* slotLfoShape(int slot)

@@ -41,6 +41,8 @@ enum class Linkable
     driveAmount,
     delayMix,
     driveBoost,
+    distDrive, // v1.2.0-rc.4
+    distMix,
     count
 };
 inline constexpr int numLinkables = static_cast<int>(Linkable::count);

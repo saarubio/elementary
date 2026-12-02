@@ -28,6 +28,7 @@ void Engine::prepare(double newSampleRate)
     ducker.prepare(sampleRate, chunkSize);
     equaliser.prepare(sampleRate);
     isolator.prepare(sampleRate);
+    distortion.prepare(sampleRate, chunkSize);
     lowMono.prepare(sampleRate);
     gate.prepare(sampleRate);
     duck.prepare(sampleRate);
@@ -60,6 +61,7 @@ void Engine::reset() noexcept
     ducker.reset();
     equaliser.reset();
     isolator.reset();
+    distortion.reset();
     lowMono.reset();
     gate.reset();
     duck.reset();
@@ -491,6 +493,8 @@ void Engine::applyEffects(int length, double bpm, const EngineSettings& settings
 
     const bool acid = settings.element == choices::Element::acid;
     drive.process(l, r, length, settings.driveType, settings.driveAmount, settings.driveBoost, acid);
+    distortion.process(l, r, length, settings.distType, settings.distDrive, settings.distTone,
+                       settings.distMix);
     if (acid)
         for (int i = 0; i < length; ++i)
         {

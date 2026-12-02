@@ -128,6 +128,20 @@ enum class EqMode
 };
 inline const juce::StringArray eqModeNames{"Classic", "Isolator"}; // append only
 
+// v1.2.0-rc.4: the Distortion unit's styles. The list is frozen once released: a choice that
+// grows moves every saved automation point (hosts store it normalised).
+enum class DistType
+{
+    overdrive,
+    hardClip,
+    fuzz,
+    tubeAmp,
+    rectifier,
+    bitcrush
+};
+inline const juce::StringArray distTypeNames{"Overdrive", "Hard clip", "Fuzz",
+                                             "Tube amp",  "Rectify",   "Bitcrush"};
+
 enum class Element
 {
     bassline,
