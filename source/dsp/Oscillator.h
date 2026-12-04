@@ -17,6 +17,7 @@ class Oscillator
 {
 public:
     void reset(double startPhase) noexcept { phase = startPhase - std::floor(startPhase); }
+    double phaseNow() const noexcept { return phase; }
 
     // increment = frequency / sampleRate, clamped below Nyquist.
     void setIncrement(double newIncrement) noexcept { increment = juce::jlimit(0.0, 0.45, newIncrement); }

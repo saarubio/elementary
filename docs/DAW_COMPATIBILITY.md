@@ -102,6 +102,11 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
   Dirt no longer drives `fx.drive.boost` (its link switch stays, unused there). The Distortion's
   8x oversampling adds a few samples of group delay inside the unit while Mix is above 0; the
   clean path takes the same delay, and nothing is reported to the host (under 0.1 ms).
+- **v1.3 (Smooth unison).** Appended `osc1.voices` and `osc2.voices` (0..10, introducedIn_1_3).
+  0 = Classic: the v0.3 unison set by `oscN.unison` and the v0.6 Supersaw, exactly as before.
+  Every project and preset saved before v1.3 loads with 0, so it sounds the same and automation
+  on `oscN.unison` keeps working. 1..10 = the Smooth unison. Only new sounds (Init, an element's
+  first visit) start at 1. The Synth page's Unison knob moves `oscN.voices`.
 - **Keyboard in a host (rc.4).** In a plugin build no component takes keyboard focus (only the
   preset name box while it is open), so the host keeps its shortcuts. The standalone app keeps
   the computer keyboard for notes.

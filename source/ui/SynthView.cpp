@@ -71,7 +71,7 @@ std::vector<ColumnSpec> columnTable()
             {{osc1Octave, "Octave"},
              {osc1Semi, "Semi"},
              {osc1Fine, "Fine"},
-             {osc1Unison, "Unison"},
+             {osc1Voices, "Unison"},
              {osc1Detune, "Detune"},
              {osc1Width, "Width"},
              {osc1Phase, "Phase"},
@@ -88,7 +88,7 @@ std::vector<ColumnSpec> columnTable()
             {{osc2Octave, "Octave"},
              {osc2Semi, "Semi"},
              {osc2Fine, "Fine"},
-             {osc2Unison, "Unison"},
+             {osc2Voices, "Unison"},
              {osc2Detune, "Detune"},
              {osc2Width, "Width"},
              {osc2Phase, "Phase"},
@@ -319,9 +319,9 @@ SynthView::SynthView(juce::AudioProcessorValueTreeState& parameters)
                     if (juce::String(cellSpec.id) == ids::lowMono)
                         cell.knob->setTooltip(
                             "Everything below this is mono: a solid sub on any system. 0 = off");
-                    if (juce::String(cellSpec.id) == ids::osc1Unison)
+                    if (juce::String(cellSpec.id) == ids::osc1Voices)
                         osc1Unison = cell.knob.get();
-                    if (juce::String(cellSpec.id) == ids::osc2Unison)
+                    if (juce::String(cellSpec.id) == ids::osc2Voices)
                         osc2Unison = cell.knob.get();
                     if (juce::String(cellSpec.id) == ids::osc1Phase)
                         osc1Phase = cell.knob.get();
@@ -380,18 +380,29 @@ void SynthView::refresh(const Frame& frame, bool animate)
         refreshColumn(*column);
 
     // Supersaw is always seven voices: the Unison count does not apply.
-    auto updateUnison = [](Knob* knob, choices::OscWave wave)
+    // v1.3: the knob sets the Smooth unison's voices. Classic (an older project's unison) stays
+    // until it is turned; a Smooth Supersaw always has seven.
+    auto updateUnison = [](Knob* knob, const dsp::OscillatorSettings& osc)
     {
-        const bool applies = wave != choices::OscWave::supersaw;
-        if (knob != nullptr && knob->isEnabled() != applies)
+        if (knob == nullptr)
+            return;
+        const bool classic = osc.voices == 0;
+        const bool applies = osc.wave != choices::OscWave::supersaw || classic;
+        const juce::String tip = !applies ? "Supersaw always uses 7 voices"
+                                 : classic
+                                     ? "Classic unison from an older project (" + juce::String(osc.unison) +
+                                           " voices). Turn it to use the smoother unison, 1 to 10 voices"
+                                     : "Voices: 1 to 10, unevenly spread for a smooth, tight stack";
+        if (knob->isEnabled() != applies)
         {
             knob->setEnabled(applies);
             knob->setAlpha(applies ? 1.0f : 0.4f);
-            knob->setTooltip(applies ? juce::String() : "Supersaw always uses 7 voices");
         }
+        if (knob->getTooltip() != tip)
+            knob->setTooltip(tip);
     };
-    updateUnison(osc1Unison, frame.effective.osc1.wave);
-    updateUnison(osc2Unison, frame.effective.osc2.wave);
+    updateUnison(osc1Unison, frame.effective.osc1);
+    updateUnison(osc2Unison, frame.effective.osc2);
 
     // Phase and Rand only matter when the oscillator resets.
     auto updatePhase = [](Knob* knob, bool resets, const char* tooltip)

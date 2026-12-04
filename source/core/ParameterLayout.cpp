@@ -387,6 +387,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.addBool(factors::linkIdFor(factors::Linkable::distDrive), "Distortion Drive Linked", true);
     b.addBool(factors::linkIdFor(factors::Linkable::distMix), "Distortion Mix Linked", true);
 
+    // ---- v1.3: Smooth unison ----
+    b.setVersion(ids::introducedIn_1_3);
+    auto voicesText = [](int v, int) { return v == 0 ? juce::String("Classic") : juce::String(v); };
+    b.addInt(ids::osc1Voices, "Osc 1 Voices", 0, 10, 0, voicesText);
+    b.addInt(ids::osc2Voices, "Osc 2 Voices", 0, 10, 0, voicesText);
+
     return b.take();
 }
 

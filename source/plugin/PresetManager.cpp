@@ -176,6 +176,8 @@ juce::ValueTree PresetManager::initialSound(choices::Element element) const
     const auto* genre = processor.getParameters().getParameter(ids::genre);
     addValue(sound, ids::genre, genre->convertFrom0to1(genre->getValue()));
     addValue(sound, ids::eqMode, static_cast<float>(choices::EqMode::isolator)); // v1.2.0-rc.3
+    addValue(sound, ids::osc1Voices, 1.0f); // v1.3: new sounds use the Smooth unison
+    addValue(sound, ids::osc2Voices, 1.0f);
     if (element == choices::Element::acid)
     {
         // The 303 recipe: one saw into the Diode 18 filter, mono, no sub; the amp holds while
