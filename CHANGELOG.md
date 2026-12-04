@@ -26,7 +26,7 @@ tight Supersaw. Measured first (unison harness, 110 Hz saw, detune 25 cents):
   unison, as saved). Turn it to switch that oscillator to the Smooth unison. New sounds and Init
   start Smooth.
 - Bassline and Acid projects render as before (v1.0.1 project: within 0.000002).
-- CPU: 10 voices cost about a third more than one voice on a 4-note chord.
+- CPU: 10 voices cost about 40% more than one voice on a 4-note chord (2.6% of a core).
 
 ## v1.2.0 (final)
 
