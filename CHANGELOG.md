@@ -2,6 +2,28 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.3.1-rc.1 (one page; Gain next to the BPM)
+
+- **One page instead of the Perform/Synth tabs.** Saar: going back and forth to the Synth page
+  was friction.
+  - The Perform view sits at the top. Its Advanced row now opens and closes the **Synth section**
+    right under it, on the same page; scroll down to it.
+  - Linked knobs there follow the Factors live, so a Factor move shows its knobs moving below.
+  - The SEQ/ARP strip and the keys stay put while the page scrolls.
+  - The view switch still works: PERFORM goes to the top, SYNTH opens the section and scrolls to
+    it, LAB (dev build) is its own view as before.
+  - Starts closed. Whether it is open, and where the page is scrolled, are saved with the project
+    (like the window size), not in presets. A project saved on the old Synth page opens with the
+    section open and in view.
+- **Gain in the header,** in the BPM box: the overall gain (the same Master Gain as the Master
+  knob, so automation and projects are unchanged). Drag up or down; double-click for -6 dB.
+- Element tab tooltips: Lead arrives in v1.4, Pad in v1.5.
+- No change to the sound (v1.0.1 project: within 0.000002).
+
+## v1.3.0 (final)
+
+Tagged on the v1.3.0-rc.1 code after Saar's sound check (unison and chorus).
+
 ## v1.3.0-rc.1 (Smooth unison, tight Supersaw)
 
 Saar: the unison sounded "a bit unexpected, missing smoothness", wanted up to 10 voices and a

@@ -107,6 +107,9 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
   Every project and preset saved before v1.3 loads with 0, so it sounds the same and automation
   on `oscN.unison` keeps working. 1..10 = the Smooth unison. Only new sounds (Init, an element's
   first visit) start at 1. The Synth page's Unison knob moves `oscN.voices`.
+- **v1.3.1.** No new parameters. Window state only: `ui.synthOpen` and `ui.scroll` join
+  `ui.view` in the saved state (never in presets); `ui.view = "synth"` from older projects opens
+  the page with the Synth section open. The header's Gain is `master.gain`.
 - **Keyboard in a host (rc.4).** In a plugin build no component takes keyboard focus (only the
   preset name box while it is open), so the host keeps its shortcuts. The standalone app keeps
   the computer keyboard for notes.

@@ -13,7 +13,9 @@ constexpr int keysHeight = 150;
 constexpr int keysPanelWidth = 300;
 constexpr int keysCaptionHeight = 34;
 constexpr int rule = ui::sizes::rule;
-constexpr const char* viewProperty = "ui.view"; // saved with the project, like the parameters
+constexpr const char* viewProperty = "ui.view";           // saved with the project, like the parameters
+constexpr const char* synthOpenProperty = "ui.synthOpen"; // v1.3.1, saved with the project
+constexpr const char* scrollProperty = "ui.scroll";
 
 struct ElementTab
 {
@@ -49,7 +51,8 @@ FrontPanel::FrontPanel(PluginProcessor& processorToEdit)
     , synthView(processorToEdit.getParameters())
     , playStrip(processorToEdit.getParameters(), processorToEdit.getPatternBank())
     , seqEditor(processorToEdit.getParameters(), processorToEdit.getPatternBank())
-    , tempoPill(*processorToEdit.getParameters().getParameter(ids::internalTempo), hostName())
+    , tempoPill(*processorToEdit.getParameters().getParameter(ids::internalTempo),
+                *processorToEdit.getParameters().getParameter(ids::masterGain), hostName())
     , keyboard(processorToEdit.getKeyboardState())
     , keysPanel(keyboard)
 #if ELEMENTARY_IS_DEV
@@ -71,8 +74,18 @@ FrontPanel::FrontPanel(PluginProcessor& processorToEdit)
         ui::giveLed(*button);
         addAndMakeVisible(*button);
     }
-    performButton.onClick = [this] { showView(View::perform); };
-    synthButton.onClick = [this] { showView(View::synth); };
+    performButton.onClick = [this]
+    {
+        showView(View::page);
+        pageScroller.setViewPosition(0, 0);
+    };
+    synthButton.onClick = [this]
+    {
+        showView(View::page);
+        setSynthOpen(true, true);
+    };
+    performButton.setTooltip("The Perform view, at the top of the page");
+    synthButton.setTooltip("Opens the Synth section under Perform and scrolls to it");
 #if ELEMENTARY_IS_DEV
     ui::giveLed(labButton);
     labButton.setTooltip("The Lab: measurements and visuals (dev build only)");
@@ -81,13 +94,13 @@ FrontPanel::FrontPanel(PluginProcessor& processorToEdit)
     addChildComponent(labView);
 #endif
 
-    performView.onOpenSynth = [this] { showView(View::synth); };
-    addChildComponent(performView);
-    // The Synth view scrolls when the window is shorter than it (the window becomes resizable in v1.0).
-    synthScroller.setViewedComponent(&synthView, false);
-    synthScroller.setScrollBarsShown(true, false);
-    synthScroller.setScrollBarThickness(8);
-    addChildComponent(synthScroller);
+    performView.onOpenSynth = [this] { setSynthOpen(!synthOpen, !synthOpen); };
+    page.addAndMakeVisible(performView);
+    page.addChildComponent(synthView);
+    pageScroller.setViewedComponent(&page, false);
+    pageScroller.setScrollBarsShown(true, false);
+    pageScroller.setScrollBarThickness(8);
+    addChildComponent(pageScroller);
     addAndMakeVisible(playStrip);
     addAndMakeVisible(tempoPill);
     addAndMakeVisible(presetBar);
@@ -113,10 +126,13 @@ FrontPanel::FrontPanel(PluginProcessor& processorToEdit)
         if (child != &keyboard)
             ui::neverTakeFocusDeep(*child);
 
+    // Closed unless the project says otherwise; a project saved on the old Synth page opens on it.
+    const auto& state = processor.getParameters().state;
+    const auto saved = state.getProperty(viewProperty).toString();
+    synthOpen = saved == "synth" || static_cast<bool>(state.getProperty(synthOpenProperty, false));
+    savedScroll = saved == "synth" ? -2 : static_cast<int>(state.getProperty(scrollProperty, 0));
     setSize(designWidth, designHeight);
-    const auto saved = processor.getParameters().state.getProperty(viewProperty).toString();
-    showView(saved == "synth" ? View::synth
-                              : (saved == "lab" && PluginProcessor::isDevBuild ? View::lab : View::perform));
+    showView(saved == "lab" && PluginProcessor::isDevBuild ? View::lab : View::page);
     timerCallback();
     startTimerHz(30);
 }
@@ -129,22 +145,50 @@ FrontPanel::~FrontPanel()
 void FrontPanel::showView(View newView)
 {
     view = newView;
-    performView.setVisible(view == View::perform);
-    synthScroller.setVisible(view == View::synth);
-    performButton.setToggleState(view == View::perform, juce::dontSendNotification);
-    synthButton.setToggleState(view == View::synth, juce::dontSendNotification);
+    pageScroller.setVisible(view == View::page);
 #if ELEMENTARY_IS_DEV
     labButton.setToggleState(view == View::lab, juce::dontSendNotification);
     labView.setSampleRate(processor.getRunningSampleRate());
     labView.setVisible(view == View::lab);
 #endif
-    const char* names[] = {"perform", "synth", "lab"};
-    processor.getParameters().state.setProperty(viewProperty, names[static_cast<int>(view)], nullptr);
-    if (view == View::synth)
-        synthView.refresh(frame, false);
-    else if (view == View::perform)
+    processor.getParameters().state.setProperty(viewProperty, view == View::lab ? "lab" : "perform", nullptr);
+    if (view == View::page)
+    {
         performView.refresh(frame, false);
-    presetBar.setPageLabel(view == View::synth ? "Synth page" : view == View::lab ? "Lab" : "");
+        if (synthOpen)
+            synthView.refresh(frame, false);
+    }
+    presetBar.setPageLabel(view == View::lab ? "Lab" : "");
+}
+
+int FrontPanel::synthTop() const
+{
+    // Scrolled to the Synth section, the Advanced row stays in sight above it.
+    return juce::jmax(0, performView.getBottom() - ui::PerformView::advancedRowHeight);
+}
+
+void FrontPanel::setSynthOpen(bool open, bool scrollToIt)
+{
+    synthOpen = open;
+    processor.getParameters().state.setProperty(synthOpenProperty, open, nullptr);
+    performView.setAdvancedOpen(open);
+    synthView.setVisible(open);
+    if (open)
+        synthView.refresh(frame, false);
+    layoutPage();
+    if (scrollToIt)
+        pageScroller.setViewPosition(0, synthTop());
+}
+
+void FrontPanel::layoutPage()
+{
+    const int width = contentArea.getWidth();
+    const int performHeight = contentArea.getHeight();
+    const int height = performHeight + (synthOpen ? rule + synthView.heightNeeded() : 0);
+    const int inner = width - (height > contentArea.getHeight() ? pageScroller.getScrollBarThickness() : 0);
+    performView.setBounds(0, 0, inner, performHeight);
+    synthView.setBounds(0, performHeight + rule, inner, synthView.heightNeeded());
+    page.setSize(inner, height);
 }
 
 void FrontPanel::keepKeyboardFocus()
@@ -217,10 +261,24 @@ void FrontPanel::timerCallback()
     keysPanel.pitch.setValue(processor.getPitchWheel());
     keysPanel.mod.setValue(processor.getModWheel());
 
-    if (view == View::synth)
-        synthView.refresh(frame, true);
-    else if (view == View::perform)
+    if (view == View::page)
+    {
         performView.refresh(frame, true);
+        if (synthOpen)
+            synthView.refresh(frame, true);
+        // Where the page stands: saved with the project, and the view switch follows it.
+        const int y = pageScroller.getViewPositionY();
+        const bool inSynth = synthOpen && y >= synthTop() - contentArea.getHeight() / 3;
+        performButton.setToggleState(!inSynth, juce::dontSendNotification);
+        synthButton.setToggleState(inSynth, juce::dontSendNotification);
+        if (y != static_cast<int>(processor.getParameters().state.getProperty(scrollProperty, 0)))
+            processor.getParameters().state.setProperty(scrollProperty, y, nullptr);
+    }
+    else
+    {
+        performButton.setToggleState(false, juce::dontSendNotification);
+        synthButton.setToggleState(false, juce::dontSendNotification);
+    }
 #if ELEMENTARY_IS_DEV
     labView.refresh(frame);
 #endif
@@ -316,7 +374,7 @@ juce::String FrontPanel::getTooltip()
     const auto mouse = getMouseXYRelative();
     const char* tips[] = {"Bassline: the five Factors shape a rolling bass",
                           "Acid: a 303 line, shaped by Squelch, Accent, Slide, Dirt and Evolve",
-                          "Lead arrives in v1.3", "Pad arrives in v1.4"};
+                          "Lead arrives in v1.4", "Pad arrives in v1.5"};
     for (size_t i = 0; i < tabAreas.size(); ++i)
         if (tabAreas[i].contains(mouse))
             return tips[i];
@@ -375,9 +433,9 @@ void FrontPanel::resized()
 
     auto header = headerArea.reduced(14, 0);
     header.removeFromRight(26); // screw
-    tempoPill.setBounds(header.removeFromRight(178).withSizeKeepingCentre(178, 52));
-    header.removeFromRight(18);
-    genre.setBounds(header.removeFromRight(184).withSizeKeepingCentre(184, 34).translated(0, 9));
+    tempoPill.setBounds(header.removeFromRight(206).withSizeKeepingCentre(206, 52));
+    header.removeFromRight(16);
+    genre.setBounds(header.removeFromRight(158).withSizeKeepingCentre(158, 34).translated(0, 9));
 
     auto preset = presetArea.reduced(24, 0);
     const int toggleWidth = PluginProcessor::isDevBuild ? 330 : 260;
@@ -394,14 +452,18 @@ void FrontPanel::resized()
     presetBar.setBounds(presetDisplay);
 
     seqEditor.setBounds(contentArea);
-    performView.setBounds(contentArea);
-    synthScroller.setBounds(contentArea);
+    pageScroller.setBounds(contentArea);
 #if ELEMENTARY_IS_DEV
     labView.setBounds(contentArea);
 #endif
-    const bool scrolls = synthView.heightNeeded() > contentArea.getHeight();
-    synthView.setSize(contentArea.getWidth() - (scrolls ? synthScroller.getScrollBarThickness() : 0),
-                      juce::jmax(contentArea.getHeight(), synthView.heightNeeded()));
+    performView.setAdvancedOpen(synthOpen);
+    synthView.setVisible(synthOpen);
+    layoutPage();
+    if (savedScroll != -1) // first layout: where the project left the page
+    {
+        pageScroller.setViewPosition(0, savedScroll == -2 ? synthTop() : savedScroll);
+        savedScroll = -1;
+    }
 }
 
 } // namespace elementary
