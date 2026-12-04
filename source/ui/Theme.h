@@ -60,6 +60,10 @@ inline juce::String triangleRight()
 {
     return juce::String::fromUTF8("\xe2\x96\xb8");
 }
+inline juce::String triangleDown()
+{
+    return juce::String::fromUTF8("\xe2\x96\xbe");
+}
 
 inline int textWidth(const juce::Font& f, const juce::String& text)
 {

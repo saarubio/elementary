@@ -70,7 +70,9 @@ public:
     explicit PerformView(juce::AudioProcessorValueTreeState& parameters);
 
     void refresh(const Frame& frame, bool animate);
-    std::function<void()> onOpenSynth;
+    static constexpr int advancedRowHeight = 42; // the row that opens the Synth section
+    std::function<void()> onOpenSynth;           // v1.3.1: opens or closes the Synth section below
+    void setAdvancedOpen(bool open);
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -82,6 +84,7 @@ private:
     std::vector<std::unique_ptr<Knob>> shapeKnobs;
     juce::TextButton reattachAll{"Reattach all"};
     juce::Rectangle<int> factorArea, graphArea, shapeArea, advancedArea;
+    bool advancedOpen = false;
 };
 
 } // namespace elementary::ui

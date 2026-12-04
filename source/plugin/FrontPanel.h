@@ -46,13 +46,18 @@ public:
 
 private:
     void timerCallback() override;
+    // v1.3.1 (Saar: going to the Synth page was friction): one page that scrolls, the Perform
+    // view on top and the Synth section under its Advanced row, open or closed. The play strip and
+    // the keys stay put below it. The Lab (dev build) is still its own view.
     enum class View
     {
-        perform,
-        synth,
+        page,
         lab // Elementary Dev only
     };
     void showView(View view);
+    void setSynthOpen(bool open, bool scrollToIt);
+    void layoutPage();
+    int synthTop() const;
     void keepKeyboardFocus();
     void leaveKeysToHost();
     int focusCheckCountdown = 0;
@@ -68,7 +73,10 @@ private:
 
     ui::PerformView performView;
     ui::SynthView synthView;
-    juce::Viewport synthScroller;
+    juce::Component page; // the Perform view, then the Synth section when open
+    juce::Viewport pageScroller;
+    bool synthOpen = false;
+    int savedScroll = -1;
     ui::PlayStrip playStrip;
     ui::SeqEditor seqEditor;
     ui::TempoPill tempoPill;
@@ -80,7 +88,7 @@ private:
     lab::LabView labView;
 #endif
 
-    View view = View::perform;
+    View view = View::page;
     juce::Rectangle<int> headerArea, presetArea, presetDisplay, contentArea, playArea, keysCaption;
     std::array<juce::Rectangle<int>, 4> tabAreas;
     int shownElement = -1;

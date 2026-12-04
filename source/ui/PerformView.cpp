@@ -11,7 +11,6 @@ namespace
 {
 
 constexpr int shapeRowHeight = 176;
-constexpr int advancedRowHeight = 42;
 constexpr int factorShare = 55; // percent of the width for the Factor bays
 
 // The seven Shape knobs, always in view: the first fine-tune anyone does.
@@ -473,8 +472,8 @@ void PerformView::paint(juce::Graphics& g)
     g.drawText("trance gate" + separator() + "oscillators" + separator() + "filter" + separator() +
                    "envelopes" + separator() + "LFOs" + separator() + "effects",
                advanced.withTrimmedRight(320), juce::Justification::centredLeft);
-    drawPanelLabel(g, "Open synth " + triangleRight(), advanced.removeFromRight(130),
-                   juce::Justification::centredRight, 11.5f);
+    drawPanelLabel(g, advancedOpen ? "Close synth " + triangleDown() : "Open synth " + triangleRight(),
+                   advanced.removeFromRight(130), juce::Justification::centredRight, 11.5f);
     auto strip = advanced.removeFromRight(140).withSizeKeepingCentre(120, 14);
     for (const auto colour :
          {colours::lfos, colours::oscillators, colours::filter, colours::envelopes, colours::effects})
@@ -509,6 +508,15 @@ void PerformView::resized()
     const int knobWidth = shape.getWidth() / count;
     for (auto& knob : shapeKnobs)
         knob->setBounds(shape.removeFromLeft(knobWidth));
+}
+
+void PerformView::setAdvancedOpen(bool open)
+{
+    if (open != advancedOpen)
+    {
+        advancedOpen = open;
+        repaint(advancedArea);
+    }
 }
 
 void PerformView::mouseUp(const juce::MouseEvent& e)
