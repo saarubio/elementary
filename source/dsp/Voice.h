@@ -35,27 +35,60 @@ struct VoiceContext
     float* accentGain = nullptr;
 };
 
-// Up to seven detuned copies of one oscillator, spread across the stereo field.
-// Supersaw always uses seven voices with JP-8000 style spacing (the Unison count is ignored).
+// Up to ten detuned copies of one oscillator, spread across the stereo field.
+//
+// Two engines, chosen per oscillator by its Voices parameter (v1.3):
+// - Classic (Voices = 0, every project saved before v1.3): the v0.3 unison, 1 to 7 voices evenly
+//   spaced in pitch, and the v0.6 Supersaw. Kept exactly, so old projects sound the same.
+// - Smooth (Voices 1 to 10, every new sound): measured with the unison harness, even spacing makes
+//   every voice line up again once per beat cycle, so the stack pulses (a 10 dB dip each cycle at
+//   7 voices, 14 dB with phase reset). Smooth spaces the voices unevenly (denser near the centre,
+//   no common beat period), starts them at phases chosen to keep the first seconds even, pans
+//   each pair to opposite sides with flat and sharp mixed on both, and takes most of the
+//   fundamental out of the outer voices (a 24 dB/oct low cut at 1.3x the note) so the low end
+//   stays one steady voice: tight, while the shimmer lives in the harmonics. Changing the count
+//   fades voices in and out instead of switching them.
+//   Supersaw in Smooth: the JP-8000's seven uneven offsets with the same tight low end.
 class UnisonOscillator
 {
 public:
-    static constexpr int maxVoices = 7;
+    static constexpr int maxVoices = 10;
+    static constexpr int classicMaxVoices = 7;
 
     // Free: random phases, every note slightly different, like analog.
-    // Reset: the centre voice starts exactly at startPhase and the others at fixed offsets
-    // (golden-ratio steps), so every note starts identically. Returns the centre voice's phase.
+    // Reset: the centre voice starts exactly at startPhase and the others at fixed offsets, so
+    // every note starts identically. Returns the centre voice's phase.
     double resetPhases(juce::Random& random, bool toStart, double startPhase) noexcept
     {
-        static constexpr double goldenStep = 0.6180339887498949;
-        const int centreVoice = (voices - 1) / 2; // configure() first, so the count is current
-        double centrePhase = 0.0;
-        for (int k = 0; k < maxVoices; ++k)
+        if (smooth)
         {
-            const double phase = toStart ? startPhase + goldenStep * static_cast<double>(k - centreVoice)
-                                         : random.nextDouble();
+            const auto& offsets = startOffsets(voices, wave == choices::OscWave::supersaw);
+            for (int k = 0; k < maxVoices; ++k)
+            {
+                const auto i = static_cast<size_t>(k);
+                const double phase =
+                    toStart ? startPhase + static_cast<double>(offsets[i]) : random.nextDouble();
+                oscillators[i].reset(phase);
+                gain[i] = target[i]; // a new note starts with the stack as it is set, no fade-in
+                ratio[i] = ratioTarget[i];
+                pan[i] = panTarget[i];
+            }
+            for (auto& f : lowCut)
+                f = {};
+            const double centre =
+                toStart ? startPhase : oscillators[static_cast<size_t>(centreVoice)].phaseNow();
+            return centre - std::floor(centre);
+        }
+
+        static constexpr double goldenStep = 0.6180339887498949;
+        const int centre = (voices - 1) / 2; // configure() first, so the count is current
+        double centrePhase = 0.0;
+        for (int k = 0; k < classicMaxVoices; ++k)
+        {
+            const double phase =
+                toStart ? startPhase + goldenStep * static_cast<double>(k - centre) : random.nextDouble();
             oscillators[static_cast<size_t>(k)].reset(phase);
-            if (k == centreVoice)
+            if (k == centre)
                 centrePhase = phase - std::floor(phase);
         }
         return centrePhase;
@@ -65,9 +98,62 @@ public:
     void configure(const OscillatorSettings& s) noexcept
     {
         wave = s.wave;
-        const bool supersaw = wave == choices::OscWave::supersaw;
-        voices = supersaw ? maxVoices : juce::jlimit(1, maxVoices, s.unison);
         baseWidth = s.width;
+        smooth = s.voices > 0;
+        if (smooth)
+            configureSmooth(s);
+        else
+            configureClassic(s);
+    }
+
+    // Renders one stereo sample at the given base increment (frequency / sample rate).
+    void next(float baseIncrement, float widthOffset, float& left, float& right) noexcept
+    {
+        if (smooth)
+        {
+            nextSmooth(baseIncrement, widthOffset, left, right);
+            return;
+        }
+        const float width = juce::jlimit(0.0f, 1.0f, baseWidth + widthOffset);
+        float l = 0.0f;
+        float r = 0.0f;
+        for (int k = 0; k < voices; ++k)
+        {
+            const auto i = static_cast<size_t>(k);
+            oscillators[i].setIncrement(baseIncrement * ratio[i]);
+            const float sample = oscillators[i].next(wave) * gain[i];
+            const float spreadPan = spread[i] * width;
+            l += sample * (1.0f - juce::jmax(0.0f, spreadPan));
+            r += sample * (1.0f + juce::jmin(0.0f, spreadPan));
+        }
+        left = l * normalisation;
+        right = r * normalisation;
+    }
+
+    // Where the voices sit for a count (v1.3, Smooth): -1..1 of the Detune, from the unison
+    // harness's search (unisim.py): power 1.5 towards the centre plus a fixed irregularity.
+    static const std::array<float, maxVoices>& positions(int count) noexcept
+    {
+        static const std::array<std::array<float, maxVoices>, maxVoices> table{{
+            {0.0f},
+            {-1.0f, 1.0f},
+            {-1.0f, 0.0222f, 1.0f},
+            {-1.0f, -0.1703f, 0.1751f, 1.0f},
+            {-1.0f, -0.3314f, -0.0174f, 0.3854f, 1.0f},
+            {-1.0f, -0.4426f, -0.1068f, 0.1212f, 0.4546f, 1.0f},
+            {-1.0f, -0.5221f, -0.2099f, 0.0318f, 0.1823f, 0.5509f, 1.0f},
+            {-1.0f, -0.5815f, -0.298f, -0.0222f, 0.0438f, 0.2872f, 0.5791f, 1.0f},
+            {-1.0f, -0.6273f, -0.371f, -0.0932f, -0.0102f, 0.1316f, 0.329f, 0.6633f, 1.0f},
+            {-1.0f, -0.6637f, -0.4315f, -0.1607f, -0.0472f, 0.0436f, 0.1679f, 0.4279f, 0.6817f, 1.0f},
+        }};
+        return table[static_cast<size_t>(juce::jlimit(1, maxVoices, count) - 1)];
+    }
+
+private:
+    void configureClassic(const OscillatorSettings& s) noexcept
+    {
+        const bool supersaw = wave == choices::OscWave::supersaw;
+        voices = supersaw ? classicMaxVoices : juce::jlimit(1, classicMaxVoices, s.unison);
 
         float gainSum = 0.0f;
         for (int k = 0; k < voices; ++k)
@@ -78,9 +164,7 @@ public:
             if (supersaw)
             {
                 // Uneven spacing and a louder centre voice: the shimmer of the original.
-                static constexpr float offsets[maxVoices] = {-0.11002313f, -0.06288439f, -0.01952356f, 0.0f,
-                                                             0.01991221f,  0.06216538f,  0.10745242f};
-                ratio[i] = 1.0f + offsets[i] * (s.detuneCents / 100.0f) * 0.45f;
+                ratio[i] = 1.0f + supersawOffsets[i] * (s.detuneCents / 100.0f) * 0.45f;
                 gain[i] = k == 3 ? 1.0f : 0.72f;
             }
             else
@@ -93,30 +177,170 @@ public:
         normalisation = 1.0f / std::sqrt(gainSum);
     }
 
-    // Renders one stereo sample at the given base increment (frequency / sample rate).
-    void next(float baseIncrement, float widthOffset, float& left, float& right) noexcept
+    void configureSmooth(const OscillatorSettings& s) noexcept
     {
-        const float width = juce::jlimit(0.0f, 1.0f, baseWidth + widthOffset);
-        float l = 0.0f;
-        float r = 0.0f;
+        const bool supersaw = wave == choices::OscWave::supersaw;
+        voices = supersaw ? classicMaxVoices : juce::jlimit(1, maxVoices, s.voices);
+        const auto& place = positions(voices);
+        centreVoice = 0;
+        float nearest = 2.0f;
+        for (int k = 0; k < maxVoices; ++k)
+        {
+            const auto i = static_cast<size_t>(k);
+            if (k >= voices)
+            {
+                target[i] = 0.0f; // fades out
+                continue;
+            }
+            float position = place[i];
+            if (supersaw)
+            {
+                position = supersawOffsets[i] / supersawOffsets[0] * -1.0f; // -1..1, the JP-8000's shape
+                ratioTarget[i] = 1.0f + supersawOffsets[i] * (s.detuneCents / 100.0f) * 0.45f;
+                target[i] = k == 3 ? 1.0f : 0.72f;
+            }
+            else
+            {
+                ratioTarget[i] = std::exp2(position * s.detuneCents / 1200.0f);
+                target[i] = 1.0f;
+            }
+            if (std::abs(position) < nearest)
+            {
+                nearest = std::abs(position);
+                centreVoice = k;
+            }
+            // Pairs from the outside in go to opposite sides, flipping each pair, so both ears get
+            // flat and sharp voices alike.
+            const int partner = voices - 1 - k;
+            const bool even = juce::jmin(k, partner) % 2 == 0;
+            const float side = (k < partner) == even ? -1.0f : 1.0f;
+            panTarget[i] = voices == 1 ? 0.0f : side * std::abs(position);
+        }
+        // The steady low end: the voice nearest the centre (an even count: the inner pair) keeps
+        // its fundamental, the others go through the low cut.
+        for (int k = 0; k < voices; ++k)
+        {
+            const float position = supersaw ? (k == 3 ? 0.0f : 1.0f) : place[static_cast<size_t>(k)];
+            core[static_cast<size_t>(k)] = std::abs(position) <= nearest + 0.06f;
+        }
+        // Equal loudness at every count: a voice through the low cut keeps about 42% of a saw's
+        // power (measured: without this, 3 voices or more were 2 to 3 dB quieter than 1 or 2).
+        float power = 0.0f;
         for (int k = 0; k < voices; ++k)
         {
             const auto i = static_cast<size_t>(k);
-            oscillators[i].setIncrement(baseIncrement * ratio[i]);
-            const float sample = oscillators[i].next(wave) * gain[i];
-            const float pan = spread[i] * width;
-            l += sample * (1.0f - juce::jmax(0.0f, pan));
-            r += sample * (1.0f + juce::jmin(0.0f, pan));
+            power += target[i] * target[i] * (core[i] ? 1.0f : 0.42f);
         }
-        left = l * normalisation;
-        right = r * normalisation;
+        normalisation = 1.0f / std::sqrt(power);
     }
 
-private:
+    void nextSmooth(float baseIncrement, float widthOffset, float& left, float& right) noexcept
+    {
+        const float width = juce::jlimit(0.0f, 1.0f, baseWidth + widthOffset);
+        // About 20 ms (at the oscillators' doubled rate) for a voice to fade in or out.
+        constexpr float glide = 0.0005f;
+        float coreLeft = 0.0f, coreRight = 0.0f, sideLeft = 0.0f, sideRight = 0.0f;
+        for (int k = 0; k < maxVoices; ++k)
+        {
+            const auto i = static_cast<size_t>(k);
+            gain[i] += (target[i] - gain[i]) * glide;
+            if (gain[i] < 1.0e-5f && target[i] <= 0.0f)
+            {
+                gain[i] = 0.0f;
+                continue;
+            }
+            ratio[i] += (ratioTarget[i] - ratio[i]) * glide;
+            pan[i] += (panTarget[i] - pan[i]) * glide;
+            oscillators[i].setIncrement(baseIncrement * ratio[i]);
+            const float sample = oscillators[i].next(wave) * gain[i];
+            // Equal-power pan around the centre.
+            const float angle = (pan[i] * width + 1.0f) * 0.25f * juce::MathConstants<float>::pi;
+            const float l = sample * std::cos(angle) * juce::MathConstants<float>::sqrt2;
+            const float r = sample * std::sin(angle) * juce::MathConstants<float>::sqrt2;
+            if (core[i])
+            {
+                coreLeft += l;
+                coreRight += r;
+            }
+            else
+            {
+                sideLeft += l;
+                sideRight += r;
+            }
+        }
+        if (std::abs(baseIncrement - lowCutIncrement) > lowCutIncrement * 1.0e-3f)
+            setLowCut(baseIncrement);
+        left = (coreLeft +
+                lowCut[1].process(lowCut[0].process(sideLeft, lowCutCoefficients), lowCutCoefficients)) *
+               normalisation;
+        right = (coreRight +
+                 lowCut[3].process(lowCut[2].process(sideRight, lowCutCoefficients), lowCutCoefficients)) *
+                normalisation;
+    }
+
+    // Phase offsets from the centre voice for Reset, per count (the harness's best of 80 tries:
+    // the first seconds flutter about 0.12 instead of 0.23 with golden-ratio steps).
+    static const std::array<float, maxVoices>& startOffsets(int count, bool supersaw) noexcept
+    {
+        static const std::array<std::array<float, maxVoices>, maxVoices> table{{
+            {0.0f},
+            {0.0f, 0.0638f},
+            {0.5045f, 0.0f, 0.8511f},
+            {0.9153f, 0.0f, 0.1344f, 0.3654f},
+            {0.5127f, 0.433f, 0.0f, 0.9598f, 0.103f},
+            {0.5974f, 0.6689f, 0.0f, 0.9455f, 0.3925f, 0.9239f},
+            {0.2457f, 0.2307f, 0.0272f, 0.0f, 0.71f, 0.6356f, 0.744f},
+            {0.3944f, 0.5655f, 0.1059f, 0.0f, 0.8407f, 0.3966f, 0.3941f, 0.246f},
+            {0.9023f, 0.0204f, 0.7918f, 0.4511f, 0.0f, 0.0067f, 0.2882f, 0.7513f, 0.793f},
+            {0.2766f, 0.0302f, 0.8158f, 0.1765f, 0.0518f, 0.0f, 0.35f, 0.3893f, 0.2471f, 0.8592f},
+        }};
+        return table[static_cast<size_t>(supersaw ? classicMaxVoices - 1
+                                                  : juce::jlimit(1, maxVoices, count) - 1)];
+    }
+
+    // The low cut for the outer voices: two 12 dB/oct sections (TPT state variable) at 1.3x the
+    // note: the fundamental down to about a quarter, the 2nd harmonic at 0.85, the 3rd at 0.96.
+    struct LowCutCoefficients
+    {
+        float a1 = 1.0f, a2 = 0.0f, a3 = 0.0f;
+    };
+    struct HighPass
+    {
+        float ic1 = 0.0f, ic2 = 0.0f;
+        float process(float x, const LowCutCoefficients& c) noexcept
+        {
+            const float v3 = x - ic2;
+            const float v1 = c.a1 * ic1 + c.a2 * v3;
+            const float v2 = ic2 + c.a2 * ic1 + c.a3 * v3;
+            ic1 = 2.0f * v1 - ic1;
+            ic2 = 2.0f * v2 - ic2;
+            return x - juce::MathConstants<float>::sqrt2 * v1 - v2;
+        }
+    };
+    void setLowCut(float increment) noexcept
+    {
+        lowCutIncrement = increment;
+        const float g =
+            std::tan(juce::MathConstants<float>::pi * juce::jlimit(1.0e-5f, 0.45f, 1.3f * increment));
+        lowCutCoefficients.a1 = 1.0f / (1.0f + g * (g + juce::MathConstants<float>::sqrt2));
+        lowCutCoefficients.a2 = g * lowCutCoefficients.a1;
+        lowCutCoefficients.a3 = g * lowCutCoefficients.a2;
+    }
+
+    static constexpr float supersawOffsets[classicMaxVoices] = {
+        -0.11002313f, -0.06288439f, -0.01952356f, 0.0f, 0.01991221f, 0.06216538f, 0.10745242f};
+
     std::array<Oscillator, maxVoices> oscillators;
     std::array<float, maxVoices> ratio{}, spread{}, gain{};
+    std::array<float, maxVoices> ratioTarget{}, target{}, pan{}, panTarget{}; // Smooth
+    std::array<bool, maxVoices> core{};
+    std::array<HighPass, 4> lowCut{}; // two sections, left and right
+    LowCutCoefficients lowCutCoefficients;
+    float lowCutIncrement = -1.0f;
     choices::OscWave wave = choices::OscWave::saw;
     int voices = 1;
+    int centreVoice = 0;
+    bool smooth = false;
     float baseWidth = 0.6f;
     float normalisation = 1.0f;
 };

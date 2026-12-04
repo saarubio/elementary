@@ -2,6 +2,36 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.3.0-rc.1 (Smooth unison, tight Supersaw)
+
+Saar: the unison sounded "a bit unexpected, missing smoothness", wanted up to 10 voices and a
+tight Supersaw. Measured first (unison harness, 110 Hz saw, detune 25 cents):
+
+- **What was wrong.** The voices were spaced evenly in pitch, so every voice lined up again once
+  per beat cycle and the whole stack pulsed. At 7 voices the level dipped 10 dB every cycle
+  (flutter 0.34); with Reset (the default) 14 dB (flutter 0.56).
+- **Smooth unison, 1 to 10 voices.** The Unison knob now has up to 10 voices:
+  - The voices are spread unevenly, denser near the centre, so no beat period is shared.
+  - Reset starts them at phases chosen to keep the first seconds even.
+  - Each pair goes to opposite sides, so both ears hear flat and sharp voices.
+  - The outer voices lose most of their fundamental, so the low end is one steady voice.
+  - Measured at 7 voices with Reset: flutter 0.13 (was 0.56), dips 6 dB (was 14 dB). At 10
+    voices: 0.15. Free running: 0.15 (was 0.34).
+  - The level stays within 0.5 dB from 1 to 10 voices (before: 2 dB lower from 3 voices up).
+  - Turning the knob fades voices in and out (about 20 ms) instead of switching them.
+- **Tight Supersaw.** The JP-8000's seven uneven voices now have the same steady low end and
+  start phases. Flutter at detune 50: 0.16 with Reset (was 0.31), 0.12 free (was 0.28). The
+  note-to-note attack spread when free running is halved (0.10, was 0.21).
+- **Older projects keep their sound.** They load with the Unison knob on **Classic** (the old
+  unison, as saved). Turn it to switch that oscillator to the Smooth unison. New sounds and Init
+  start Smooth.
+- Bassline and Acid projects render as before (v1.0.1 project: within 0.000002).
+- CPU: 10 voices cost about a third more than one voice on a 4-note chord.
+
+## v1.2.0 (final)
+
+Tagged on the v1.2.0-rc.4 commit after Saar's Cubase check on the music Mac.
+
 ## v1.2.0-rc.4 (Distortion unit; the space bar stays Cubase's)
 
 - **New Distortion unit** (Synth page, EFFECTS, under Drive): **Type**, **Drive** (+0 to +40 dB),

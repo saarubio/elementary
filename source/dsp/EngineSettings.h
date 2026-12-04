@@ -20,6 +20,7 @@ struct OscillatorSettings
     float fineCents = 0.0f;
     float level = 0.0f;
     int unison = 1;
+    int voices = 0; // v1.3: 0 = Classic unison (unison decides), 1..10 = Smooth with that many
     float detuneCents = 15.0f;
     float width = 0.6f;
     bool resetPhase = true;   // v0.9: every note starts at `phase`; off = free-running, like analog

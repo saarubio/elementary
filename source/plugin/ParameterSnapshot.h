@@ -33,7 +33,7 @@ private:
 
     struct OscillatorValues
     {
-        Value wave, octave, semi, fine, level, unison, detune, width, phaseReset, phase, phaseRandom;
+        Value wave, octave, semi, fine, level, unison, detune, width, phaseReset, phase, phaseRandom, voices;
     };
     struct ModulatorValues
     {

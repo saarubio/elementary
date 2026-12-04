@@ -24,6 +24,7 @@ inline constexpr int introducedIn_0_10 = 10;
 inline constexpr int introducedIn_0_11 = 11;
 inline constexpr int introducedIn_1_1 = 101;
 inline constexpr int introducedIn_1_2 = 102;
+inline constexpr int introducedIn_1_3 = 103;
 
 // Master (v0.1)
 inline constexpr const char* masterGain = "master.gain";
@@ -225,6 +226,12 @@ inline constexpr const char* distType = "fx.dist.type";
 inline constexpr const char* distDrive = "fx.dist.drive";
 inline constexpr const char* distTone = "fx.dist.tone";
 inline constexpr const char* distMix = "fx.dist.mix";
+
+// v1.3: the Smooth unison. 0 = Classic (the v0.3 unison, set by oscN.unison, and the v0.6
+// Supersaw), what every project saved before v1.3 loads with; 1 to 10 = Smooth with that many
+// voices (Supersaw: always seven). The Unison knob on the Synth page moves these.
+inline constexpr const char* osc1Voices = "osc1.voices";
+inline constexpr const char* osc2Voices = "osc2.voices";
 
 // Every LFO setting by slot (slot 4 has its own IDs).
 inline const char* slotLfoShape(int slot)
