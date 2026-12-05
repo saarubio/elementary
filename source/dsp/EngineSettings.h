@@ -128,7 +128,8 @@ struct EngineSettings
     float delayFeedback = 0.35f, delayMix = 0.0f;
     float reverbSize = 0.6f, reverbDamping = 0.4f, reverbPreDelayMs = 20.0f, reverbMix = 0.0f;
     float eqLowDb = 0.0f, eqMidDb = 0.0f, eqHighDb = 0.0f;
-    choices::EqMode eqMode = choices::EqMode::classic; // v1.2.0-rc.3
+    choices::EqMode eqMode = choices::EqMode::classic;    // v1.2.0-rc.3
+    choices::SpaceMix spaceMix = choices::SpaceMix::send; // v1.3.2
     bool delayPingPong = true;
     float spaceDuck = 0.3f;
     float mobileAmount = 0.0f;

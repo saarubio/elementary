@@ -110,6 +110,9 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
 - **v1.3.1.** No new parameters. Window state only: `ui.synthOpen` and `ui.scroll` join
   `ui.view` in the saved state (never in presets); `ui.view = "synth"` from older projects opens
   the page with the Synth section open. The header's Gain is `master.gain`.
+- **v1.3.2.** Appended `fx.space.mix` (Send, Blend; default Send, introducedIn_1_3_2 = 104):
+  every older project keeps the send behaviour of `fx.delay.mix` / `fx.reverb.mix`; only new
+  sounds start on Blend (dry/wet crossfade, delay into reverb). The Mix ranges are unchanged.
 - **Keyboard in a host (rc.4).** In a plugin build no component takes keyboard focus (only the
   preset name box while it is open), so the host keeps its shortcuts. The standalone app keeps
   the computer keyboard for notes.

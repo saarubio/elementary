@@ -393,6 +393,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.addInt(ids::osc1Voices, "Osc 1 Voices", 0, 10, 0, voicesText);
     b.addInt(ids::osc2Voices, "Osc 2 Voices", 0, 10, 0, voicesText);
 
+    // ---- v1.3.2: delay and reverb Mix as a dry/wet blend ----
+    b.setVersion(ids::introducedIn_1_3_2);
+    b.addChoice(ids::spaceMix, "Space Mix Mode", spaceMixNames, static_cast<int>(SpaceMix::send));
+
     return b.take();
 }
 

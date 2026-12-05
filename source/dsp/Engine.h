@@ -68,6 +68,7 @@ private:
                            const juce::MidiBuffer& midi, int chunkStart) noexcept;
     // Moves the knobs the routes reach every chunk; false when no route does (nothing copied).
     bool applyChunkModulation(int length, double ppqAtChunk, const EngineSettings& settings) noexcept;
+    void applySpaceBlend(int length, double delaySeconds, const EngineSettings& settings) noexcept;
     void applyEffects(int length, double bpm, const EngineSettings& settings) noexcept;
 
     double sampleRate = 44100.0;
@@ -108,7 +109,8 @@ private:
     LowMono lowMono;
     juce::SmoothedValue<float> masterGain;
 
-    std::vector<float> left, right, dryLeft, dryRight, accentGain;
+    std::vector<float> left, right, dryLeft, dryRight, wetLeft, wetRight, accentGain;
+    float lastDelayMix = 0.0f, lastReverbMix = 0.0f;       // v1.3.2: Blend glides between chunks
     float accentSmoothed = 1.0f, accentCoefficient = 1.0f; // v1.2.0-rc.3
     std::vector<float> modCutoff, modPitch, modOscMix, modWidth, modVolume;
 };
