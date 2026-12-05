@@ -25,6 +25,7 @@ inline constexpr int introducedIn_0_11 = 11;
 inline constexpr int introducedIn_1_1 = 101;
 inline constexpr int introducedIn_1_2 = 102;
 inline constexpr int introducedIn_1_3 = 103;
+inline constexpr int introducedIn_1_3_2 = 104; // hints only need to rise
 
 // Master (v0.1)
 inline constexpr const char* masterGain = "master.gain";
@@ -232,6 +233,9 @@ inline constexpr const char* distMix = "fx.dist.mix";
 // voices (Supersaw: always seven). The Unison knob on the Synth page moves these.
 inline constexpr const char* osc1Voices = "osc1.voices";
 inline constexpr const char* osc2Voices = "osc2.voices";
+
+// v1.3.2: Send (default, older projects) or Blend (new sounds); see choices::SpaceMix.
+inline constexpr const char* spaceMix = "fx.space.mix";
 
 // Every LFO setting by slot (slot 4 has its own IDs).
 inline const char* slotLfoShape(int slot)

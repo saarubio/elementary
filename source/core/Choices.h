@@ -128,6 +128,15 @@ enum class EqMode
 };
 inline const juce::StringArray eqModeNames{"Classic", "Isolator"}; // append only
 
+// v1.3.2: how delay and reverb Mix work. Send (every older project): the dry stays at full level
+// and Mix adds the effect. Blend: a dry/wet crossfade as in most synths, delay into reverb.
+enum class SpaceMix
+{
+    send,
+    blend
+};
+inline const juce::StringArray spaceMixNames{"Send", "Blend"}; // append only
+
 // v1.2.0-rc.4: the Distortion unit's styles. The list is frozen once released: a choice that
 // grows moves every saved automation point (hosts store it normalised).
 enum class DistType

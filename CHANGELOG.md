@@ -2,6 +2,26 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.3.2-rc.1 (delay and reverb Mix as in other synths)
+
+Saar: "our 100% wet is 50% wet in any other synth". Measured, and he was right on the number:
+our Mix was a send: the dry note always stayed at full level and 100% only added the effect,
+which sat about 9 dB (delay) and 12 dB (reverb) under the dry. In most synths Mix is a dry/wet
+crossfade, where 50% gives exactly that balance and 100% is all effect.
+
+- **New: Mix as Blend** (menu in the Reverb row, "Mix as": Send / Blend).
+  - Each effect's Mix is a dry/wet crossfade (equal power, so 50% doesn't dip): 0% dry, 100% all
+    effect.
+  - Delay feeds the reverb, as in most synth effect chains, so the echoes get the reverb too.
+  - Measured on a note: at 50% the direct sound is 3 dB down and the effect is where 100% used to
+    be. At 100% the direct sound is gone (-39 dB delay, -26 dB reverb, what remains is the effect
+    itself).
+  - Ducking still dips the effect while the dry plays; the lows are still cut going into both.
+  - Mix moves glide smoothly.
+- **Send stays** as it was for every project saved before v1.3.2 (they load on Send and sound
+  the same). New sounds and Init start on Blend.
+- Bassline and older projects unchanged (v1.0.1 project: within 0.000002).
+
 ## v1.3.1-rc.1 (one page; Gain next to the BPM)
 
 - **One page instead of the Perform/Synth tabs.** Saar: going back and forth to the Synth page

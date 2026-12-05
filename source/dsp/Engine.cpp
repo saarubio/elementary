@@ -35,8 +35,8 @@ void Engine::prepare(double newSampleRate)
     masterGain.reset(sampleRate, 0.05);
     accentCoefficient = static_cast<float>(1.0 - std::exp(-1.0 / (0.002 * sampleRate)));
 
-    for (auto* v : {&left, &right, &dryLeft, &dryRight, &accentGain, &modCutoff, &modPitch, &modOscMix,
-                    &modWidth, &modVolume})
+    for (auto* v : {&left, &right, &dryLeft, &dryRight, &wetLeft, &wetRight, &accentGain, &modCutoff,
+                    &modPitch, &modOscMix, &modWidth, &modVolume})
         v->assign(chunkSize, 0.0f);
 
     reset();
@@ -46,6 +46,7 @@ void Engine::reset() noexcept
 {
     voices.reset();
     accentSmoothed = 1.0f;
+    lastDelayMix = lastReverbMix = 0.0f;
     noteStartPpq = 0.0;
     expectedSongSample = -1000;
     routeState.fill(0.0f);
@@ -515,20 +516,72 @@ void Engine::applyEffects(int length, double bpm, const EngineSettings& settings
         chorus.process(juce::dsp::ProcessContextReplacing<float>(block));
     }
 
-    // Delay and reverb are parallel sends from the same dry signal, ducked by it.
     std::copy(l, l + length, dryLeft.begin());
     std::copy(r, r + length, dryRight.begin());
     ducker.analyse(dryLeft.data(), dryRight.data(), length, settings.spaceDuck);
     const double delaySeconds = settings.delayBeats * 60.0 / juce::jmax(20.0, bpm);
-    delay.process(dryLeft.data(), dryRight.data(), l, r, length, delaySeconds, settings.delayFeedback,
-                  settings.delayMix, settings.delayPingPong, ducker.data());
-    reverb.process(dryLeft.data(), dryRight.data(), l, r, length, settings.reverbSize, settings.reverbDamping,
-                   settings.reverbPreDelayMs, settings.reverbMix, ducker.data());
+    if (settings.spaceMix == choices::SpaceMix::blend)
+        applySpaceBlend(length, delaySeconds, settings);
+    else
+    {
+        // Send (every project before v1.3.2): delay and reverb are parallel sends from the same
+        // dry signal, ducked by it; the dry stays at full level whatever the Mix.
+        delay.process(dryLeft.data(), dryRight.data(), l, r, length, delaySeconds, settings.delayFeedback,
+                      settings.delayMix, settings.delayPingPong, ducker.data());
+        reverb.process(dryLeft.data(), dryRight.data(), l, r, length, settings.reverbSize,
+                       settings.reverbDamping, settings.reverbPreDelayMs, settings.reverbMix, ducker.data());
+        lastDelayMix = settings.delayMix;
+        lastReverbMix = settings.reverbMix;
+    }
     if (settings.eqMode == choices::EqMode::isolator)
         isolator.process(l, r, length, settings.eqLowDb, settings.eqMidDb, settings.eqHighDb);
     else
         equaliser.process(l, r, length, settings.eqLowDb, settings.eqMidDb, settings.eqHighDb);
     lowMono.process(l, r, length, settings.lowMonoHz);
+}
+
+// Blend (v1.3.2, Saar: our 100% wet sounded like 50% elsewhere; measured: at 100% the effect sat
+// 6 to 9 dB under a dry signal that never left). As in most synths: delay, then reverb on the
+// delayed sound, each a dry/wet crossfade (equal power, so 50% is not a dip), 100% = all effect.
+// Ducking still dips the effect while the dry plays. Mix moves glide across the chunk.
+void Engine::applySpaceBlend(int length, double delaySeconds, const EngineSettings& settings) noexcept
+{
+    float* l = left.data();
+    float* r = right.data();
+    const auto blend = [&](float from, float to)
+    {
+        for (int i = 0; i < length; ++i)
+        {
+            const auto t = static_cast<float>(i + 1) / static_cast<float>(length);
+            const float angle = (from + (to - from) * t) * juce::MathConstants<float>::halfPi;
+            const auto k = static_cast<size_t>(i);
+            l[i] = dryLeft[k] * std::cos(angle) + wetLeft[k] * std::sin(angle);
+            r[i] = dryRight[k] * std::cos(angle) + wetRight[k] * std::sin(angle);
+        }
+    };
+
+    if (settings.delayMix > 0.0005f || lastDelayMix > 0.0005f)
+    {
+        std::fill(wetLeft.begin(), wetLeft.begin() + length, 0.0f);
+        std::fill(wetRight.begin(), wetRight.begin() + length, 0.0f);
+        delay.process(dryLeft.data(), dryRight.data(), wetLeft.data(), wetRight.data(), length, delaySeconds,
+                      settings.delayFeedback, 1.0f, settings.delayPingPong, ducker.data());
+        blend(lastDelayMix, settings.delayMix);
+        std::copy(l, l + length, dryLeft.begin()); // the reverb hears the echoes too
+        std::copy(r, r + length, dryRight.begin());
+    }
+    lastDelayMix = settings.delayMix;
+
+    if (settings.reverbMix > 0.0005f || lastReverbMix > 0.0005f)
+    {
+        std::fill(wetLeft.begin(), wetLeft.begin() + length, 0.0f);
+        std::fill(wetRight.begin(), wetRight.begin() + length, 0.0f);
+        reverb.process(dryLeft.data(), dryRight.data(), wetLeft.data(), wetRight.data(), length,
+                       settings.reverbSize, settings.reverbDamping, settings.reverbPreDelayMs, 1.0f,
+                       ducker.data());
+        blend(lastReverbMix, settings.reverbMix);
+    }
+    lastReverbMix = settings.reverbMix;
 }
 
 double Engine::tailSeconds(const EngineSettings& settings) const noexcept

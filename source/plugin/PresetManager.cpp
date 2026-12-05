@@ -178,6 +178,7 @@ juce::ValueTree PresetManager::initialSound(choices::Element element) const
     addValue(sound, ids::eqMode, static_cast<float>(choices::EqMode::isolator)); // v1.2.0-rc.3
     addValue(sound, ids::osc1Voices, 1.0f); // v1.3: new sounds use the Smooth unison
     addValue(sound, ids::osc2Voices, 1.0f);
+    addValue(sound, ids::spaceMix, static_cast<float>(choices::SpaceMix::blend)); // v1.3.2
     if (element == choices::Element::acid)
     {
         // The 303 recipe: one saw into the Diode 18 filter, mono, no sub; the amp holds while
