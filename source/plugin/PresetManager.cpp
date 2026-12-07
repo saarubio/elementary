@@ -1,6 +1,7 @@
 #include "plugin/PresetManager.h"
 
 #include "core/Choices.h"
+#include "core/FactorModel.h"
 #include "core/ParameterIds.h"
 #include "core/PatternBank.h"
 #include "core/StateSerializer.h"
@@ -200,6 +201,34 @@ juce::ValueTree PresetManager::initialSound(choices::Element element) const
         addValue(sound, ids::distTone, 0.45f);
         addValue(sound, ids::mobileAmount, 0.0f);
         addValue(sound, ids::playPattern, static_cast<float>(choices::PlayPattern::seqA));
+    }
+    else if (element == choices::Element::lead)
+    {
+        // v1.4, the triumph-lead recipe: a saw stack (Saws sets the voices) with Osc 2 an octave
+        // up for the layer, an open 24 dB ladder, poly (Saar) with the Expression's glide, a
+        // ping-pong delay at a dotted 8th into the hall, Mix as Blend. The SEQ is on: hold a key.
+        addValue(sound, ids::osc1Wave, static_cast<float>(choices::OscWave::saw));
+        addValue(sound, ids::osc1Level, 0.8f);
+        addValue(sound, ids::osc2Wave, static_cast<float>(choices::OscWave::saw));
+        addValue(sound, ids::osc2Octave, 1.0f);
+        addValue(sound, ids::osc2Detune, 12.0f);
+        addValue(sound, ids::osc2Voices, 3.0f);
+        addValue(sound, ids::subLevel, 0.0f);
+        addValue(sound, ids::noiseLevel, 0.0f);
+        addValue(sound, ids::filterType, static_cast<float>(choices::FilterType::ladder24));
+        addValue(sound, ids::filterKeyTrack, 0.5f);
+        addValue(sound, ids::voiceMode, static_cast<float>(choices::VoiceMode::poly));
+        addValue(sound, ids::voicePolyphony, 8.0f);
+        addValue(sound, ids::delayTime, 3.0f); // 1/8. (a dotted 8th, 3/16)
+        addValue(sound, ids::delayPingPong, 1.0f);
+        addValue(sound, ids::chorusMix, 0.15f);
+        addValue(sound, ids::lowMono, 250.0f); // the stack's lows stay mono
+        addValue(sound, ids::eqLow, -4.0f);    // and a little lighter, out of the bass's way
+        addValue(sound, ids::mobileAmount, 0.0f);
+        addValue(sound, ids::playPattern, static_cast<float>(choices::PlayPattern::seqA));
+        const float factorsAtStart[] = {60.0f, 50.0f, 55.0f, 40.0f, 45.0f};
+        for (int i = 0; i < factors::numFactors; ++i)
+            addValue(sound, ids::factor[i], factorsAtStart[i]);
     }
     return sound;
 }

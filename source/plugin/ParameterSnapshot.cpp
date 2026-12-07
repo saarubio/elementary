@@ -81,6 +81,9 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
 
     voiceMode = get(ids::voiceMode);
     glide = get(ids::voiceGlide);
+    vibratoDepth = get(ids::vibratoDepth);
+    vibratoRate = get(ids::vibratoRate);
+    vibratoDelay = get(ids::vibratoDelay);
     polyphony = get(ids::voicePolyphony);
     bendRange = get(ids::voiceBendRange);
 
@@ -225,6 +228,9 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) con
 
     s.voiceMode = asEnum<VoiceMode>(voiceMode);
     s.glideMs = asFloat(glide);
+    s.vibratoDepthCents = asFloat(vibratoDepth);
+    s.vibratoRateHz = asFloat(vibratoRate);
+    s.vibratoDelayMs = asFloat(vibratoDelay);
     s.polyphony = asInt(polyphony);
     s.bendRangeSemitones = asInt(bendRange);
 
@@ -337,14 +343,26 @@ void ParameterSnapshot::applyFactors(dsp::EngineSettings& s, double bpm, double 
     take(Linkable::driveBoost, s.driveBoost);
     take(Linkable::distDrive, s.distDrive);
     take(Linkable::distMix, s.distMix);
+    take(Linkable::osc1Detune, s.osc1.detuneCents);
+    take(Linkable::osc1Width, s.osc1.width);
+    take(Linkable::osc2Level, s.osc2.level);
+    take(Linkable::delayFeedback, s.delayFeedback);
+    take(Linkable::reverbMix, s.reverbMix);
+    take(Linkable::reverbSize, s.reverbSize);
+    take(Linkable::vibratoDepth, s.vibratoDepthCents);
+    take(Linkable::vibratoDelay, s.vibratoDelayMs);
+    if (isFactorDriven(Linkable::osc1Voices))
+        s.osc1.voices = juce::roundToInt(derived[Linkable::osc1Voices]);
     if (isFactorDriven(Linkable::voiceMode))
         s.voiceMode = static_cast<choices::VoiceMode>(juce::roundToInt(derived[Linkable::voiceMode]));
 
     // With every link off the Factors do nothing at all: fully manual, and a project
     // from before v0.3 (migrated with its links off) sounds exactly as it did.
+    // v1.4 fix: only links the element's Factors actually drive count. Link switches added later
+    // default to on, so counting every switch made such a project trimmed again (since v1.2).
     bool anyLinked = false;
     for (int i = 0; i < factors::numLinkables; ++i)
-        anyLinked = anyLinked || isLinked(factors::linkableAt(i));
+        anyLinked = anyLinked || isFactorDriven(factors::linkableAt(i));
     s.factorTrimDb = anyLinked ? derived.trimDb : 0.0f;
     s.driftCents = anyLinked ? derived.driftCents : 0.0f;
     s.accentSweep = anyLinked ? derived.accentSweep : 0.0f;

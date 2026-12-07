@@ -133,9 +133,16 @@ void FactorFader::refresh(const Frame& frame)
             linked += frame.linked[static_cast<size_t>(linkable)] ? 1 : 0;
         }
 
+    // v1.4: a Factor that drives no Shape knob (Lead's Saws, Expression, Space) says how many
+    // Synth-section knobs it moves instead.
+    int elsewhere = 0;
+    for (int i = 0; i < factors::numLinkables; ++i)
+        if ((factors::driversOf(frame.inputs.element, factors::linkableAt(i)) & (1u << index)) != 0)
+            ++elsewhere;
     const auto newFooter =
-        moves == 0 ? juce::String("no Shape links")
-                   : juce::String(moves) + " Shape" + separator() + juce::String(linked) + " linked";
+        moves > 0       ? juce::String(moves) + " Shape" + separator() + juce::String(linked) + " linked"
+        : elsewhere > 0 ? juce::String(elsewhere) + (elsewhere == 1 ? " synth knob" : " synth knobs")
+                        : juce::String("no Shape links");
     const auto newValue = juce::String(juce::roundToInt(fader.getValue()));
     if (newFooter != footer || newValue != valueText || name != info.name)
     {

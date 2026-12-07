@@ -83,6 +83,24 @@ const char* parameterIdFor(Linkable linkable) noexcept
         return ids::distDrive;
     case Linkable::distMix:
         return ids::distMix;
+    case Linkable::osc1Voices:
+        return ids::osc1Voices;
+    case Linkable::osc1Detune:
+        return ids::osc1Detune;
+    case Linkable::osc1Width:
+        return ids::osc1Width;
+    case Linkable::osc2Level:
+        return ids::osc2Level;
+    case Linkable::delayFeedback:
+        return ids::delayFeedback;
+    case Linkable::reverbMix:
+        return ids::reverbMix;
+    case Linkable::reverbSize:
+        return ids::reverbSize;
+    case Linkable::vibratoDepth:
+        return ids::vibratoDepth;
+    case Linkable::vibratoDelay:
+        return ids::vibratoDelay;
     case Linkable::count:
         break;
     }
@@ -115,7 +133,22 @@ const std::array<FactorInfo, numFactors>& infoFor(choices::Element element) noex
                                                           {"Slide", "quick to slow slides"},
                                                           {"Dirt", "clean to overdriven"},
                                                           {"Evolve", "fixed to wandering"}}};
-    return element == choices::Element::acid ? acid : bassline;
+    static const std::array<FactorInfo, numFactors> lead{{{"Saws", "one saw to a wall"},
+                                                          {"Bite", "soft to aggressive"},
+                                                          {"Shape", "pluck to held"},
+                                                          {"Expression", "static to singing"},
+                                                          {"Space", "upfront to far away"}}};
+    switch (element)
+    {
+    case choices::Element::acid:
+        return acid;
+    case choices::Element::lead:
+        return lead;
+    case choices::Element::bassline:
+    case choices::Element::pad:
+        break;
+    }
+    return bassline;
 }
 
 namespace
@@ -159,6 +192,15 @@ std::uint8_t acidDriversOf(Linkable linkable) noexcept
     case Linkable::filterEnvSustain:
     case Linkable::subLevel:
     case Linkable::mobile:
+    case Linkable::osc1Voices:
+    case Linkable::osc1Detune:
+    case Linkable::osc1Width:
+    case Linkable::osc2Level:
+    case Linkable::delayFeedback:
+    case Linkable::reverbMix:
+    case Linkable::reverbSize:
+    case Linkable::vibratoDepth:
+    case Linkable::vibratoDelay:
     case Linkable::count:
         break;
     }
@@ -224,12 +266,130 @@ Derived evaluateAcid(const Inputs& in) noexcept
     return out;
 }
 
+// Lead's Factors (v1.4), as bit masks. The recipe behind them (Saws: the triumph-lead recipe, in
+// the design doc): a bright detuned saw stack with an octave layer, an open filter, a pluck that
+// can turn into a held note, delayed vibrato and glide, and a ping-pong delay into a hall.
+constexpr std::uint8_t saws = 1u << 0;
+constexpr std::uint8_t bite = 1u << 1;
+constexpr std::uint8_t leadShape = 1u << 2;
+constexpr std::uint8_t expression = 1u << 3;
+constexpr std::uint8_t space = 1u << 4;
+
+std::uint8_t leadDriversOf(Linkable linkable) noexcept
+{
+    switch (linkable)
+    {
+    case Linkable::osc1Voices:
+    case Linkable::osc1Detune:
+    case Linkable::osc1Width:
+    case Linkable::osc2Level:
+        return saws;
+    case Linkable::cutoff:
+    case Linkable::resonance:
+    case Linkable::filterDrive:
+    case Linkable::driveAmount:
+        return bite;
+    case Linkable::envAmount:
+    case Linkable::attack:
+    case Linkable::decay:
+    case Linkable::sustain:
+    case Linkable::release:
+    case Linkable::filterEnvDecay:
+    case Linkable::filterEnvSustain:
+        return leadShape;
+    case Linkable::glide:
+    case Linkable::vibratoDepth:
+    case Linkable::vibratoDelay:
+        return expression;
+    case Linkable::delayMix:
+    case Linkable::delayFeedback:
+    case Linkable::reverbMix:
+    case Linkable::reverbSize:
+        return space;
+    // The voice mode (poly by default, Saar 2026-12-07), sub, mobile, accent and the
+    // Distortion are the Lead sound's own.
+    case Linkable::voiceMode:
+    case Linkable::subLevel:
+    case Linkable::mobile:
+    case Linkable::accent:
+    case Linkable::driveBoost:
+    case Linkable::distDrive:
+    case Linkable::distMix:
+    case Linkable::count:
+        break;
+    }
+    return 0;
+}
+
+Derived evaluateLead(const Inputs& in) noexcept
+{
+    const float s = juce::jlimit(0.0f, 1.0f, in.factors[0]);  // Saws
+    const float b = juce::jlimit(0.0f, 1.0f, in.factors[1]);  // Bite
+    const float sh = juce::jlimit(0.0f, 1.0f, in.factors[2]); // Shape
+    const float x = juce::jlimit(0.0f, 1.0f, in.factors[3]);  // Expression
+    const float sp = juce::jlimit(0.0f, 1.0f, in.factors[4]); // Space
+
+    Derived out;
+    auto set = [&out](Linkable l, float v) { out.values[static_cast<size_t>(l)] = v; };
+
+    // Saws: one saw, then 3 voices by 30%, 5 to 7 by 70%, 10 at full, the detune and the stereo
+    // width opening with them; past 30% Osc 2 (an octave up) fades in to half level: the
+    // "triumph". The Smooth unison keeps the low end one steady voice at every count.
+    const float voices = s < 0.3f   ? 1.0f + 2.0f * s / 0.3f
+                         : s < 0.7f ? 3.0f + 4.0f * (s - 0.3f) / 0.4f
+                                    : 7.0f + 3.0f * (s - 0.7f) / 0.3f;
+    set(Linkable::osc1Voices, std::round(voices));
+    set(Linkable::osc1Detune, 6.0f + 22.0f * s);
+    set(Linkable::osc1Width, 0.3f + 0.7f * s);
+    set(Linkable::osc2Level, 0.5f * juce::jmax(0.0f, s - 0.3f) / 0.7f);
+
+    // Bite: the filter opens from a soft 800 Hz to about 11 kHz (the genre sets where it
+    // starts), with a little resonance, filter drive and tube drive for edge.
+    const float base = in.genre == choices::Genre::melodicTechno ? 600.0f
+                       : in.genre == choices::Genre::trance      ? 1000.0f
+                                                                 : 800.0f;
+    set(Linkable::cutoff, juce::jlimit(20.0f, 20000.0f, base * std::exp2(3.8f * b)));
+    set(Linkable::resonance, 0.08f + 0.30f * b);
+    set(Linkable::filterDrive, 0.05f + 0.30f * b);
+    set(Linkable::driveAmount, 0.35f * b);
+
+    // Shape: from a pluck (fast 16th runs) to a held note (long climax notes); a pluck gets more of
+    // the filter envelope so each note speaks.
+    set(Linkable::attack, 1.0f + 8.0f * sh * sh);
+    set(Linkable::decay, 120.0f + 900.0f * sh);
+    set(Linkable::sustain, 0.15f + 0.85f * sh);
+    set(Linkable::release, 80.0f + 500.0f * sh);
+    set(Linkable::envAmount, 0.45f - 0.25f * sh);
+    set(Linkable::filterEnvDecay, 150.0f + 800.0f * sh);
+    set(Linkable::filterEnvSustain, 0.20f + 0.60f * sh);
+
+    // Expression: delayed vibrato (deeper and sooner as it rises) and glide between notes.
+    set(Linkable::vibratoDepth, 22.0f * x);
+    set(Linkable::vibratoDelay, 450.0f - 200.0f * x);
+    // Glide is a time constant: 27 ms at full arrives in about 80 ms (the recipe's 40 to 80 ms).
+    set(Linkable::glide, 27.0f * juce::jmax(0.0f, x - 0.15f) / 0.85f);
+
+    // Space: ping-pong delay into a hall (with Mix as Blend, these are dry/wet amounts).
+    const float spaceLean = in.genre == choices::Genre::melodicTechno ? 0.1f : 0.0f;
+    set(Linkable::delayMix, juce::jmin(1.0f, 0.10f + 0.40f * sp + spaceLean));
+    set(Linkable::delayFeedback, 0.25f + 0.30f * sp);
+    set(Linkable::reverbMix, 0.08f + 0.35f * sp);
+    set(Linkable::reverbSize, 0.45f + 0.40f * sp);
+
+    // More saws (the octave layer), more bite and longer notes sound louder: pull the level back.
+    // Measured: Bite alone moved the level about 11 dB, Saws about 2.
+    out.trimDb = -2.0f * (s - 0.5f) - 10.0f * (b - 0.5f) - 1.5f * (sh - 0.5f);
+    return out;
+}
+
 } // namespace
 
 std::uint8_t driversOf(choices::Element element, Linkable linkable) noexcept
 {
     if (element == choices::Element::acid)
         return acidDriversOf(linkable);
+    if (element == choices::Element::lead)
+        return leadDriversOf(linkable);
     switch (linkable)
     {
     case Linkable::cutoff:
@@ -258,6 +418,15 @@ std::uint8_t driversOf(choices::Element element, Linkable linkable) noexcept
     case Linkable::driveBoost:
     case Linkable::distDrive:
     case Linkable::distMix:
+    case Linkable::osc1Voices:
+    case Linkable::osc1Detune:
+    case Linkable::osc1Width:
+    case Linkable::osc2Level:
+    case Linkable::delayFeedback:
+    case Linkable::reverbMix:
+    case Linkable::reverbSize:
+    case Linkable::vibratoDepth:
+    case Linkable::vibratoDelay:
     case Linkable::count:
         break;
     }
@@ -284,6 +453,8 @@ Derived evaluate(const Inputs& in) noexcept
 {
     if (in.element == choices::Element::acid)
         return evaluateAcid(in);
+    if (in.element == choices::Element::lead)
+        return evaluateLead(in);
 
     const float p = juce::jlimit(0.0f, 1.0f, in.factors[0]);  // Punch
     const float s = juce::jlimit(0.0f, 1.0f, in.factors[1]);  // Sub
@@ -329,6 +500,30 @@ Derived evaluate(const Inputs& in) noexcept
 
 juce::String describe(const Inputs& in)
 {
+    if (in.element == choices::Element::lead)
+    {
+        const float s = in.factors[0], b = in.factors[1], sh = in.factors[2], x = in.factors[3],
+                    sp = in.factors[4];
+        const juce::String sawWord = s > 0.7f ? "Huge supersaw" : s < 0.3f ? "Single-saw" : "Detuned";
+        const juce::String biteWord = b > 0.65f ? ", bright" : b < 0.3f ? ", soft" : "";
+        juce::String genreWords;
+        switch (in.genre)
+        {
+        case choices::Genre::goa:
+            genreWords = " Goa lead";
+            break;
+        case choices::Genre::melodicTechno:
+            genreWords = " techno lead";
+            break;
+        case choices::Genre::trance:
+            genreWords = " trance lead";
+            break;
+        }
+        const juce::String shapeWord = sh < 0.3f ? ", plucked" : sh > 0.7f ? ", held" : "";
+        const juce::String expressionWord = x > 0.5f ? ", singing" : "";
+        const juce::String spaceWord = sp > 0.65f ? ", far away" : "";
+        return sawWord + biteWord + genreWords + shapeWord + expressionWord + spaceWord;
+    }
     if (in.element == choices::Element::acid)
     {
         const float q = in.factors[0], a = in.factors[1], sl = in.factors[2], d = in.factors[3];
