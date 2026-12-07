@@ -43,6 +43,16 @@ enum class Linkable
     driveBoost,
     distDrive, // v1.2.0-rc.4
     distMix,
+    // v1.4: knobs Lead's Factors drive (Bassline's and Acid's leave them alone)
+    osc1Voices,
+    osc1Detune,
+    osc1Width,
+    osc2Level,
+    delayFeedback,
+    reverbMix,
+    reverbSize,
+    vibratoDepth,
+    vibratoDelay,
     count
 };
 inline constexpr int numLinkables = static_cast<int>(Linkable::count);

@@ -113,6 +113,13 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
 - **v1.3.2.** Appended `fx.space.mix` (Send, Blend; default Send, introducedIn_1_3_2 = 104):
   every older project keeps the send behaviour of `fx.delay.mix` / `fx.reverb.mix`; only new
   sounds start on Blend (dry/wet crossfade, delay into reverb). The Mix ranges are unchanged.
+- **v1.4 (Lead).** Appended (introducedIn_1_4 = 105): `voice.vibrato.depth` (cents, default 0 =
+  off), `voice.vibrato.rate`, `voice.vibrato.delay`, and Link switches for the knobs Lead's
+  Factors drive (`osc1.voices`, `osc1.detune`, `osc1.width`, `osc2.level`, `fx.delay.feedback`,
+  `fx.reverb.mix`, `fx.reverb.size`, `voice.vibrato.depth`, `voice.vibrato.delay`). Bassline's
+  and Acid's Factors never drive them, so older projects play as before. Poly glide applies to the
+  Lead element only. The Factors' loudness trim now applies only when at least one link the
+  element's Factors drive is on (it counted every switch since v1.2).
 - **Keyboard in a host (rc.4).** In a plugin build no component takes keyboard focus (only the
   preset name box while it is open), so the host keeps its shortcuts. The standalone app keeps
   the computer keyboard for notes.

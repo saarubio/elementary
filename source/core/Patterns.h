@@ -158,6 +158,35 @@ inline constexpr std::array<std::array<SeqPattern, 3>, 3> acidSeq{{
       seq("Climber", "Climbs a fifth and comes back", "0 3 5! 7~  0 3 5 7!  12 10~ 7 5  3! 5 7 0~")}},
 }};
 
+// Lead (v1.4), [genre][A, B, C]: melodic lines from the held note. Goa: minor and Phrygian 16th
+// runs that climb; melodic techno: short motifs with space; trance: gated arps and an anthem line.
+inline constexpr std::array<std::array<SeqPattern, 3>, 3> leadSeq{{
+    {{seq("Ascension", "Minor 16ths climbing to the octave and over",
+          "0! 3 7 12  10 7 3 7  0! 3 7 12  15 14 12 10"),
+      seq("Phrygian run", "Down the Phrygian scale and back up", "12! 10 8 7  8 7 5 3  5! 3 1 0  1 3 5 7"),
+      seq("Call and answer", "Held notes that answer each other",
+          "0! . 7 .  12 . 10 8~  7! . 5 .  3 . 5 7~")}},
+    {{seq("Pulse motif", "A three-note motif with room", "0! . . 7  . . 12 .  0! . . 7  . 10 . ."),
+      seq("Rising", "8ths up to the octave and back", "0 . 3 .  7 . 10 .  12! . 10 .  7 . 3 ."),
+      seq("Sparse", "Four notes a bar, falling", "12! . . .  . . 10 .  7! . . .  . . 3 .")}},
+    {{seq("Gated arp", "Octave-jumping 16ths through three chords",
+          "0 12 7 12  0 12 7 12  3 15 10 15  5 17 12 17"),
+      seq("Anthem", "The big held hook", "12! . 12 .  10 . 12 .  15! . 14 .  12 . 10 7~"),
+      seq("Uplift", "Broken chords climbing", "0 7 12 7  3 10 15 10  5 12 17 12  7! 14 19 14")}},
+}};
+
+inline constexpr std::array<std::array<ArpPattern, 3>, 3> leadArp{{
+    {{arp("Up 16ths", "Every 16th, up through the chord", ArpOrder::up, "Xxxx Xxxx Xxxx Xxxx"),
+      arp("Up-down", "Rolling up and down", ArpOrder::upDown, "Xxxx xxxx Xxxx xxxx"),
+      arp("Gallop", "The Goa gallop", ArpOrder::up, "Xx.x Xx.x Xx.x Xx.x")}},
+    {{arp("Pulse", "8ths, up", ArpOrder::up, "X.x. x.x. X.x. x.x."),
+      arp("Offbeat", "Off the kick, as played", ArpOrder::asPlayed, ".x.X .x.x .x.X .x.x"),
+      arp("Broken", "Syncopated, up", ArpOrder::up, "X..x ..x. X..x .x..")}},
+    {{arp("Trance gate", "Every 16th, accents moving", ArpOrder::up, "XxxX xxXx xXxx Xxxx"),
+      arp("Up-down", "Up and down 16ths", ArpOrder::upDown, "Xxxx Xxxx Xxxx Xxxx"),
+      arp("Octaves", "Root and octave", ArpOrder::rootOctave, "XxXx XxXx XxXx XxXx")}},
+}};
+
 inline constexpr std::array<std::array<ArpPattern, 3>, 3> bassArp{{
     {{arp("Root and fifth", "Rolling, root and fifth", ArpOrder::rootFifth, ".Xxx .Xxx .Xxx .Xxx"),
       arp("Rolling up", "Rolling, up through the chord", ArpOrder::up, ".Xxx .Xxx .Xxx .Xxx"),
@@ -172,17 +201,20 @@ inline constexpr std::array<std::array<ArpPattern, 3>, 3> bassArp{{
 
 } // namespace detail
 
-// Patterns for the element and genre; index 0..2 = A..C. Acid has its own SEQ lines (v1.2);
-// Lead and Pad get theirs later. The ARP patterns are shared for now.
+// Patterns for the element and genre; index 0..2 = A..C. Acid has its own SEQ lines (v1.2), Lead
+// its own SEQ and ARP (v1.4); Pad gets its own later. Acid shares Bassline's ARP.
 constexpr const SeqPattern& seqPattern(choices::Element element, choices::Genre genre, int index) noexcept
 {
-    const auto& table = element == choices::Element::acid ? detail::acidSeq : detail::bassSeq;
+    const auto& table = element == choices::Element::acid   ? detail::acidSeq
+                        : element == choices::Element::lead ? detail::leadSeq
+                                                            : detail::bassSeq;
     return table[static_cast<size_t>(genre)][static_cast<size_t>(index)];
 }
 
-constexpr const ArpPattern& arpPattern(choices::Element, choices::Genre genre, int index) noexcept
+constexpr const ArpPattern& arpPattern(choices::Element element, choices::Genre genre, int index) noexcept
 {
-    return detail::bassArp[static_cast<size_t>(genre)][static_cast<size_t>(index)];
+    const auto& table = element == choices::Element::lead ? detail::leadArp : detail::bassArp;
+    return table[static_cast<size_t>(genre)][static_cast<size_t>(index)];
 }
 
 // The plain sequence: every 16th, no accents, the notes exactly as you hold them.

@@ -32,6 +32,7 @@ public:
         heldKeys.clear();
         sustainPedal = false;
         accentCharge = 0.0f;
+        lastNote = -1;
         pitchWheel = 8192;
         modWheel = 0.0f;
     }
@@ -112,6 +113,8 @@ private:
     void noteOn(int note, float velocity) noexcept
     {
         ++counter;
+        const int previous = lastNote;
+        lastNote = note;
         // The 303 accent sweep (v1.2, Acid): accents in a row charge up and each pushes the
         // filter further than the last; a plain note drains it. Off (0) for Bassline.
         const bool accented = velocity > 0.9f;
@@ -171,7 +174,10 @@ private:
                     target = &voice;
             }
 
-        begin(*target, false);
+        // v1.4, Lead in poly: with Glide up, each new note slides in from the last one played.
+        const bool polyGlide = settings->element == choices::Element::lead && glideEnabled() && previous >= 0;
+        target->start(note, velocity, counter, false, *settings, polyGlide ? previous : -1);
+        target->accentSweep = sweep;
     }
 
     void noteOff(int note) noexcept
@@ -233,6 +239,7 @@ private:
     const EngineSettings* settings = nullptr;
     choices::VoiceMode mode = choices::VoiceMode::poly;
     juce::uint32 counter = 0;
+    int lastNote = -1;         // v1.4: where a Lead's poly glide starts
     float accentCharge = 0.0f; // v1.2: the accent sweep's charge
     int pitchWheel = 8192;
     bool sustainPedal = false;

@@ -2,6 +2,45 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.4.0-rc.1 (Lead)
+
+- **The Lead tab works.** Click LEAD: a melodic lead built on the triumph-lead recipe (Saws, in
+  the design doc). Each element keeps its own sound, saved in the project. The Lead sound:
+  - a saw stack on Osc 1, with Osc 2 an octave up for the layer;
+  - an open 24 dB ladder filter;
+  - poly (Saar's choice), with glide from the Expression Factor;
+  - a ping-pong delay at a dotted 8th into the hall, Mix as Blend;
+  - SEQ A on: hold a key and the line plays.
+- **Lead's five Factors** on the Perform page:
+  - **Saws:** one saw, then 3 voices by 30%, 5 to 7 by 70% and 10 at full. Detune goes from 6 to
+    28 cents and the width opens. Past 30%, the octave layer fades in to half level. Measured:
+    the level stays within 1.6 dB from 1 to 10 voices.
+  - **Bite:** soft to aggressive. The filter opens from 800 Hz to about 11 kHz (the genre sets
+    the start), with some resonance and drive. Level held within 1 dB.
+  - **Shape:** pluck to held note (amp and filter envelopes together). Measured: 14 dB more
+    level half a second into a held note.
+  - **Expression:** delayed vibrato and glide. Notes start straight; held ones then sing (up to
+    about 22 cents at 5.5 Hz, after 250 to 450 ms). In poly, a new note glides in from the last
+    one (poly glide, Lead only, arriving in about 80 ms at full).
+  - **Space:** delay and reverb from upfront to far away (18 dB more tail at full).
+- **New: Vibrato** (Synth section, under Voice): Depth, Rate and Delay, for every element.
+  It's off (depth 0) in every older sound.
+- **Lead patterns:** SEQ A, B, C and ARP A, B, C for each genre:
+  - Goa: minor and Phrygian 16th runs;
+  - melodic techno: short motifs with room;
+  - trance: gated arps and an anthem line.
+- Lead presets live in Presets/Lead. The sound line describes the lead ("Detuned Goa lead").
+- On the Perform page, a Factor that moves no Shape knob now says how many Synth-section knobs
+  it drives ("4 synth knobs").
+- Fixed (since v1.2): a project whose own links were all off still got the Factors' loudness
+  trim, because newer link switches default to on. Only links the element's Factors drive count
+  now.
+- Bassline and Acid are unchanged (v1.0.1 project: within 0.000002).
+
+## v1.3.2 (final), v1.3.1 (final)
+
+Tagged on their rc.1 code when Saar moved on to the Lead.
+
 ## v1.3.2-rc.1 (delay and reverb Mix as in other synths)
 
 Saar: "our 100% wet is 50% wet in any other synth". Measured, and he was right on the number:

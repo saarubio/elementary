@@ -397,6 +397,19 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.setVersion(ids::introducedIn_1_3_2);
     b.addChoice(ids::spaceMix, "Space Mix Mode", spaceMixNames, static_cast<int>(SpaceMix::send));
 
+    // ---- v1.4: Lead (vibrato, and the Link switches of the knobs Lead's Factors drive) ----
+    b.setVersion(ids::introducedIn_1_4);
+    b.addFloat(ids::vibratoDepth, "Vibrato Depth", Range(0.0f, 50.0f, 0.1f), 0.0f, formatCents);
+    b.addFloat(ids::vibratoRate, "Vibrato Rate", Range(2.0f, 9.0f, 0.01f), 5.5f,
+               [](float hz, int) { return juce::String(hz, 1) + " Hz"; });
+    b.addFloat(ids::vibratoDelay, "Vibrato Delay", Range(0.0f, 1000.0f, 1.0f), 300.0f, formatMilliseconds);
+    for (const auto linkable :
+         {factors::Linkable::osc1Voices, factors::Linkable::osc1Detune, factors::Linkable::osc1Width,
+          factors::Linkable::osc2Level, factors::Linkable::delayFeedback, factors::Linkable::reverbMix,
+          factors::Linkable::reverbSize, factors::Linkable::vibratoDepth, factors::Linkable::vibratoDelay})
+        b.addBool(factors::linkIdFor(linkable), juce::String(factors::parameterIdFor(linkable)) + " Linked",
+                  true);
+
     return b.take();
 }
 

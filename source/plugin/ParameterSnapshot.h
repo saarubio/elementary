@@ -51,6 +51,7 @@ private:
     Value filterType, filterDrive, keyTrack, accent, filterAttack, filterDecay, filterSustain, filterRelease;
     Value modAttack, modDecay, modAmount, modTarget;
     Value voiceMode, glide, polyphony, bendRange;
+    Value vibratoDepth, vibratoRate, vibratoDelay; // v1.4
     std::array<ModulatorValues, modulation::numModulators> modulators;
     std::array<RouteValues, modulation::numRoutes> routes;
     Value driveBoost;

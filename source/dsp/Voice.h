@@ -379,7 +379,9 @@ public:
         return juce::jlimit(0.0f, 1.0f, (velocity - 0.6f) / 0.35f);
     }
 
-    void start(int newNote, float newVelocity, juce::uint32 order, bool glide, const EngineSettings& s)
+    // fromNote (v1.4, Lead in poly): a new voice slides in from the last note played (poly glide).
+    void start(int newNote, float newVelocity, juce::uint32 order, bool glide, const EngineSettings& s,
+               int fromNote = -1)
     {
         const bool wasActive = isActive();
         if (!wasActive)
@@ -418,7 +420,8 @@ public:
         driftSemitones = (random.nextFloat() * 2.0f - 1.0f) * s.driftCents / 100.0f;
         targetNote = static_cast<float>(newNote);
         if (!glide || !wasActive)
-            currentNote = targetNote;
+            currentNote = fromNote >= 0 ? static_cast<float>(fromNote) : targetNote;
+        noteSamples = 0; // the vibrato waits from here
 
         applyEnvelopeSettings(s);
         amp.noteOn();
@@ -433,6 +436,7 @@ public:
         targetNote = static_cast<float>(newNote);
         if (!glide)
             currentNote = targetNote;
+        noteSamples = 0; // a new note in legato waits for its own vibrato
     }
 
     void release() noexcept
@@ -477,7 +481,15 @@ public:
         const float osc2Ratio = std::exp2(osc2Offset / 12.0f);
         const float subRatio = subRatioFor(s);
         const auto subShape = toOscWave(s.subWave);
-        const bool glides = s.glideMs > 0.5f && s.voiceMode != choices::VoiceMode::poly;
+        const bool glides = s.glideMs > 0.5f && (s.voiceMode != choices::VoiceMode::poly ||
+                                                 s.element == choices::Element::lead); // v1.4: poly glide
+        // v1.4: delayed vibrato. It waits Delay ms into the note, then fades in over half as long
+        // again (at least 60 ms), so short notes stay straight and held ones start to sing.
+        const float vibratoDepth = s.vibratoDepthCents / 100.0f;
+        const auto vibratoWait = static_cast<float>(s.vibratoDelayMs * 0.001 * sampleRate);
+        const float vibratoFade = juce::jmax(static_cast<float>(0.06 * sampleRate), 0.5f * vibratoWait);
+        const auto vibratoStep =
+            static_cast<float>(juce::MathConstants<double>::twoPi * s.vibratoRateHz / sampleRate);
         const float glideCoefficient =
             glides ? static_cast<float>(1.0 - std::exp(-1.0 / (s.glideMs * 0.001 * sampleRate))) : 1.0f;
         // Bassline: velocity shapes level and envelope depth, Accent scales the envelope part.
@@ -503,6 +515,16 @@ public:
 
             const float modEnv = modEnvelope.next() * s.modAmount;
             float pitch = currentNote + driftSemitones + context.pitchBendSemitones + mod.pitchSemitones[i];
+            if (vibratoDepth > 0.0f)
+            {
+                const float fade =
+                    juce::jlimit(0.0f, 1.0f, (static_cast<float>(noteSamples) - vibratoWait) / vibratoFade);
+                pitch += vibratoDepth * fade * std::sin(vibratoPhase);
+                vibratoPhase += vibratoStep;
+                if (vibratoPhase > juce::MathConstants<float>::twoPi)
+                    vibratoPhase -= juce::MathConstants<float>::twoPi;
+            }
+            noteSamples = juce::jmin(noteSamples + 1, 1 << 30);
             float oscMix = mod.oscMix[i];
             float noiseLevel = s.noiseLevel;
             float cutoffOctaves = context.modWheel * modWheelOctaves;
@@ -602,6 +624,8 @@ private:
     }
 
     double sampleRate = 44100.0;
+    int noteSamples = 0;       // v1.4: samples since the note began (the vibrato's delay)
+    float vibratoPhase = 0.0f; // v1.4
     UnisonOscillator osc1, osc2;
     Oscillator sub;
     HalfBandDecimator decimatorLeft, decimatorRight;

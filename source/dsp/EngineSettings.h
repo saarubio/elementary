@@ -111,6 +111,8 @@ struct EngineSettings
     // Voice
     choices::VoiceMode voiceMode = choices::VoiceMode::poly;
     float glideMs = 0.0f;
+    // v1.4: delayed vibrato per voice (depth 0 = off).
+    float vibratoDepthCents = 0.0f, vibratoRateHz = 5.5f, vibratoDelayMs = 300.0f;
     int polyphony = 8;
     int bendRangeSemitones = 2;
 
