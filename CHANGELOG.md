@@ -18,7 +18,8 @@ an accent was just a harder velocity (+2 dB), lost under the stack and the effec
   - Measured on A3 sliding to A4: 309 Hz in the first 25 ms and 403 Hz by 50 ms, in both modes.
     A plain step to A4 is at 440 Hz from its first cycle.
 - **Lead accents hit harder:** more filter envelope, a snappier filter decay, and up to about
-  +4 dB applied after the drive and the Distortion. Bite now also drives the Accent knob, so
+  +5 dB at the default Bite (up to +7 dB) applied after the drive and the Distortion. Bite now
+  also drives the Accent knob, so
   accents grow with aggression.
   - Measured on alternating steps: mono +6.6 dB. Poly at the attack: +2.4 dB, because the
     previous notes' release tails ring under the plain steps. Use Mono, or a shorter Shape, for
