@@ -158,21 +158,23 @@ inline constexpr std::array<std::array<SeqPattern, 3>, 3> acidSeq{{
       seq("Climber", "Climbs a fifth and comes back", "0 3 5! 7~  0 3 5 7!  12 10~ 7 5  3! 5 7 0~")}},
 }};
 
-// Lead (v1.4), [genre][A, B, C]: melodic lines from the held note. Goa: minor and Phrygian 16th
+// Lead (v1.4), [genre][A, B, C]: melodic lines from the held note. rc.2: an accent on most beats
+// and a few slides, so the SEQ's accents and slides speak (Saar). Goa: minor and Phrygian 16th
 // runs that climb; melodic techno: short motifs with space; trance: gated arps and an anthem line.
 inline constexpr std::array<std::array<SeqPattern, 3>, 3> leadSeq{{
     {{seq("Ascension", "Minor 16ths climbing to the octave and over",
-          "0! 3 7 12  10 7 3 7  0! 3 7 12  15 14 12 10"),
-      seq("Phrygian run", "Down the Phrygian scale and back up", "12! 10 8 7  8 7 5 3  5! 3 1 0  1 3 5 7"),
+          "0! 3 7 12!  10 7 3 7~  0! 3 7 12!  15! 14 12 10~"),
+      seq("Phrygian run", "Down the Phrygian scale and back up",
+          "12! 10 8 7!  8 7 5 3~  5! 3 1 0!  1 3 5 7~"),
       seq("Call and answer", "Held notes that answer each other",
-          "0! . 7 .  12 . 10 8~  7! . 5 .  3 . 5 7~")}},
-    {{seq("Pulse motif", "A three-note motif with room", "0! . . 7  . . 12 .  0! . . 7  . 10 . ."),
-      seq("Rising", "8ths up to the octave and back", "0 . 3 .  7 . 10 .  12! . 10 .  7 . 3 ."),
-      seq("Sparse", "Four notes a bar, falling", "12! . . .  . . 10 .  7! . . .  . . 3 .")}},
+          "0! . 7 .  12! . 10 8~  7! . 5 .  3! . 5 7~")}},
+    {{seq("Pulse motif", "A three-note motif with room", "0! . . 7  . . 12! .  0! . . 7~  . 10! . ."),
+      seq("Rising", "8ths up to the octave and back", "0! . 3 .  7 . 10~ .  12! . 10 .  7 . 3! ."),
+      seq("Sparse", "Four notes a bar, falling", "12! . . .  . . 10~ .  7! . . .  . . 3! .")}},
     {{seq("Gated arp", "Octave-jumping 16ths through three chords",
-          "0 12 7 12  0 12 7 12  3 15 10 15  5 17 12 17"),
-      seq("Anthem", "The big held hook", "12! . 12 .  10 . 12 .  15! . 14 .  12 . 10 7~"),
-      seq("Uplift", "Broken chords climbing", "0 7 12 7  3 10 15 10  5 12 17 12  7! 14 19 14")}},
+          "0! 12 7 12  0! 12 7 12  3! 15 10 15  5! 17 12 17~"),
+      seq("Anthem", "The big held hook", "12! . 12 .  10~ . 12! .  15! . 14~ .  12! . 10 7~"),
+      seq("Uplift", "Broken chords climbing", "0! 7 12 7  3! 10 15 10~  5! 12 17 12  7! 14 19! 14~")}},
 }};
 
 inline constexpr std::array<std::array<ArpPattern, 3>, 3> leadArp{{

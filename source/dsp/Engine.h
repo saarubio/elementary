@@ -109,7 +109,7 @@ private:
     LowMono lowMono;
     juce::SmoothedValue<float> masterGain;
 
-    std::vector<float> left, right, dryLeft, dryRight, wetLeft, wetRight, accentGain;
+    std::vector<float> left, right, dryLeft, dryRight, wetLeft, wetRight, accentGain, accentWeight;
     float lastDelayMix = 0.0f, lastReverbMix = 0.0f;       // v1.3.2: Blend glides between chunks
     float accentSmoothed = 1.0f, accentCoefficient = 1.0f; // v1.2.0-rc.3
     std::vector<float> modCutoff, modPitch, modOscMix, modWidth, modVolume;

@@ -130,17 +130,37 @@ private:
             removeHeld(note);
             heldKeys.push_back(note);
             auto& voice = voices[0];
-            // Acid (v1.2.0-rc.3), as on a 303: only a slide (a note that starts while the last is
-            // still held) glides; a new note after a gap jumps straight to its pitch.
-            const bool acid = settings->element == choices::Element::acid;
+            // Acid (v1.2.0-rc.3) and Lead (v1.4.0-rc.2), as on a 303: only a slide (a note that
+            // starts while the last is still held) glides; a new note after a gap jumps straight to
+            // its pitch.
+            const bool slidesOnly =
+                settings->element == choices::Element::acid || settings->element == choices::Element::lead;
             if (mode == choices::VoiceMode::legato && voice.keyDown)
                 voice.legatoTo(note, glideEnabled());
             else
-                begin(voice, glideEnabled() && !acid);
+                begin(voice, glideEnabled() && !slidesOnly);
             return;
         }
 
         const int limit = juce::jlimit(1, maxVoices, settings->polyphony);
+
+        // v1.4.0-rc.2, Lead in poly with the SEQ playing: a slide (the next note starts while the
+        // slid one is still held) moves that same voice to the new note, no new attack, gliding
+        // by Expression; plain steps start their own voices straight. Played keys keep the
+        // poly glide below.
+        const bool lead = settings->element == choices::Element::lead;
+        const bool sequenced = settings->play.pattern != choices::PlayPattern::off;
+        if (lead && sequenced && previous >= 0 && previous != note)
+            for (int i = 0; i < limit; ++i)
+            {
+                auto& voice = voices[static_cast<size_t>(i)];
+                if (voice.isActive() && voice.note == previous && voice.keyDown)
+                {
+                    voice.legatoTo(note, glideEnabled());
+                    voice.age = counter;
+                    return;
+                }
+            }
 
         // Same key again (or still ringing under the pedal): retrigger that voice.
         for (int i = 0; i < limit; ++i)
@@ -174,8 +194,8 @@ private:
                     target = &voice;
             }
 
-        // v1.4, Lead in poly: with Glide up, each new note slides in from the last one played.
-        const bool polyGlide = settings->element == choices::Element::lead && glideEnabled() && previous >= 0;
+        // v1.4, Lead in poly, played keys: with Glide up, each new note slides in from the last one.
+        const bool polyGlide = lead && !sequenced && glideEnabled() && previous >= 0;
         target->start(note, velocity, counter, false, *settings, polyGlide ? previous : -1);
         target->accentSweep = sweep;
     }

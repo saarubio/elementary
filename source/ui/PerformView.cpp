@@ -406,8 +406,9 @@ void ShapeGraphs::mouseUp(const juce::MouseEvent&)
 // ---------------------------------------------------------------------------------------------
 // PerformView
 
-PerformView::PerformView(juce::AudioProcessorValueTreeState& parameters)
-    : graphs(parameters)
+PerformView::PerformView(juce::AudioProcessorValueTreeState& parametersToUse)
+    : graphs(parametersToUse)
+    , parameters(parametersToUse)
 {
     neverTakeFocus(*this);
     for (int i = 0; i < factors::numFactors; ++i)
@@ -431,7 +432,27 @@ PerformView::PerformView(juce::AudioProcessorValueTreeState& parameters)
             knob->binding().relink();
     };
     addAndMakeVisible(reattachAll);
+
+    for (auto* button : {&polyButton, &monoButton})
+    {
+        giveLed(*button);
+        addAndMakeVisible(*button);
+    }
+    polyButton.setTooltip("Poly: chords and overlapping notes ring together");
+    monoButton.setTooltip("Mono: one voice; the SEQ's slides connect and glide, like a 303");
+    polyButton.onClick = [this] { setVoiceMode(choices::VoiceMode::poly); };
+    monoButton.onClick = [this] { setVoiceMode(choices::VoiceMode::legato); };
     neverTakeFocusDeep(*this);
+}
+
+void PerformView::setVoiceMode(choices::VoiceMode mode)
+{
+    // Where a Factor sets the mode (Bassline's and Acid's Slide), choosing takes it over, as
+    // grabbing a linked knob does: the link goes off and the choice stays.
+    if (auto* link = parameters.getParameter(factors::linkIdFor(factors::Linkable::voiceMode));
+        link != nullptr && link->getValue() >= 0.5f)
+        setAsGesture(*link, 0.0f);
+    setAsGesture(*parameters.getParameter(ids::voiceMode), static_cast<float>(mode));
 }
 
 void PerformView::refresh(const Frame& frame, bool animate)
@@ -446,6 +467,9 @@ void PerformView::refresh(const Frame& frame, bool animate)
         anyTakenOver = anyTakenOver || !knob->binding().isLinked();
     }
     reattachAll.setEnabled(anyTakenOver);
+    const bool poly = frame.effective.voiceMode == choices::VoiceMode::poly;
+    polyButton.setToggleState(poly, juce::dontSendNotification);
+    monoButton.setToggleState(!poly, juce::dontSendNotification);
 }
 
 void PerformView::paint(juce::Graphics& g)
@@ -508,7 +532,12 @@ void PerformView::resized()
         faders[i]->setBounds(i + 1 == faders.size() ? bays : bays.removeFromLeft(bayWidth));
 
     auto shape = shapeArea.reduced(28, 0);
-    reattachAll.setBounds(shape.withTrimmedTop(14).removeFromTop(30).removeFromRight(150));
+    auto headerRow = shape.withTrimmedTop(14).removeFromTop(30);
+    reattachAll.setBounds(headerRow.removeFromRight(150));
+    headerRow.removeFromRight(16);
+    monoButton.setBounds(headerRow.removeFromRight(76));
+    polyButton.setBounds(
+        headerRow.removeFromRight(76).translated(sizes::rule, 0).withWidth(76 + sizes::rule));
     shape.removeFromTop(48);
     shape.removeFromBottom(10);
     const int count = static_cast<int>(shapeKnobs.size());

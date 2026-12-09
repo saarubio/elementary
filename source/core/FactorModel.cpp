@@ -288,6 +288,7 @@ std::uint8_t leadDriversOf(Linkable linkable) noexcept
     case Linkable::resonance:
     case Linkable::filterDrive:
     case Linkable::driveAmount:
+    case Linkable::accent: // rc.2: accents hit harder as the lead gets more aggressive
         return bite;
     case Linkable::envAmount:
     case Linkable::attack:
@@ -311,7 +312,6 @@ std::uint8_t leadDriversOf(Linkable linkable) noexcept
     case Linkable::voiceMode:
     case Linkable::subLevel:
     case Linkable::mobile:
-    case Linkable::accent:
     case Linkable::driveBoost:
     case Linkable::distDrive:
     case Linkable::distMix:
@@ -352,6 +352,7 @@ Derived evaluateLead(const Inputs& in) noexcept
     set(Linkable::resonance, 0.08f + 0.30f * b);
     set(Linkable::filterDrive, 0.05f + 0.30f * b);
     set(Linkable::driveAmount, 0.35f * b);
+    set(Linkable::accent, 0.35f + 0.65f * b);
 
     // Shape: from a pluck (fast 16th runs) to a held note (long climax notes); a pluck gets more of
     // the filter envelope so each note speaks.
