@@ -83,6 +83,10 @@ private:
     ShapeGraphs graphs;
     std::vector<std::unique_ptr<Knob>> shapeKnobs;
     juce::TextButton reattachAll{"Reattach all"};
+    // v1.4.0-rc.2 (Saar): Poly or Mono right here. Mono is legato: SEQ slides connect like a 303.
+    juce::TextButton polyButton{"POLY"}, monoButton{"MONO"};
+    void setVoiceMode(choices::VoiceMode mode);
+    juce::AudioProcessorValueTreeState& parameters;
     juce::Rectangle<int> factorArea, graphArea, shapeArea, advancedArea;
     bool advancedOpen = false;
 };

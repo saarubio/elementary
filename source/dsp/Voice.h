@@ -30,9 +30,12 @@ struct VoiceContext
     float pitchBendSemitones = 0.0f;
     float modWheel = 0.0f; // 0..1, opens the filter
     // Acid (v1.2.0-rc.3): the accent's level is applied after the drive, as the 303's own VCA
-    // would be heard through a pedal set after it: each voice writes its accent gain here (the
-    // loudest wins), so the distortion never squashes the accents flat.
+    // would be heard through a pedal set after it, so the distortion never squashes the accents
+    // flat. Each voice adds its accent gain weighted by its level, and its level to accentWeight;
+    // the engine applies the weighted mean (v1.4.0-rc.2: with Lead's poly tails a plain note no
+    // longer inherits the last accent's gain; one voice, as in Acid, gives the same as before).
     float* accentGain = nullptr;
+    float* accentWeight = nullptr;
 };
 
 // Up to ten detuned copies of one oscillator, spread across the stereo field.
@@ -378,6 +381,12 @@ public:
     {
         return juce::jlimit(0.0f, 1.0f, (velocity - 0.6f) / 0.35f);
     }
+    // Lead (v1.4.0-rc.2): a SEQ accent is velocity 127 (the held key + 30) against about 88 for a
+    // plain step; on the keys the top quarter of the velocity range accents.
+    static float leadAccent(float velocity) noexcept
+    {
+        return juce::jlimit(0.0f, 1.0f, (velocity - 0.75f) / 0.25f);
+    }
 
     // fromNote (v1.4, Lead in poly): a new voice slides in from the last note played (poly glide).
     void start(int newNote, float newVelocity, juce::uint32 order, bool glide, const EngineSettings& s,
@@ -497,15 +506,21 @@ public:
         // sounds like any other; up full it hits about 4 dB louder with a much deeper sweep,
         // plus the sweep of accents in a row.
         const bool acid = s.element == choices::Element::acid;
-        const float accented = acidAccent(velocity);
+        const bool lead = s.element == choices::Element::lead;
+        const float accented = acid ? acidAccent(velocity) : leadAccent(velocity);
         // v1.2.0-rc.3: a plain note's envelope is the knob's (100% reaches the top of the
-        // travel); an accent adds up to twice as much on top.
-        const float accentScale = acid ? 1.0f + 2.0f * s.accent * accented + 1.4f * accentSweep
-                                       : 1.0f - s.accent + s.accent * velocity + accentSweep;
+        // travel); an accent adds up to twice as much on top. Lead (v1.4.0-rc.2): up to 1.5 times
+        // more filter envelope on an accent (Accent follows Bite), so accented steps speak.
+        const float accentScale = acid   ? 1.0f + 2.0f * s.accent * accented + 1.4f * accentSweep
+                                  : lead ? 1.0f + 1.5f * s.accent * accented
+                                         : 1.0f - s.accent + s.accent * velocity + accentSweep;
         // Acid: half a step more into the drive on an accent, and the rest after it (accentAfter).
+        // Lead: the velocity's own lift, then up to +4 dB after the drive and the Distortion, so
+        // the saw stack and the effects don't swallow it.
         const float level = acid ? 1.0f + 0.5f * s.accent * accented : 0.2f * (0.35f + 0.65f * velocity);
-        const float accentAfter = 1.0f + 0.8f * s.accent * accented;
-        float* const accentGain = acid ? context.accentGain : nullptr;
+        const float accentAfter =
+            acid ? 1.0f + 0.8f * s.accent * accented : 1.0f + 1.2f * s.accent * accented;
+        float* const accentGain = acid || lead ? context.accentGain : nullptr;
         const float maxCutoff = static_cast<float>(sampleRate * 0.45);
         const auto invSampleRate = static_cast<float>(1.0 / sampleRate);
 
@@ -585,7 +600,11 @@ public:
             left[i] += outLeft * a;
             right[i] += outRight * a;
             if (accentGain != nullptr)
-                accentGain[i] = juce::jmax(accentGain[i], accentAfter);
+            {
+                const float weight = std::abs(a) + 1.0e-9f;
+                accentGain[i] += weight * accentAfter;
+                context.accentWeight[i] += weight;
+            }
 
             if (!amp.isActive())
             {
@@ -612,11 +631,13 @@ private:
 
     void applyEnvelopeSettings(const EngineSettings& s) noexcept
     {
-        // Acid (v1.2): an accented note's filter decays faster, the 303's sharper "wow".
+        // Acid (v1.2): an accented note's filter decays faster, the 303's sharper "wow". Lead
+        // (v1.4.0-rc.2): a little snappier too.
         const bool acid = s.element == choices::Element::acid;
-        const float accented = acidAccent(velocity);
-        const float filterDecay =
-            acid ? s.filterDecayMs * (1.0f - 0.7f * s.accent * accented) : s.filterDecayMs;
+        const bool lead = s.element == choices::Element::lead;
+        const float filterDecay = acid   ? s.filterDecayMs * (1.0f - 0.7f * s.accent * acidAccent(velocity))
+                                  : lead ? s.filterDecayMs * (1.0f - 0.4f * s.accent * leadAccent(velocity))
+                                         : s.filterDecayMs;
         amp.setParameters(s.ampAttackMs, s.ampDecayMs, s.ampSustain, s.ampReleaseMs);
         filterEnvelope.setParameters(s.filterAttackMs, filterDecay, s.filterSustain, s.filterReleaseMs,
                                      s.filterCurve);

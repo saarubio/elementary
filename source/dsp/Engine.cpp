@@ -35,8 +35,8 @@ void Engine::prepare(double newSampleRate)
     masterGain.reset(sampleRate, 0.05);
     accentCoefficient = static_cast<float>(1.0 - std::exp(-1.0 / (0.002 * sampleRate)));
 
-    for (auto* v : {&left, &right, &dryLeft, &dryRight, &wetLeft, &wetRight, &accentGain, &modCutoff,
-                    &modPitch, &modOscMix, &modWidth, &modVolume})
+    for (auto* v : {&left, &right, &dryLeft, &dryRight, &wetLeft, &wetRight, &accentGain, &accentWeight,
+                    &modCutoff, &modPitch, &modOscMix, &modWidth, &modVolume})
         v->assign(chunkSize, 0.0f);
 
     reset();
@@ -103,7 +103,8 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
 
         std::fill(left.begin(), left.begin() + length, 0.0f);
         std::fill(right.begin(), right.begin() + length, 0.0f);
-        std::fill(accentGain.begin(), accentGain.begin() + length, 1.0f);
+        std::fill(accentGain.begin(), accentGain.begin() + length, 0.0f);
+        std::fill(accentWeight.begin(), accentWeight.begin() + length, 0.0f);
         computeModulation(length, ppqAtChunk, ppqPerSample, settings, midi, chunkStart);
 
         // Knobs moved by routes: this chunk plays a copy of the settings with them applied.
@@ -116,6 +117,7 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
         context.modulation = {modCutoff.data(), modPitch.data(), modOscMix.data(), modWidth.data(),
                               modVolume.data()};
         context.accentGain = accentGain.data();
+        context.accentWeight = accentWeight.data();
 
         // Render voices between MIDI events, so every note starts on its exact sample.
         int position = 0;
@@ -496,11 +498,13 @@ void Engine::applyEffects(int length, double bpm, const EngineSettings& settings
     drive.process(l, r, length, settings.driveType, settings.driveAmount, settings.driveBoost, acid);
     distortion.process(l, r, length, settings.distType, settings.distDrive, settings.distTone,
                        settings.distMix);
-    if (acid)
+    if (acid || settings.element == choices::Element::lead) // v1.4.0-rc.2: Lead's accents too
         for (int i = 0; i < length; ++i)
         {
             // About 2 ms, so a slide into an accent swells instead of clicking.
-            accentSmoothed += (accentGain[static_cast<size_t>(i)] - accentSmoothed) * accentCoefficient;
+            const auto k = static_cast<size_t>(i);
+            const float target = accentWeight[k] > 1.0e-7f ? accentGain[k] / accentWeight[k] : 1.0f;
+            accentSmoothed += (target - accentSmoothed) * accentCoefficient;
             l[i] *= accentSmoothed;
             r[i] *= accentSmoothed;
         }

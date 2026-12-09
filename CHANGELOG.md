@@ -2,6 +2,33 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.4.0-rc.2 (Lead: slides and accents that speak, POLY / MONO on Perform)
+
+Saar: the SEQ's accent and slide did nothing on the Lead. Measured why: in poly a slide only
+overlapped two voices and every new note glided anyway (so slides sounded like plain steps), and
+an accent was just a harder velocity (+2 dB), lost under the stack and the effects.
+
+- **POLY / MONO on the Perform page,** next to the SHAPE header. It sets the Voice mode; Mono is
+  legato. Where a Factor sets the mode (Bassline's and Acid's Slide), choosing takes it over, as
+  grabbing a linked knob does.
+- **Mono on the Lead works like a 303:** a marked slide connects (no new attack) and glides, at
+  the time Expression sets; plain steps start fresh and straight.
+- **Poly with the SEQ playing:** a slide moves its own voice to the next note and glides; plain
+  steps start straight. Notes played on the keys keep Expression's poly glide.
+  - Measured on A3 sliding to A4: 309 Hz in the first 25 ms and 403 Hz by 50 ms, in both modes.
+    A plain step to A4 is at 440 Hz from its first cycle.
+- **Lead accents hit harder:** more filter envelope, a snappier filter decay, and up to about
+  +4 dB applied after the drive and the Distortion. Bite now also drives the Accent knob, so
+  accents grow with aggression.
+  - Measured on alternating steps: mono +6.6 dB. Poly at the attack: +2.4 dB, because the
+    previous notes' release tails ring under the plain steps. Use Mono, or a shorter Shape, for
+    303-style accents.
+- **Lead patterns:** an accent on most beats and a few slides.
+- The level carried after the drive now follows the louder voices, not simply the most accented
+  one, so a plain note doesn't inherit the last accent's gain in poly. Acid (one voice) is
+  unchanged.
+- Bassline and Acid render as before (v1.0.1 project: within 0.000002).
+
 ## v1.4.0-rc.1 (Lead)
 
 - **The Lead tab works.** Click LEAD: a melodic lead built on the triumph-lead recipe (Saws, in
