@@ -88,11 +88,17 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     bendRange = get(ids::voiceBendRange);
 
     for (int i = 0; i < modulation::numModulators; ++i)
-        modulators[static_cast<size_t>(i)] = {
-            get(ids::modType[i]),           get(ids::slotLfoShape(i)),     get(ids::slotLfoRate(i)),
-            get(ids::slotLfoRetrigger(i)),  get(ids::slotLfoPhase(i)),     get(ids::slotLfoUnipolar(i)),
-            get(ids::modEnvelopeAttack[i]), get(ids::modEnvelopeDecay[i]), get(ids::modEnvelopeSustain[i]),
-            get(ids::modEnvelopeRelease[i])};
+        modulators[static_cast<size_t>(i)] = {get(ids::modType[i]),
+                                              get(ids::slotLfoShape(i)),
+                                              get(ids::slotLfoRate(i)),
+                                              get(ids::slotLfoRetrigger(i)),
+                                              get(ids::slotLfoPhase(i)),
+                                              get(ids::slotLfoUnipolar(i)),
+                                              get(ids::modEnvelopeAttack[i]),
+                                              get(ids::modEnvelopeDecay[i]),
+                                              get(ids::modEnvelopeSustain[i]),
+                                              get(ids::modEnvelopeRelease[i]),
+                                              get(ids::modBypass[i])};
     for (int i = 0; i < modulation::numRoutes; ++i)
         routes[static_cast<size_t>(i)] = {get(ids::routeSource[i]), get(ids::routeTarget[i]),
                                           get(ids::routeDepth[i]), get(ids::routeSmooth[i])};
@@ -248,6 +254,7 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) con
         m.decayMs = asFloat(v.decay);
         m.sustain = asFloat(v.sustain);
         m.releaseMs = asFloat(v.release);
+        m.bypass = asFloat(v.bypass) >= 0.5f;
     }
     for (size_t i = 0; i < routes.size(); ++i)
     {
@@ -256,9 +263,10 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) con
         r.destination = asInt(routes[i].target);
         r.depth = asFloat(routes[i].depth);
         r.smoothMs = asFloat(routes[i].smooth);
-        // A route from a modulator that is switched off plays nothing.
+        // A route from a modulator that is switched off (or bypassed, v1.4.1) plays nothing.
         if (r.source >= 1 && r.source <= modulation::numModulators &&
-            s.modulators[static_cast<size_t>(r.source - 1)].type == modulation::Type::off)
+            (s.modulators[static_cast<size_t>(r.source - 1)].type == modulation::Type::off ||
+             s.modulators[static_cast<size_t>(r.source - 1)].bypass))
             r.depth = 0.0f;
     }
 

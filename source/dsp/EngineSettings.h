@@ -41,6 +41,7 @@ struct LfoSettings
 struct ModulatorSettings
 {
     modulation::Type type = modulation::Type::off;
+    bool bypass = false; // v1.4.1: its routes play nothing
     LfoSettings lfo;
     float attackMs = 5.0f, decayMs = 300.0f, sustain = 0.0f, releaseMs = 200.0f; // envelope
 };

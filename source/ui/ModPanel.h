@@ -47,8 +47,8 @@ private:
         std::unique_ptr<juce::TextButton> retrigger, unipolar;
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> retriggerAttachment,
             unipolarAttachment;
-        std::array<std::unique_ptr<Knob>, 4> envelope; // attack, decay, sustain, release
-        juce::Rectangle<int> bounds, badge, tags, add, removeArea;
+        std::array<std::unique_ptr<Knob>, 4> envelope;                     // attack, decay, sustain, release
+        juce::Rectangle<int> bounds, badge, bypass, tags, add, removeArea; // bypass: v1.4.1
     };
     struct Tag
     {
@@ -57,6 +57,7 @@ private:
     };
 
     modulation::Type typeOf(int slot) const;
+    bool isBypassed(int slot) const;
     int routeValue(const char* const* ids, int route) const;
     float depthOf(int route) const;
     int freeRoute() const;
