@@ -45,6 +45,25 @@ void drawSquareButton(juce::Graphics& g, juce::Rectangle<float> area, bool isCro
     drawCross(g, area.getCentre(), 6.0f, 2.0f, colours::ink, !isCross);
 }
 
+// The bypass button (v1.4.1): a power symbol, lit in the modulator's colour when it plays.
+void drawBypassButton(juce::Graphics& g, juce::Rectangle<float> area, bool bypassed, juce::Colour colour)
+{
+    g.setColour(bypassed ? colours::paper : colours::ink);
+    g.fillRect(area);
+    g.setColour(colours::ink);
+    g.drawRect(area, 1.5f);
+    const auto centre = area.getCentre().translated(0.0f, 0.5f);
+    const float radius = area.getWidth() * 0.27f;
+    juce::Path symbol;
+    symbol.addCentredArc(centre.x, centre.y, radius, radius, 0.0f, juce::degreesToRadians(35.0f),
+                         juce::degreesToRadians(325.0f), true);
+    symbol.startNewSubPath(centre.x, centre.y - radius * 1.35f);
+    symbol.lineTo(centre.x, centre.y - radius * 0.25f);
+    g.setColour(bypassed ? colours::ink.withAlpha(0.45f) : colour);
+    g.strokePath(symbol,
+                 juce::PathStrokeType(1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
 juce::String depthText(float depth)
 {
     const int percent = juce::roundToInt(depth * 100.0f);
@@ -310,11 +329,16 @@ int ModPanel::freeRoute() const
     return -1;
 }
 
+bool ModPanel::isBypassed(int slot) const
+{
+    return parameters.getRawParameterValue(ids::modBypass[slot])->load() >= 0.5f;
+}
+
 juce::String ModPanel::signature() const
 {
     juce::String text;
     for (int i = 0; i < modulation::numModulators; ++i)
-        text << static_cast<int>(typeOf(i)) << ",";
+        text << static_cast<int>(typeOf(i)) << (isBypassed(i) ? "b" : "") << ",";
     for (int r = 0; r < modulation::numRoutes; ++r)
         text << routeValue(ids::routeSource, r) << ":" << routeValue(ids::routeTarget, r) << ":"
              << juce::roundToInt(depthOf(r) * 100.0f) << ",";
@@ -548,9 +572,18 @@ void ModPanel::layoutRows()
             c->setVisible(isLfo);
         for (auto& knob : slot.envelope)
             knob->setVisible(isEnvelope);
+        const float alpha = isBypassed(i) ? 0.45f : 1.0f;
+        for (juce::Component* c :
+             {static_cast<juce::Component*>(slot.shape.get()), static_cast<juce::Component*>(slot.rate.get()),
+              static_cast<juce::Component*>(slot.phase.get()),
+              static_cast<juce::Component*>(slot.retrigger.get()),
+              static_cast<juce::Component*>(slot.unipolar.get())})
+            c->setAlpha(alpha);
+        for (auto& knob : slot.envelope)
+            knob->setAlpha(alpha);
         if (!(isLfo || isEnvelope))
         {
-            slot.bounds = slot.badge = slot.tags = slot.add = slot.removeArea = {};
+            slot.bounds = slot.badge = slot.bypass = slot.tags = slot.add = slot.removeArea = {};
             continue;
         }
 
@@ -558,7 +591,9 @@ void ModPanel::layoutRows()
         ++shown;
         auto line = slot.bounds.withSizeKeepingCentre(slot.bounds.getWidth(), 32);
         slot.badge = line.removeFromLeft(badgeWidth);
-        line.removeFromLeft(8);
+        line.removeFromLeft(5);
+        slot.bypass = line.removeFromLeft(tagHeight).withSizeKeepingCentre(tagHeight, tagHeight);
+        line.removeFromLeft(6);
         slot.removeArea = line.removeFromRight(tagHeight).withSizeKeepingCentre(tagHeight, tagHeight);
         line.removeFromRight(4);
         auto controls = line.removeFromLeft(controlsWidth);
@@ -645,9 +680,12 @@ void ModPanel::paint(juce::Graphics& g)
                                 badge.getCentreY() + 5.0f, badge.getX() - 3.0f, badge.getCentreY());
             g.fillPath(pointer);
         }
-        g.setColour(isEnvelope ? colours::envelopes : colours::lfos);
+        const bool bypassed = isBypassed(i);
+        const auto colour = isEnvelope ? colours::envelopes : colours::lfos;
+        g.setColour(bypassed ? colour.withAlpha(0.45f) : colour);
         g.setFont(font(12.5f, true));
         g.drawText((isEnvelope ? "ENV " : "LFO ") + juce::String(i + 1), badge, juce::Justification::centred);
+        drawBypassButton(g, slot.bypass.toFloat(), bypassed, colour);
 
         // The + for a new target and the x that removes the modulator: the same square, the same
         // stroke, so they read as a pair (v1.2).
@@ -695,6 +733,14 @@ void ModPanel::paint(juce::Graphics& g)
         drawCross(g, tag.close.toFloat().withTrimmedBottom(3.0f).getCentre(), 3.5f, 1.8f,
                   hovered && hoveredClose ? colours::ledOn.darker(0.3f) : colours::ink);
     }
+
+    // A bypassed modulator's tags stay, faded: the connections are kept for when it comes back.
+    for (int i = 0; i < modulation::numModulators; ++i)
+        if (const auto& slot = slots[static_cast<size_t>(i)]; !slot.bounds.isEmpty() && isBypassed(i))
+        {
+            g.setColour(colours::lfos.withAlpha(0.6f));
+            g.fillRect(slot.tags.withRight(slot.add.getX() - 2));
+        }
 }
 
 void ModPanel::mouseDown(const juce::MouseEvent& e)
@@ -716,6 +762,12 @@ void ModPanel::mouseDown(const juce::MouseEvent& e)
         if (slots[static_cast<size_t>(i)].removeArea.contains(position))
         {
             removeModulator(i);
+            return;
+        }
+    for (int i = 0; i < modulation::numModulators; ++i)
+        if (slots[static_cast<size_t>(i)].bypass.contains(position))
+        {
+            setAsGesture(*parameters.getParameter(ids::modBypass[i]), isBypassed(i) ? 0.0f : 1.0f);
             return;
         }
     // A click anywhere else on a row shows that modulator in the scope.
@@ -771,6 +823,8 @@ juce::String ModPanel::getTooltip()
             return "Add a target: any knob this modulator can move";
         if (slot.removeArea.contains(mouse))
             return "Remove this modulator and its targets";
+        if (slot.bypass.contains(mouse))
+            return "Bypass: its targets go back to where their knobs stand; click again to bring it back";
     }
     return {};
 }

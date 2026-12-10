@@ -27,6 +27,7 @@ inline constexpr int introducedIn_1_2 = 102;
 inline constexpr int introducedIn_1_3 = 103;
 inline constexpr int introducedIn_1_3_2 = 104; // hints only need to rise
 inline constexpr int introducedIn_1_4 = 105;
+inline constexpr int introducedIn_1_4_1 = 106;
 
 // Master (v0.1)
 inline constexpr const char* masterGain = "master.gain";
@@ -243,6 +244,11 @@ inline constexpr const char* spaceMix = "fx.space.mix";
 inline constexpr const char* vibratoDepth = "voice.vibrato.depth";
 inline constexpr const char* vibratoRate = "voice.vibrato.rate";
 inline constexpr const char* vibratoDelay = "voice.vibrato.delay";
+
+// v1.4.1: each modulator's bypass (on = its targets go back to where their knobs stand, the
+// modulator and its connections stay set up). Off by default.
+inline constexpr const char* modBypass[numModSlots] = {"mod1.bypass", "mod2.bypass", "mod3.bypass",
+                                                       "mod4.bypass"};
 
 // Every LFO setting by slot (slot 4 has its own IDs).
 inline const char* slotLfoShape(int slot)

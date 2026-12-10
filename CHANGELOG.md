@@ -2,6 +2,19 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.4.1-rc.1 (bypass for LFOs and envelopes)
+
+- **Each LFO and envelope row has a bypass button,** a power symbol next to its name. Off: the
+  targets go back to where their knobs stand. Measured: the sound is identical to having no
+  modulator. The modulator, its settings and its connections all stay. The row fades
+  (controls and tags) while bypassed; click again to bring it back.
+- Saved with the project, and automatable (`modN.bypass`).
+- Older projects load with nothing bypassed (v1.0.1 project: within 0.000002).
+
+## v1.4.0 (final)
+
+Tagged on the v1.4.0-rc.2 code when Saar approved the Lead.
+
 ## v1.4.0-rc.2 (Lead: slides and accents that speak, POLY / MONO on Perform)
 
 Saar: the SEQ's accent and slide did nothing on the Lead. Measured why: in poly a slide only

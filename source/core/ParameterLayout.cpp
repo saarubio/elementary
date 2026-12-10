@@ -410,6 +410,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         b.addBool(factors::linkIdFor(linkable), juce::String(factors::parameterIdFor(linkable)) + " Linked",
                   true);
 
+    // ---- v1.4.1: modulator bypass ----
+    b.setVersion(ids::introducedIn_1_4_1);
+    for (int i = 0; i < modulation::numModulators; ++i)
+        b.addBool(ids::modBypass[i], "Mod " + juce::String(i + 1) + " Bypass", false);
+
     return b.take();
 }
 

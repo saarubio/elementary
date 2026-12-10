@@ -120,6 +120,9 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
   and Acid's Factors never drive them, so older projects play as before. Poly glide applies to the
   Lead element only. The Factors' loudness trim now applies only when at least one link the
   element's Factors drive is on (it counted every switch since v1.2).
+- **v1.4.1.** Appended `mod1.bypass` .. `mod4.bypass` (default off, introducedIn_1_4_1 = 106). A
+  bypassed modulator's routes play nothing (as if its depth were 0); the routes themselves stay
+  set.
 - **Keyboard in a host (rc.4).** In a plugin build no component takes keyboard focus (only the
   preset name box while it is open), so the host keeps its shortcuts. The standalone app keeps
   the computer keyboard for notes.
