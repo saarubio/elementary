@@ -257,6 +257,27 @@ inline constexpr const char* vowelPosition = "fx.vowel.position"; // oo, oh, ah,
 inline constexpr const char* vowelMix = "fx.vowel.mix";           // 0 = off
 inline constexpr const char* reverbShimmer = "fx.reverb.shimmer"; // 0 = off
 inline constexpr const char* lowCut = "fx.lowCut";                // Hz, 0 = off
+// v1.5.0-rc.2: Pad's Movement is a looping sweep; this is its cycle (1, 2, 4 or 8 bars).
+inline constexpr const char* padSweepLength = "pad.sweep.length";
+// v1.5.0-rc.2: the trance gate as an envelope (Kilohearts style). Classic (every older project):
+// the v0.4 gate. ADSR: each step that plays (or a run of tied steps) is an ADSR in milliseconds.
+inline constexpr const char* gateMode = "gate.mode";
+inline constexpr const char* gateEnvAttack = "gate.env.attack";
+inline constexpr const char* gateEnvDecay = "gate.env.decay";
+inline constexpr const char* gateEnvSustain = "gate.env.sustain";
+inline constexpr const char* gateEnvRelease = "gate.env.release";
+// On: this step continues the one before it (no new attack). ADSR mode only.
+inline constexpr const char* gateTie[numGateSteps] = {
+    "gate.tie.1",  "gate.tie.2",  "gate.tie.3",  "gate.tie.4",  "gate.tie.5",  "gate.tie.6",  "gate.tie.7",
+    "gate.tie.8",  "gate.tie.9",  "gate.tie.10", "gate.tie.11", "gate.tie.12", "gate.tie.13", "gate.tie.14",
+    "gate.tie.15", "gate.tie.16", "gate.tie.17", "gate.tie.18", "gate.tie.19", "gate.tie.20", "gate.tie.21",
+    "gate.tie.22", "gate.tie.23", "gate.tie.24", "gate.tie.25", "gate.tie.26", "gate.tie.27", "gate.tie.28",
+    "gate.tie.29", "gate.tie.30", "gate.tie.31", "gate.tie.32", "gate.tie.33", "gate.tie.34", "gate.tie.35",
+    "gate.tie.36", "gate.tie.37", "gate.tie.38", "gate.tie.39", "gate.tie.40", "gate.tie.41", "gate.tie.42",
+    "gate.tie.43", "gate.tie.44", "gate.tie.45", "gate.tie.46", "gate.tie.47", "gate.tie.48", "gate.tie.49",
+    "gate.tie.50", "gate.tie.51", "gate.tie.52", "gate.tie.53", "gate.tie.54", "gate.tie.55", "gate.tie.56",
+    "gate.tie.57", "gate.tie.58", "gate.tie.59", "gate.tie.60", "gate.tie.61", "gate.tie.62", "gate.tie.63",
+    "gate.tie.64"};
 
 // Every LFO setting by slot (slot 4 has its own IDs).
 inline const char* slotLfoShape(int slot)

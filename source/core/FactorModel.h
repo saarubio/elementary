@@ -101,7 +101,7 @@ struct Derived
     float accentSweep = 0.0f;                 // v1.2: the 303 accent sweep, 0 = off (Bassline)
     float slideUse = 1.0f;                    // v1.2: share of a pattern's slides that play
     float evolve = 0.0f;                      // v1.2: Acid's Evolve (the engine applies it)
-    float evolveVowel = 0.0f;                 // v1.5: Pad's Movement on the vowel
+    float sweep = 0.0f;                       // v1.5.0-rc.2: Pad's Movement (the engine sweeps)
 
     float operator[](Linkable linkable) const noexcept { return values[static_cast<size_t>(linkable)]; }
 };
@@ -109,9 +109,12 @@ struct Derived
 Derived evaluate(const Inputs& inputs) noexcept;
 
 // Acid's Evolve (v1.2): how many octaves cutoff (which 0) or filter decay (which 1) have drifted
-// at this song position. The engine applies it on its song-position grid. v1.5: which 2 is Pad's
-// vowel drift (-1..1 times evolve, on its own slower cycle).
+// at this song position. The engine applies it on its song-position grid.
 float evolveOctaves(double ppq, float evolve, int which) noexcept;
+
+// Pad's Movement (v1.5.0-rc.2): where the looping sweep stands at this song position, 0..1. A
+// raised cosine: at its floor on the first beat of each cycle, fully open half way through.
+float sweepAt(double ppq, double bars) noexcept;
 
 // One line describing the current sound, e.g. "Tight, clicky rolling Goa bass".
 juce::String describe(const Inputs& inputs);

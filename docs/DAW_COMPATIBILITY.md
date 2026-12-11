@@ -130,6 +130,11 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
   Factors drive these; every default is a true bypass. Pad-only behaviour, gated on the element:
   a SEQ step plays the whole held chord ("~" ties to the next step), and a re-struck note reuses
   its ringing voice.
+- **v1.5.0-rc.2.** Appended `pad.sweep.length` (1, 2, 4, 8 bars; default 4), `gate.mode` (Classic,
+  ADSR; default Classic, so older projects keep the v0.4 gate; new sounds start on ADSR),
+  `gate.env.attack/decay/sustain/release` and `gate.tie.1` to `gate.tie.64` (default off). Pad's
+  Movement became a looping sweep and the Vowel now leaves the lows untouched (Pad-only units,
+  unreleased before this rc).
 - **Keyboard in a host (rc.4).** In a plugin build no component takes keyboard focus (only the
   preset name box while it is open), so the host keeps its shortcuts. The standalone app keeps
   the computer keyboard for notes.

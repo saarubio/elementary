@@ -2,6 +2,46 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.5.0-rc.2 (Pad after the first listen, and a new trance gate)
+
+Saar's listening notes on rc.1, each checked in the code and measured first:
+
+- **"Not full enough, hardly any bass."** Found three causes. The Pad started with a 150 Hz low
+  cut. The Vowel filter also filtered the low end (its first formant sits at about 800 Hz on
+  "ah"). And the recipe's "cellos" layer was never built. Now:
+  - the low cut starts at 60 Hz;
+  - the Vowel only sings above about 220 Hz, and the lows pass under it untouched;
+  - Tone drives the sub as an octave-down layer under every note, fuller at the strings end,
+    lighter toward air.
+  - Measured: the energy under 200 Hz on an A minor chord is now -4.4 dB of the total.
+- **"The filter's motion doesn't cover the range, and there's a re-trigger effect."**
+  - SEQ A ("Held") struck the chord again every bar, which restarted any filter envelope. Now a
+    tie that runs into another tie holds the chord as one long note. Measured with the filter
+    envelope up: no difference at the bar line against the same chord held by hand.
+  - Movement was a small random wander. It is now a looping sweep, as Saar described it:
+    at 0 the sound is flat; turned up, the filter rises and falls smoothly over each cycle,
+    locked to the bars. At 100 the cycle starts dark (about 300 Hz on the Cutoff knob) and opens
+    past Tone's setting.
+  - The cycle is 1, 2, 4 or 8 bars; click the line under the Movement fader to choose. It is
+    saved and automatable (`pad.sweep.length`).
+  - Measured: brightness goes 0.03 to 0.17 to 0.04 over a 4-bar cycle, with no steps.
+- **"Width makes the sound a bit dirty."** The Ensemble swung the pitch about 16 cents each way
+  on both its LFOs. That is cut to about 6 + 4 cents at the Pad's depth. Width now gets its spread
+  from stereo width, not detune: 3 to 7 voices at 4 to 14 cents (was 3 to 9 at 6 to 26).
+- **Trance gate, rebuilt** (model: Kilohearts' Trance Gate). New Mode: **ADSR**.
+  - Each step that plays starts an amp envelope with Attack, Decay, Sustain and Release in
+    milliseconds. The envelope starts from where the gain already is, never jumps, and has a
+    1 ms minimum, so steps cut cleanly.
+  - **Drag across steps to tie them** into one long step (drawn with a bridge). Click a tied
+    step to untie it.
+  - Your step editor, Rate, Steps, Swing and Mix stay as they were.
+  - New sounds start on ADSR. Older projects keep the Classic gate (Mode: Classic).
+  - Measured on a sine: no extra highs from the edges. Tied steps decay once (to 30% by the
+    third step); untied steps start again.
+- **CPU** (this build machine): an 8-note chord about 11%, a 4-note chord about 6%.
+- **Parameters** (appended): `pad.sweep.length`, `gate.mode`, `gate.env.attack`, `.decay`,
+  `.sustain`, `.release`, `gate.tie.1` to `gate.tie.64`. Older projects render identically.
+
 ## v1.5.0-rc.1 (Pad: the divine pad)
 
 Saar: the Pad is crucial to his workflow; "a good string pad but also angelic". The recipe is in

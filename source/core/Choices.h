@@ -146,6 +146,16 @@ enum class ChorusMode
 };
 inline const juce::StringArray chorusModeNames{"Classic", "Ensemble"}; // append only
 
+// v1.5.0-rc.2: Pad's Movement cycle, and the trance gate's mode.
+inline const juce::StringArray sweepLengthNames{"1 bar", "2 bars", "4 bars", "8 bars"}; // append only
+inline constexpr std::array<double, 4> sweepLengthBars{1.0, 2.0, 4.0, 8.0};
+enum class GateMode
+{
+    classic,
+    adsr
+};
+inline const juce::StringArray gateModeNames{"Classic", "ADSR"}; // append only
+
 // v1.5: the Vowel knob's text: the nearest sung vowel, or the two it sits between.
 inline juce::String vowelName(float position)
 {

@@ -109,6 +109,22 @@ const char* shortFilterName(choices::FilterType type)
 // ---------------------------------------------------------------------------------------------
 // FactorFader
 
+void FactorFader::mouseDown(const juce::MouseEvent& e)
+{
+    if (!showsCycle || !footerArea.contains(e.getPosition()))
+        return;
+    juce::PopupMenu menu;
+    const int current = juce::roundToInt(cycleParameter->convertFrom0to1(cycleParameter->getValue()));
+    for (int i = 0; i < choices::sweepLengthNames.size(); ++i)
+        menu.addItem(i + 1, choices::sweepLengthNames[i], true, i == current);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withMaximumNumColumns(1),
+                       [this](int result)
+                       {
+                           if (result > 0)
+                               setAsGesture(*cycleParameter, static_cast<float>(result - 1));
+                       });
+}
+
 FactorFader::FactorFader(juce::AudioProcessorValueTreeState& parameters, int factorIndex)
     : index(factorIndex)
     , attachment(parameters, ids::factor[factorIndex], fader)
@@ -118,6 +134,8 @@ FactorFader::FactorFader(juce::AudioProcessorValueTreeState& parameters, int fac
     fader.setDoubleClickReturnValue(true, 50.0);
     neverTakeFocus(fader);
     addAndMakeVisible(fader);
+    if (index == 2)
+        cycleParameter = parameters.getParameter(ids::padSweepLength);
 }
 
 void FactorFader::refresh(const Frame& frame)
@@ -139,8 +157,13 @@ void FactorFader::refresh(const Frame& frame)
     for (int i = 0; i < factors::numLinkables; ++i)
         if ((factors::driversOf(frame.inputs.element, factors::linkableAt(i)) & (1u << index)) != 0)
             ++elsewhere;
+    showsCycle = cycleParameter != nullptr && frame.inputs.element == choices::Element::pad;
     const auto newFooter =
-        moves > 0       ? juce::String(moves) + " Shape" + separator() + juce::String(linked) + " linked"
+        showsCycle
+            ? juce::String(juce::roundToInt(choices::sweepLengthBars[static_cast<size_t>(juce::jlimit(
+                  0, 3, juce::roundToInt(cycleParameter->convertFrom0to1(cycleParameter->getValue()))))])) +
+                  "-bar cycle" + separator() + "change"
+        : moves > 0     ? juce::String(moves) + " Shape" + separator() + juce::String(linked) + " linked"
         : elsewhere > 0 ? juce::String(elsewhere) + (elsewhere == 1 ? " synth knob" : " synth knobs")
                         : juce::String("no Shape links");
     const auto newValue = juce::String(juce::roundToInt(fader.getValue()));
@@ -172,6 +195,7 @@ void FactorFader::paint(juce::Graphics& g)
     g.setColour(colours::ink);
     g.setFont(font(13.0f, true));
     g.drawText(caption, bottom.removeFromTop(24), juce::Justification::centred);
+    footerArea = bottom;
     drawPanelLabel(g, footer, bottom, juce::Justification::centred, 9.5f);
 }
 

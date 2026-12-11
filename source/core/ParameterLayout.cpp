@@ -429,6 +429,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
           factors::Linkable::vowelMix, factors::Linkable::reverbShimmer})
         b.addBool(factors::linkIdFor(linkable), juce::String(factors::parameterIdFor(linkable)) + " Linked",
                   true);
+    b.addChoice(ids::padSweepLength, "Pad Movement Cycle", sweepLengthNames, 2); // rc.2: 4 bars
+    b.addChoice(ids::gateMode, "Gate Mode", gateModeNames, static_cast<int>(GateMode::classic));
+    b.addFloat(ids::gateEnvAttack, "Gate Env Attack", skewedRange(1.0f, 2000.0f, 60.0f), 3.0f,
+               formatMilliseconds);
+    b.addFloat(ids::gateEnvDecay, "Gate Env Decay", skewedRange(1.0f, 5000.0f, 300.0f), 200.0f,
+               formatMilliseconds);
+    b.addFloat(ids::gateEnvSustain, "Gate Env Sustain", Range(0.0f, 1.0f), 1.0f, formatPercent);
+    b.addFloat(ids::gateEnvRelease, "Gate Env Release", skewedRange(1.0f, 5000.0f, 150.0f), 40.0f,
+               formatMilliseconds);
+    for (int i = 0; i < ids::numGateSteps; ++i)
+        b.addBool(ids::gateTie[i], "Gate Tie " + juce::String(i + 1), false);
 
     return b.take();
 }

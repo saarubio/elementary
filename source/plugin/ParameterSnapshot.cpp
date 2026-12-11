@@ -118,6 +118,14 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     vowelMix = get(ids::vowelMix);
     reverbShimmer = get(ids::reverbShimmer);
     lowCut = get(ids::lowCut);
+    padSweepLength = get(ids::padSweepLength);
+    gateMode = get(ids::gateMode);
+    gateEnvAttack = get(ids::gateEnvAttack);
+    gateEnvDecay = get(ids::gateEnvDecay);
+    gateEnvSustain = get(ids::gateEnvSustain);
+    gateEnvRelease = get(ids::gateEnvRelease);
+    for (size_t i = 0; i < gateTies.size(); ++i)
+        gateTies[i] = get(ids::gateTie[i]);
     delayTime = get(ids::delayTime);
     delayFeedback = get(ids::delayFeedback);
     delayMix = get(ids::delayMix);
@@ -326,6 +334,16 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) con
     s.gate.mix = asFloat(gateMix);
     for (size_t i = 0; i < gateLevels.size(); ++i)
         s.gate.levels[i] = static_cast<std::uint8_t>(juce::jlimit(0, 2, asInt(gateLevels[i])));
+    s.gate.mode = asEnum<GateMode>(gateMode);
+    s.gate.envAttackMs = asFloat(gateEnvAttack);
+    s.gate.envDecayMs = asFloat(gateEnvDecay);
+    s.gate.envSustain = asFloat(gateEnvSustain);
+    s.gate.envReleaseMs = asFloat(gateEnvRelease);
+    s.gate.ties = 0;
+    for (size_t i = 0; i < gateTies.size(); ++i)
+        if (asFloat(gateTies[i]) >= 0.5f)
+            s.gate.ties |= std::uint64_t{1} << i;
+    s.padSweepBars = sweepLengthBars[static_cast<size_t>(juce::jlimit(0, 3, asInt(padSweepLength)))];
 
     applyFactors(s, bpm, ppq);
 }
@@ -392,7 +410,7 @@ void ParameterSnapshot::applyFactors(dsp::EngineSettings& s, double bpm, double 
     s.play.slideUse = anyLinked ? derived.slideUse : 1.0f;
     s.evolveCutoff = isFactorDriven(Linkable::cutoff) ? derived.evolve : 0.0f;
     s.evolveDecay = isFactorDriven(Linkable::filterEnvDecay) ? derived.evolve : 0.0f;
-    s.evolveVowel = isFactorDriven(Linkable::vowelPosition) ? derived.evolveVowel : 0.0f;
+    s.padSweep = isFactorDriven(Linkable::cutoff) ? derived.sweep : 0.0f;
 }
 
 } // namespace elementary

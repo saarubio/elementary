@@ -1,11 +1,13 @@
 #pragma once
 
 #include "dsp/EngineSettings.h"
+#include "dsp/Envelope.h"
 
 #include <juce_core/juce_core.h>
 
 #include <cmath>
 #include <cstdint>
+#include <limits>
 
 namespace elementary::dsp
 {
@@ -58,6 +60,8 @@ public:
     {
         sampleRate = newSampleRate;
         smoothing = static_cast<float>(1.0 - std::exp(-1.0 / (0.0002 * sampleRate))); // de-click only
+        envelope.setSampleRate(sampleRate);
+        headCoefficient = static_cast<float>(1.0 - std::exp(-1.0 / (0.002 * sampleRate)));
         reset();
     }
 
@@ -65,11 +69,20 @@ public:
     {
         gain = 1.0f;
         currentStep = -1;
+        lastIndex = std::numeric_limits<std::int64_t>::min();
+        envelope.reset();
+        headLevel = headSmoothed = 0.0f;
     }
 
     void process(float* left, float* right, int length, double ppqStart, double ppqPerSample,
                  const GateSettings& s) noexcept
     {
+        if (s.on && s.mode == choices::GateMode::adsr)
+        {
+            processEnvelope(left, right, length, ppqStart, ppqPerSample, s);
+            return;
+        }
+        lastIndex = std::numeric_limits<std::int64_t>::min();
         const StepGrid grid{s.rateBeats, s.swing};
         const int steps = juce::jlimit(1, static_cast<int>(s.levels.size()), s.steps);
         const double beatsPerSecond = juce::jmax(1.0e-6, ppqPerSample * sampleRate);
@@ -114,10 +127,57 @@ public:
     static constexpr float halfLevel = 0.4f; // a half step: about -8 dB
 
 private:
+    // ADSR mode (v1.5.0-rc.2, Saar: the gate's cutting was dirty and its controls did not help;
+    // Kilohearts' Trance Gate as the model). Each step that plays starts an amp ADSR set in
+    // milliseconds, from wherever the gain is (never a jump); a tied step carries the one before
+    // on (no new attack); a step that is off releases. Attack and release are at least 1 ms and a
+    // 0.2 ms smoother follows, so no edge clicks. Half steps peak at the half level.
+    void processEnvelope(float* left, float* right, int length, double ppqStart, double ppqPerSample,
+                         const GateSettings& s) noexcept
+    {
+        const StepGrid grid{s.rateBeats, s.swing};
+        const int steps = juce::jlimit(1, static_cast<int>(s.levels.size()), s.steps);
+        envelope.setParameters(juce::jmax(1.0f, s.envAttackMs), juce::jmax(1.0f, s.envDecayMs), s.envSustain,
+                               juce::jmax(1.0f, s.envReleaseMs));
+        for (int i = 0; i < length; ++i)
+        {
+            const double beats = ppqStart + i * ppqPerSample;
+            const auto index = grid.indexAt(beats);
+            const auto step = static_cast<int>(index - StepGrid::floorDiv(index, steps) * steps);
+            currentStep = step;
+            if (index != lastIndex)
+            {
+                const auto levelIndex = s.levels[static_cast<size_t>(step)];
+                const bool tied = ((s.ties >> step) & 1u) != 0;
+                const bool continues =
+                    tied && index == lastIndex + 1 && envelope.isActive() && headLevel > 0.0f;
+                if (levelIndex == 0)
+                    envelope.noteOff();
+                else if (!continues)
+                {
+                    headLevel = levelIndex == 2 ? 1.0f : halfLevel;
+                    envelope.noteOn();
+                }
+                lastIndex = index;
+            }
+            headSmoothed += (headLevel - headSmoothed) * headCoefficient; // full to half never jumps
+            const float shaped = envelope.next() * headSmoothed;
+            const float gated = 1.0f - s.depth * (1.0f - shaped);
+            const float target = 1.0f - s.mix * (1.0f - gated);
+            gain += (target - gain) * smoothing;
+            left[i] *= gain;
+            right[i] *= gain;
+        }
+    }
+
     double sampleRate = 44100.0;
     float smoothing = 0.03f;
     float gain = 1.0f;
     int currentStep = -1;
+    Envelope envelope;                                                 // rc.2: ADSR mode
+    std::int64_t lastIndex = std::numeric_limits<std::int64_t>::min(); // the step last started
+    float headLevel = 0.0f;                                            // its peak (full or half)
+    float headSmoothed = 0.0f, headCoefficient = 0.01f;
 };
 
 // A tempo-synced dip on every beat, like sidechaining to the kick.
