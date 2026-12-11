@@ -71,6 +71,10 @@ private:
 
     void advanceTo(Block& block, int endSample) noexcept;
     void triggerStep(Block& block, std::int64_t index, int sample) noexcept;
+    void triggerChord(Block& block, std::int64_t index, int sample, const patterns::SeqStep& step,
+                      int velocity) noexcept;
+    void startSounding(Block& block, int note, int velocity, int sample, double offBeats) noexcept;
+    void followChord(Block& block, int sample) noexcept;
     void handleNoteOn(Block& block, int note, int velocity, int sample) noexcept;
     void handleNoteOff(Block& block, int note, int sample) noexcept;
     void start(Block& block, int sample) noexcept;
@@ -86,7 +90,7 @@ private:
     }
 
     static constexpr int maxHeld = 16;
-    static constexpr int maxSounding = 8;
+    static constexpr int maxSounding = 16; // v1.5: a Pad chord plays every held note at once
 
     double sampleRate = 44100.0;
     std::array<Held, maxHeld> held{};
@@ -100,6 +104,8 @@ private:
     int lastPlayedStep = -1;
     int arpCounter = 0;
     std::uint32_t pressCounter = 0;
+    double tieEnd = -1.0; // v1.5, Pad: where the tied chord sounding now ends (beats), -1 = none
+    int tieSemitones = 0, tieVelocity = 100;
 
     bool hasHistory = false;
     double expectedPpq = 0.0;

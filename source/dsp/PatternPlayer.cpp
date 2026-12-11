@@ -68,6 +68,7 @@ void PatternPlayer::prepare(double newSampleRate) noexcept
 void PatternPlayer::reset() noexcept
 {
     numHeld = 0;
+    tieEnd = -1.0;
     for (auto& s : sounding)
         s.note = -1;
     directNotes.fill(false);
@@ -276,6 +277,11 @@ void PatternPlayer::triggerStep(Block& block, std::int64_t index, int sample) no
                             : patterns::seqPattern(s.element, s.genre, slot).steps[static_cast<size_t>(step)];
         if (!seqStep.on)
             return;
+        if (s.element == choices::Element::pad)
+        {
+            triggerChord(block, index, sample, seqStep, velocity);
+            return;
+        }
         note = root + seqStep.semitones;
         accent = seqStep.accent;
         slide = seqStep.slide && keepsSlide(step, s.play.slideUse);
@@ -326,6 +332,108 @@ void PatternPlayer::triggerStep(Block& block, std::int64_t index, int sample) no
     slot->offBeats = start + juce::jmin(length, stepLength * (slide ? 2.0 : 0.995));
 }
 
+// v1.5, Pad: the step plays every held note (moved by the step's semitones). A tie ("~") holds the
+// chord until the next step that plays; otherwise the Length knob sets how long it sounds.
+void PatternPlayer::triggerChord(Block& block, std::int64_t index, int sample, const patterns::SeqStep& step,
+                                 int velocity) noexcept
+{
+    const auto& s = *block.settings;
+    const auto g = grid(s);
+    const double start = anchor + g.startOf(index);
+    double end = start + (g.startOf(index + 1) - g.startOf(index)) *
+                             static_cast<double>(juce::jlimit(0.05f, 1.0f, s.play.length));
+    if (step.slide)
+    {
+        int gap = 1;
+        const int slot = patternIndex(s.play.pattern);
+        for (; gap < patterns::numSteps; ++gap)
+        {
+            const auto at = static_cast<int>(
+                index + gap - StepGrid::floorDiv(index + gap, patterns::numSteps) * patterns::numSteps);
+            const auto next =
+                bank != nullptr
+                    ? bank->step(static_cast<int>(s.element), static_cast<int>(s.genre), slot, at)
+                    : patterns::seqPattern(s.element, s.genre, slot).steps[static_cast<size_t>(at)];
+            if (next.on)
+                break;
+        }
+        end = anchor + g.startOf(index + gap) - 1.0e-6; // the next chord takes over on its step
+    }
+    const auto v = static_cast<int>(velocityFor(velocity, step.accent, s.element));
+    tieEnd = step.slide ? end : -1.0;
+    tieSemitones = step.semitones;
+    tieVelocity = v;
+    for (int i = 0; i < numHeld; ++i)
+    {
+        int note = held[static_cast<size_t>(i)].note + step.semitones;
+        while (note > 127)
+            note -= 12;
+        while (note < 0)
+            note += 12;
+        startSounding(block, note, v, sample, end);
+    }
+}
+
+// v1.5, Pad: while a tied chord holds, a chord change is heard at once (not a bar later): keys let go
+// stop, new keys start, the notes kept go on untouched. Without a tie the next step plays it.
+void PatternPlayer::followChord(Block& block, int sample) noexcept
+{
+    if (block.settings->element != choices::Element::pad || !isSeq(block.settings->play.pattern) ||
+        !running || tieEnd <= beatsAt(block, sample))
+        return;
+    auto wanted = [this](int note)
+    {
+        for (int i = 0; i < numHeld; ++i)
+        {
+            int n = held[static_cast<size_t>(i)].note + tieSemitones;
+            while (n > 127)
+                n -= 12;
+            while (n < 0)
+                n += 12;
+            if (n == note)
+                return true;
+        }
+        return false;
+    };
+    for (auto& sound : sounding)
+        if (sound.note >= 0 && !wanted(sound.note))
+        {
+            block.out->addEvent(juce::MidiMessage::noteOff(channel, sound.note), sample);
+            sound.note = -1;
+        }
+    for (int i = 0; i < numHeld; ++i)
+    {
+        int note = held[static_cast<size_t>(i)].note + tieSemitones;
+        while (note > 127)
+            note -= 12;
+        while (note < 0)
+            note += 12;
+        if (std::none_of(sounding.begin(), sounding.end(),
+                         [note](const Sounding& x) { return x.note == note; }))
+            startSounding(block, note, tieVelocity, sample, tieEnd);
+    }
+}
+
+void PatternPlayer::startSounding(Block& block, int note, int velocity, int sample, double offBeats) noexcept
+{
+    for (auto& sound : sounding)
+        if (sound.note == note)
+        {
+            block.out->addEvent(juce::MidiMessage::noteOff(channel, note), sample);
+            sound.note = -1;
+        }
+    block.out->addEvent(juce::MidiMessage::noteOn(channel, note, static_cast<juce::uint8>(velocity)), sample);
+    auto* slot = std::find_if(sounding.begin(), sounding.end(), [](const Sounding& x) { return x.note < 0; });
+    if (slot == sounding.end())
+    {
+        slot = std::min_element(sounding.begin(), sounding.end(),
+                                [](const Sounding& a, const Sounding& b) { return a.offBeats < b.offBeats; });
+        block.out->addEvent(juce::MidiMessage::noteOff(channel, slot->note), sample);
+    }
+    slot->note = note;
+    slot->offBeats = offBeats;
+}
+
 void PatternPlayer::handleNoteOn(Block& block, int note, int velocity, int sample) noexcept
 {
     bool anyPhysical = false;
@@ -355,6 +463,8 @@ void PatternPlayer::handleNoteOn(Block& block, int note, int velocity, int sampl
 
     if (!running)
         start(block, sample);
+    else
+        followChord(block, sample);
 }
 
 void PatternPlayer::handleNoteOff(Block& block, int note, int sample) noexcept
@@ -377,6 +487,8 @@ void PatternPlayer::handleNoteOff(Block& block, int note, int sample) noexcept
     }
     if (numHeld == 0 && running)
         stop(block, sample);
+    else
+        followChord(block, sample);
 }
 
 void PatternPlayer::start(Block& block, int sample) noexcept
@@ -407,6 +519,7 @@ void PatternPlayer::stop(Block& block, int sample) noexcept
 
 void PatternPlayer::releaseAll(Block& block, int sample) noexcept
 {
+    tieEnd = -1.0;
     for (auto& s : sounding)
         if (s.note >= 0)
         {

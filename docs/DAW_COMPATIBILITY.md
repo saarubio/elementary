@@ -123,6 +123,13 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
 - **v1.4.1.** Appended `mod1.bypass` .. `mod4.bypass` (default off, introducedIn_1_4_1 = 106). A
   bypassed modulator's routes play nothing (as if its depth were 0); the routes themselves stay
   set.
+- **v1.5 (Pad).** Appended `fx.chorus.mode` (Classic, Ensemble; default Classic), `fx.vowel.position`
+  (default 0.5), `fx.vowel.mix` (default 0 = off), `fx.reverb.shimmer` (default 0 = off),
+  `fx.lowCut` (Hz, default 0 = off) and the Link switches of `noise.level`, `fx.chorus.mix`,
+  `fx.vowel.position`, `fx.vowel.mix` and `fx.reverb.shimmer` (introducedIn_1_5 = 107). Only Pad's
+  Factors drive these; every default is a true bypass. Pad-only behaviour, gated on the element:
+  a SEQ step plays the whole held chord ("~" ties to the next step), and a re-struck note reuses
+  its ringing voice.
 - **Keyboard in a host (rc.4).** In a plugin build no component takes keyboard focus (only the
   preset name box while it is open), so the host keeps its shortcuts. The standalone app keeps
   the computer keyboard for notes.

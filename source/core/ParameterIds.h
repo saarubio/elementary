@@ -28,6 +28,7 @@ inline constexpr int introducedIn_1_3 = 103;
 inline constexpr int introducedIn_1_3_2 = 104; // hints only need to rise
 inline constexpr int introducedIn_1_4 = 105;
 inline constexpr int introducedIn_1_4_1 = 106;
+inline constexpr int introducedIn_1_5 = 107;
 
 // Master (v0.1)
 inline constexpr const char* masterGain = "master.gain";
@@ -249,6 +250,13 @@ inline constexpr const char* vibratoDelay = "voice.vibrato.delay";
 // modulator and its connections stay set up). Off by default.
 inline constexpr const char* modBypass[numModSlots] = {"mod1.bypass", "mod2.bypass", "mod3.bypass",
                                                        "mod4.bypass"};
+
+// v1.5 (Pad): the divine-pad units. Every default is a true bypass, so older projects are unchanged.
+inline constexpr const char* chorusMode = "fx.chorus.mode";       // Classic (default) or Ensemble
+inline constexpr const char* vowelPosition = "fx.vowel.position"; // oo, oh, ah, eh, ee (0..1)
+inline constexpr const char* vowelMix = "fx.vowel.mix";           // 0 = off
+inline constexpr const char* reverbShimmer = "fx.reverb.shimmer"; // 0 = off
+inline constexpr const char* lowCut = "fx.lowCut";                // Hz, 0 = off
 
 // Every LFO setting by slot (slot 4 has its own IDs).
 inline const char* slotLfoShape(int slot)

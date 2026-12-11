@@ -2,6 +2,48 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.5.0-rc.1 (Pad: the divine pad)
+
+Saar: the Pad is crucial to his workflow; "a good string pad but also angelic". The recipe is in
+the design doc ("v1.5 Pad: the divine-pad recipe"): string machines, choir pads and 90s trance
+pads, since no artist settings for Astral Projection or Man With No Name could be found.
+
+- **The Pad tab works.** Five Factors:
+  - **Tone,** strings to angelic: warm strings at 0 (saws through the ensemble), a choir in
+    the middle (the new Vowel filter on "ah" with a breath of noise), angelic air at 100 ("ee",
+    a brighter filter, more of the octave layer and more breath). Level within 1.4 dB end to end.
+  - **Width:** Smooth unison from 3 to 9 voices, detune, stereo width and the ensemble's mix.
+    Side/mid from -15.7 dB to -5.5 dB, level within 3.2 dB.
+  - **Movement:** the cutoff and the vowel drift along the song (one cycle in 8 to 32 bars, on
+    the song grid like Acid's Evolve, so an export plays what was heard). Measured over a
+    minute: brightness swings 3.7 dB at 100, 0.7 dB at 0.
+  - **Swell:** attack and release in beats, from instant to two bars (at 145 BPM the chord
+    is within 3 dB of full after 1.8 s at 100). Follows the tempo.
+  - **Space:** a long bright hall with a soft quarter-note echo; the shimmer rises past the
+    middle.
+- **Hold a chord, the SEQ rhythms it.** On the Pad every SEQ step plays the whole held chord.
+  - SEQ A, B, C per genre: held chords (one a bar, or every half bar), offbeat pulses,
+    syncopated holds, stabs and gated 16ths.
+  - In a Pad pattern, "~" holds the chord until the next step that plays. A held chord struck
+    again by the next bar sounds unbroken (measured within 0.64 dB of the same chord held by
+    hand), and while a chord holds, changing the chord is heard at once, not a bar later.
+  - ARP on the Pad uses the Lead's arpeggios.
+- **New units (on any element; off by default, so older projects are unchanged):**
+  - **Chorus Mode: Ensemble,** the string machine's three-line ensemble (a slow and a fast
+    LFO a third of a cycle apart on each line). Classic is the chorus as before.
+  - **Vowel** (Vowel and Mix): a formant filter, oo-oh-ah-eh-ee, once on the mix. An auto level
+    keeps every vowel at the same loudness (measured within 1.3 dB).
+  - **Shimmer** in the reverb: an octave up inside the reverb's loop, so the tail rises
+    (measured: the octave above in the tail +17 dB against no shimmer). Stable at 100% with the
+    largest size; dies away.
+  - **Low cut** in Master: a 12 dB high-pass, so a pad stays out of the kick and the bass.
+- **The Pad sound:** two saw stacks (Osc 2 an octave up), free-running phases, a 12 dB low-pass
+  with no envelope, a held amp, 16 voices, Ensemble, low cut 150 Hz, low mono 250 Hz, a whisper
+  of vibrato, no space ducking, Mix as Blend. A re-struck note picks up its own ringing voice,
+  so long releases never stack two copies of a note.
+- **CPU** (the build machines, 48 kHz, share of one core): an 8-note chord 13 to 19%, a 4-note
+  chord 7 to 10%, idle under 2%. The plan's 6 to 10% for 8 notes was low; check Cubase's meter.
+
 ## v1.4.1-rc.1 (bypass for LFOs and envelopes)
 
 - **Each LFO and envelope row has a bypass button,** a power symbol next to its name. Off: the

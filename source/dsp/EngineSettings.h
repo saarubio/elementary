@@ -127,6 +127,10 @@ struct EngineSettings
     choices::DistType distType = choices::DistType::hardClip; // v1.2.0-rc.4
     float distDrive = 0.4f, distTone = 0.5f, distMix = 0.0f;  // mix 0 = bypass
     float chorusRateHz = 0.6f, chorusDepth = 0.4f, chorusMix = 0.0f;
+    choices::ChorusMode chorusMode = choices::ChorusMode::classic; // v1.5
+    float vowelPosition = 0.5f, vowelMix = 0.0f;                   // v1.5: mix 0 = off
+    float reverbShimmer = 0.0f;                                    // v1.5: 0 = off
+    float lowCutHz = 0.0f;                                         // v1.5: 0 = off
     double delayBeats = 0.75;
     float delayFeedback = 0.35f, delayMix = 0.0f;
     float reverbSize = 0.6f, reverbDamping = 0.4f, reverbPreDelayMs = 20.0f, reverbMix = 0.0f;
@@ -152,6 +156,7 @@ struct EngineSettings
     float accentSweep = 0.0f;  // v1.2: Acid's accent sweep, chained accents ramp up (0 = off)
     float evolveCutoff = 0.0f; // v1.2: Acid's Evolve on the cutoff and the filter decay (0 = off)
     float evolveDecay = 0.0f;
+    float evolveVowel = 0.0f; // v1.5: Pad's Movement on the vowel (0 = off)
 };
 
 // Where we are in musical time at the start of a block.

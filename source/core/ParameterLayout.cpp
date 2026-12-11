@@ -415,6 +415,21 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     for (int i = 0; i < modulation::numModulators; ++i)
         b.addBool(ids::modBypass[i], "Mod " + juce::String(i + 1) + " Bypass", false);
 
+    // ---- v1.5: Pad (the divine-pad units, and the Link switches of the knobs Pad's Factors drive) ----
+    b.setVersion(ids::introducedIn_1_5);
+    b.addChoice(ids::chorusMode, "Chorus Mode", chorusModeNames, static_cast<int>(ChorusMode::classic));
+    b.addFloat(ids::vowelPosition, "Vowel", Range(0.0f, 1.0f), 0.5f,
+               [](float v, int) { return choices::vowelName(v); });
+    b.addFloat(ids::vowelMix, "Vowel Mix", Range(0.0f, 1.0f), 0.0f, formatPercent);
+    b.addFloat(ids::reverbShimmer, "Reverb Shimmer", Range(0.0f, 1.0f), 0.0f, formatPercent);
+    b.addFloat(ids::lowCut, "Low Cut", Range(0.0f, 400.0f, 1.0f), 0.0f,
+               [](float hz, int) { return hz < 1.0f ? juce::String("Off") : formatHertz(hz, 0); });
+    for (const auto linkable :
+         {factors::Linkable::noiseLevel, factors::Linkable::chorusMix, factors::Linkable::vowelPosition,
+          factors::Linkable::vowelMix, factors::Linkable::reverbShimmer})
+        b.addBool(factors::linkIdFor(linkable), juce::String(factors::parameterIdFor(linkable)) + " Linked",
+                  true);
+
     return b.take();
 }
 

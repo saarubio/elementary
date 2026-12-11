@@ -421,16 +421,21 @@ public:
         if (!wasActive || s.osc2.resetPhase)
             osc2.resetPhases(random, s.osc2.resetPhase, startPhase(s.osc2) + zeroCrossingPhase(s.osc2.wave));
 
+        // v1.5, Pad: a chord struck again while it still sounds (the SEQ's held bars) keeps its
+        // drift and its vibrato running, so the re-strike is not heard as a small pitch shift.
+        const bool restrike = wasActive && s.element == choices::Element::pad && newNote == note;
         note = newNote;
         keyDown = true;
         sustained = false;
         age = order;
         velocity = newVelocity;
-        driftSemitones = (random.nextFloat() * 2.0f - 1.0f) * s.driftCents / 100.0f;
+        if (!restrike)
+            driftSemitones = (random.nextFloat() * 2.0f - 1.0f) * s.driftCents / 100.0f;
         targetNote = static_cast<float>(newNote);
         if (!glide || !wasActive)
             currentNote = fromNote >= 0 ? static_cast<float>(fromNote) : targetNote;
-        noteSamples = 0; // the vibrato waits from here
+        if (!restrike)
+            noteSamples = 0; // the vibrato waits from here
 
         applyEnvelopeSettings(s);
         amp.noteOn();
