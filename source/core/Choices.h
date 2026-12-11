@@ -105,6 +105,36 @@ inline constexpr std::array<TempoDivision, 13> lfoRates{{{"4 bars", 16.0},
                                                          {"1/16T", 1.0 / 6.0},
                                                          {"1/32", 0.125}}};
 
+// v1.5.1: the full lists behind lfoN.syncRate and fx.delay.syncTime (item 0 of those menus is
+// "Classic", then these). The old lists sit inside them: old item i is full item i + 2 (LFO), i + 1
+// (delay).
+inline constexpr std::array<TempoDivision, 15> lfoRatesFull{{{"16 bars", 64.0},
+                                                             {"8 bars", 32.0},
+                                                             {"4 bars", 16.0},
+                                                             {"2 bars", 8.0},
+                                                             {"1 bar", 4.0},
+                                                             {"1/2", 2.0},
+                                                             {"1/4.", 1.5},
+                                                             {"1/4", 1.0},
+                                                             {"1/4T", 2.0 / 3.0},
+                                                             {"1/8.", 0.75},
+                                                             {"1/8", 0.5},
+                                                             {"1/8T", 1.0 / 3.0},
+                                                             {"1/16", 0.25},
+                                                             {"1/16T", 1.0 / 6.0},
+                                                             {"1/32", 0.125}}};
+inline constexpr int lfoRatesFullOffset = 2;
+inline constexpr std::array<TempoDivision, 9> delayTimesFull{{{"1/32", 0.125},
+                                                              {"1/16", 0.25},
+                                                              {"1/8T", 1.0 / 3.0},
+                                                              {"1/8", 0.5},
+                                                              {"1/8.", 0.75},
+                                                              {"1/4", 1.0},
+                                                              {"1/4.", 1.5},
+                                                              {"1/2", 2.0},
+                                                              {"1/1", 4.0}}};
+inline constexpr int delayTimesFullOffset = 1;
+
 inline constexpr std::array<TempoDivision, 7> delayTimes{{{"1/16", 0.25},
                                                           {"1/8T", 1.0 / 3.0},
                                                           {"1/8", 0.5},
@@ -277,9 +307,11 @@ inline float reverbSeconds(float size) noexcept
 }
 
 template <size_t N>
-juce::StringArray namesOf(const std::array<TempoDivision, N>& divisions)
+juce::StringArray namesOf(const std::array<TempoDivision, N>& divisions, const char* first = nullptr)
 {
     juce::StringArray names;
+    if (first != nullptr)
+        names.add(first);
     for (const auto& division : divisions)
         names.add(division.name);
     return names;

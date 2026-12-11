@@ -98,7 +98,8 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
                                               get(ids::modEnvelopeDecay[i]),
                                               get(ids::modEnvelopeSustain[i]),
                                               get(ids::modEnvelopeRelease[i]),
-                                              get(ids::modBypass[i])};
+                                              get(ids::modBypass[i]),
+                                              get(ids::lfoSyncRate[i])};
     for (int i = 0; i < modulation::numRoutes; ++i)
         routes[static_cast<size_t>(i)] = {get(ids::routeSource[i]), get(ids::routeTarget[i]),
                                           get(ids::routeDepth[i]), get(ids::routeSmooth[i])};
@@ -127,6 +128,7 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     for (size_t i = 0; i < gateTies.size(); ++i)
         gateTies[i] = get(ids::gateTie[i]);
     delayTime = get(ids::delayTime);
+    delaySyncTime = get(ids::delaySyncTime);
     delayFeedback = get(ids::delayFeedback);
     delayMix = get(ids::delayMix);
     reverbSize = get(ids::reverbSize);
@@ -259,7 +261,10 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) con
         auto& m = s.modulators[i];
         m.type = asEnum<modulation::Type>(v.type);
         m.lfo.shape = asEnum<LfoShape>(v.shape);
-        m.lfo.beats = beatsFor(lfoRates, v.rate);
+        // v1.5.1: the full menu (8 and 16 bars) once chosen; Classic follows the old one.
+        const int sync = juce::jlimit(0, static_cast<int>(lfoRatesFull.size()), asInt(v.syncRate));
+        m.lfo.beats =
+            sync > 0 ? lfoRatesFull[static_cast<size_t>(sync - 1)].beats : beatsFor(lfoRates, v.rate);
         m.lfo.retrigger = asFloat(v.retrigger) >= 0.5f;
         m.lfo.phase = asFloat(v.phase) / 360.0f;
         m.lfo.unipolar = asFloat(v.unipolar) >= 0.5f;
@@ -298,7 +303,9 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) con
     s.vowelMix = asFloat(vowelMix);
     s.reverbShimmer = asFloat(reverbShimmer);
     s.lowCutHz = asFloat(lowCut);
-    s.delayBeats = beatsFor(delayTimes, delayTime);
+    const int delaySync = juce::jlimit(0, static_cast<int>(delayTimesFull.size()), asInt(delaySyncTime));
+    s.delayBeats = delaySync > 0 ? delayTimesFull[static_cast<size_t>(delaySync - 1)].beats
+                                 : beatsFor(delayTimes, delayTime); // v1.5.1
     s.delayFeedback = asFloat(delayFeedback);
     s.delayMix = asFloat(delayMix);
     s.reverbSize = asFloat(reverbSize);

@@ -135,6 +135,10 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
   `gate.env.attack/decay/sustain/release` and `gate.tie.1` to `gate.tie.64` (default off). Pad's
   Movement became a looping sweep and the Vowel now leaves the lows untouched (Pad-only units,
   unreleased before this rc).
+- **v1.5.1.** Appended `lfo1.syncRate` .. `lfo4.syncRate` (Classic, then 16 bars .. 1/32) and
+  `fx.delay.syncTime` (Classic, then 1/32 .. 1/1), introducedIn_1_5_1 = 108. The pattern for a
+  menu that needs more items: a new menu whose item 0 "Classic" defers to the old one, so older
+  projects and their automation are untouched; the UI shows the full list and writes the new menu.
 - **Keyboard in a host (rc.4).** In a plugin build no component takes keyboard focus (only the
   preset name box while it is open), so the host keeps its shortcuts. The standalone app keeps
   the computer keyboard for notes.

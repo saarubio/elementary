@@ -29,6 +29,7 @@ inline constexpr int introducedIn_1_3_2 = 104; // hints only need to rise
 inline constexpr int introducedIn_1_4 = 105;
 inline constexpr int introducedIn_1_4_1 = 106;
 inline constexpr int introducedIn_1_5 = 107;
+inline constexpr int introducedIn_1_5_1 = 108;
 
 // Master (v0.1)
 inline constexpr const char* masterGain = "master.gain";
@@ -278,6 +279,14 @@ inline constexpr const char* gateTie[numGateSteps] = {
     "gate.tie.50", "gate.tie.51", "gate.tie.52", "gate.tie.53", "gate.tie.54", "gate.tie.55", "gate.tie.56",
     "gate.tie.57", "gate.tie.58", "gate.tie.59", "gate.tie.60", "gate.tie.61", "gate.tie.62", "gate.tie.63",
     "gate.tie.64"};
+
+// v1.5.1: longer LFOs (8 and 16 bars) and a wider delay (1/32, 1/1). The old menus cannot grow
+// (hosts store a menu as a share of its length), so each gets a new one with the full list; 0 =
+// "Classic": follow the old menu, as every older project does. The UI shows the full list and
+// writes the new one.
+inline constexpr const char* lfoSyncRate[numModSlots] = {"lfo1.syncRate", "lfo2.syncRate", "lfo3.syncRate",
+                                                         "lfo4.syncRate"};
+inline constexpr const char* delaySyncTime = "fx.delay.syncTime";
 
 // Every LFO setting by slot (slot 4 has its own IDs).
 inline const char* slotLfoShape(int slot)
