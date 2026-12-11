@@ -230,6 +230,53 @@ juce::ValueTree PresetManager::initialSound(choices::Element element) const
         for (int i = 0; i < factors::numFactors; ++i)
             addValue(sound, ids::factor[i], factorsAtStart[i]);
     }
+    else if (element == choices::Element::pad)
+    {
+        // v1.5, the divine-pad recipe: a free-running saw stack (Width sets the voices) with Osc 2 an
+        // octave up for the violins and the air, breath noise, a 12 dB low-pass with no envelope,
+        // a held amp (Swell times it), the string machine's ensemble, a low cut, a whisper of
+        // vibrato, a soft echo into a bright hall with a shimmer. Poly, up to 16 notes. The SEQ is
+        // on with "Held": hold a chord and it plays; SEQ B and C rhythm it.
+        addValue(sound, ids::osc1Wave, static_cast<float>(choices::OscWave::saw));
+        addValue(sound, ids::osc1Level, 0.75f);
+        addValue(sound, ids::osc1PhaseReset, 0.0f);
+        addValue(sound, ids::osc2Wave, static_cast<float>(choices::OscWave::saw));
+        addValue(sound, ids::osc2Octave, 1.0f);
+        addValue(sound, ids::osc2Detune, 10.0f);
+        addValue(sound, ids::osc2Width, 0.8f);
+        addValue(sound, ids::osc2Voices, 3.0f);
+        addValue(sound, ids::osc2PhaseReset, 0.0f);
+        addValue(sound, ids::subLevel, 0.0f);
+        addValue(sound, ids::noiseType, static_cast<float>(choices::NoiseType::pink));
+        addValue(sound, ids::noiseHighPass, 2500.0f); // breath, not hiss in the body
+        addValue(sound, ids::filterType, static_cast<float>(choices::FilterType::svfLowPass));
+        addValue(sound, ids::shapeResonance, 0.1f);
+        addValue(sound, ids::shapeEnvAmount, 0.0f);
+        addValue(sound, ids::filterKeyTrack, 0.4f);
+        addValue(sound, ids::filterDrive, 0.0f);
+        addValue(sound, ids::shapeDecay, 1000.0f);
+        addValue(sound, ids::shapeSustain, 1.0f);
+        addValue(sound, ids::voiceMode, static_cast<float>(choices::VoiceMode::poly));
+        addValue(sound, ids::voicePolyphony, 16.0f);
+        addValue(sound, ids::vibratoDepth, 4.0f); // very little: the recipe's humanising
+        addValue(sound, ids::vibratoRate, 4.8f);
+        addValue(sound, ids::vibratoDelay, 350.0f);
+        addValue(sound, ids::chorusMode, static_cast<float>(choices::ChorusMode::ensemble));
+        addValue(sound, ids::chorusRate, 0.5f);
+        addValue(sound, ids::chorusDepth, 0.55f);
+        addValue(sound, ids::delayTime, 4.0f); // 1/4
+        addValue(sound, ids::delayPingPong, 1.0f);
+        addValue(sound, ids::reverbDamping, 0.25f); // bright
+        addValue(sound, ids::reverbPreDelay, 40.0f);
+        addValue(sound, ids::lowCut, 150.0f);
+        addValue(sound, ids::lowMono, 250.0f);
+        addValue(sound, ids::spaceDuck, 0.0f); // a pad is the bed: its tails never dip
+        addValue(sound, ids::mobileAmount, 0.0f);
+        addValue(sound, ids::playPattern, static_cast<float>(choices::PlayPattern::seqA));
+        const float factorsAtStart[] = {50.0f, 60.0f, 35.0f, 45.0f, 55.0f};
+        for (int i = 0; i < factors::numFactors; ++i)
+            addValue(sound, ids::factor[i], factorsAtStart[i]);
+    }
     return sound;
 }
 

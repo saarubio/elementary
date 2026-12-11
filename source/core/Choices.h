@@ -137,6 +137,27 @@ enum class SpaceMix
 };
 inline const juce::StringArray spaceMixNames{"Send", "Blend"}; // append only
 
+// v1.5: the chorus's character. Classic (every older project): the chorus as before. Ensemble:
+// the string machine's three-line ensemble (dsp/PadEffects.h).
+enum class ChorusMode
+{
+    classic,
+    ensemble
+};
+inline const juce::StringArray chorusModeNames{"Classic", "Ensemble"}; // append only
+
+// v1.5: the Vowel knob's text: the nearest sung vowel, or the two it sits between.
+inline juce::String vowelName(float position)
+{
+    static const char* names[] = {"oo", "oh", "ah", "eh", "ee"};
+    const float x = juce::jlimit(0.0f, 1.0f, position) * 4.0f;
+    const int nearest = juce::roundToInt(x);
+    if (std::abs(x - static_cast<float>(nearest)) < 0.2f)
+        return names[nearest];
+    const int below = juce::jmin(3, static_cast<int>(x));
+    return juce::String(names[below]) + "-" + names[below + 1];
+}
+
 // v1.2.0-rc.4: the Distortion unit's styles. The list is frozen once released: a choice that
 // grows moves every saved automation point (hosts store it normalised).
 enum class DistType

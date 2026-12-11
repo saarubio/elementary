@@ -113,6 +113,11 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     chorusRate = get(ids::chorusRate);
     chorusDepth = get(ids::chorusDepth);
     chorusMix = get(ids::chorusMix);
+    chorusMode = get(ids::chorusMode);
+    vowelPosition = get(ids::vowelPosition);
+    vowelMix = get(ids::vowelMix);
+    reverbShimmer = get(ids::reverbShimmer);
+    lowCut = get(ids::lowCut);
     delayTime = get(ids::delayTime);
     delayFeedback = get(ids::delayFeedback);
     delayMix = get(ids::delayMix);
@@ -280,6 +285,11 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) con
     s.chorusRateHz = asFloat(chorusRate);
     s.chorusDepth = asFloat(chorusDepth);
     s.chorusMix = asFloat(chorusMix);
+    s.chorusMode = asEnum<ChorusMode>(chorusMode);
+    s.vowelPosition = asFloat(vowelPosition);
+    s.vowelMix = asFloat(vowelMix);
+    s.reverbShimmer = asFloat(reverbShimmer);
+    s.lowCutHz = asFloat(lowCut);
     s.delayBeats = beatsFor(delayTimes, delayTime);
     s.delayFeedback = asFloat(delayFeedback);
     s.delayMix = asFloat(delayMix);
@@ -359,6 +369,11 @@ void ParameterSnapshot::applyFactors(dsp::EngineSettings& s, double bpm, double 
     take(Linkable::reverbSize, s.reverbSize);
     take(Linkable::vibratoDepth, s.vibratoDepthCents);
     take(Linkable::vibratoDelay, s.vibratoDelayMs);
+    take(Linkable::noiseLevel, s.noiseLevel);
+    take(Linkable::chorusMix, s.chorusMix);
+    take(Linkable::vowelPosition, s.vowelPosition);
+    take(Linkable::vowelMix, s.vowelMix);
+    take(Linkable::reverbShimmer, s.reverbShimmer);
     if (isFactorDriven(Linkable::osc1Voices))
         s.osc1.voices = juce::roundToInt(derived[Linkable::osc1Voices]);
     if (isFactorDriven(Linkable::voiceMode))
@@ -377,6 +392,7 @@ void ParameterSnapshot::applyFactors(dsp::EngineSettings& s, double bpm, double 
     s.play.slideUse = anyLinked ? derived.slideUse : 1.0f;
     s.evolveCutoff = isFactorDriven(Linkable::cutoff) ? derived.evolve : 0.0f;
     s.evolveDecay = isFactorDriven(Linkable::filterEnvDecay) ? derived.evolve : 0.0f;
+    s.evolveVowel = isFactorDriven(Linkable::vowelPosition) ? derived.evolveVowel : 0.0f;
 }
 
 } // namespace elementary

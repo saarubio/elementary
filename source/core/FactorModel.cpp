@@ -101,6 +101,16 @@ const char* parameterIdFor(Linkable linkable) noexcept
         return ids::vibratoDepth;
     case Linkable::vibratoDelay:
         return ids::vibratoDelay;
+    case Linkable::noiseLevel:
+        return ids::noiseLevel;
+    case Linkable::chorusMix:
+        return ids::chorusMix;
+    case Linkable::vowelPosition:
+        return ids::vowelPosition;
+    case Linkable::vowelMix:
+        return ids::vowelMix;
+    case Linkable::reverbShimmer:
+        return ids::reverbShimmer;
     case Linkable::count:
         break;
     }
@@ -122,7 +132,6 @@ const juce::String& linkIdFor(Linkable linkable)
 
 const std::array<FactorInfo, numFactors>& infoFor(choices::Element element) noexcept
 {
-    // Lead and Pad get their own Factors later; until then they show Bassline's.
     static const std::array<FactorInfo, numFactors> bassline{{{"Punch", "pluck and click"},
                                                               {"Sub", "low-end weight"},
                                                               {"Slide", "legato glide"},
@@ -138,14 +147,20 @@ const std::array<FactorInfo, numFactors>& infoFor(choices::Element element) noex
                                                           {"Shape", "pluck to held"},
                                                           {"Expression", "static to singing"},
                                                           {"Space", "upfront to far away"}}};
+    static const std::array<FactorInfo, numFactors> pad{{{"Tone", "strings to angelic"},
+                                                         {"Width", "centred to wrapping"},
+                                                         {"Movement", "still to breathing"},
+                                                         {"Swell", "instant to bloom"},
+                                                         {"Space", "close to vast"}}};
     switch (element)
     {
     case choices::Element::acid:
         return acid;
     case choices::Element::lead:
         return lead;
-    case choices::Element::bassline:
     case choices::Element::pad:
+        return pad;
+    case choices::Element::bassline:
         break;
     }
     return bassline;
@@ -201,6 +216,11 @@ std::uint8_t acidDriversOf(Linkable linkable) noexcept
     case Linkable::reverbSize:
     case Linkable::vibratoDepth:
     case Linkable::vibratoDelay:
+    case Linkable::noiseLevel:
+    case Linkable::chorusMix:
+    case Linkable::vowelPosition:
+    case Linkable::vowelMix:
+    case Linkable::reverbShimmer:
     case Linkable::count:
         break;
     }
@@ -315,6 +335,11 @@ std::uint8_t leadDriversOf(Linkable linkable) noexcept
     case Linkable::driveBoost:
     case Linkable::distDrive:
     case Linkable::distMix:
+    case Linkable::noiseLevel:
+    case Linkable::chorusMix:
+    case Linkable::vowelPosition:
+    case Linkable::vowelMix:
+    case Linkable::reverbShimmer:
     case Linkable::count:
         break;
     }
@@ -383,6 +408,121 @@ Derived evaluateLead(const Inputs& in) noexcept
     return out;
 }
 
+// Pad's Factors (v1.5), as bit masks. The recipe (design doc, "v1.5 Pad: the divine-pad recipe"):
+// a detuned saw stack with an octave-up layer, a 12 dB low-pass, the string machine's ensemble, a
+// vowel filter that turns the strings into a choir and then into air, breath noise, a tempo-timed
+// swell and a long bright hall with a shimmer.
+constexpr std::uint8_t tone = 1u << 0;
+constexpr std::uint8_t width = 1u << 1;
+constexpr std::uint8_t movement = 1u << 2;
+constexpr std::uint8_t swell = 1u << 3;
+constexpr std::uint8_t padSpace = 1u << 4;
+
+std::uint8_t padDriversOf(Linkable linkable) noexcept
+{
+    switch (linkable)
+    {
+    case Linkable::cutoff: // Movement drifts it along the song
+        return tone | movement;
+    case Linkable::vowelPosition:
+        return tone | movement;
+    case Linkable::vowelMix:
+    case Linkable::noiseLevel:
+    case Linkable::osc2Level:
+        return tone;
+    case Linkable::osc1Voices:
+    case Linkable::osc1Detune:
+    case Linkable::osc1Width:
+    case Linkable::chorusMix:
+        return width;
+    case Linkable::attack:
+    case Linkable::release:
+        return swell;
+    case Linkable::reverbMix:
+    case Linkable::reverbSize:
+    case Linkable::reverbShimmer:
+    case Linkable::delayMix:
+    case Linkable::delayFeedback:
+        return padSpace;
+    // The rest is the Pad sound's own (its Init): a held amp, no filter envelope, poly.
+    case Linkable::resonance:
+    case Linkable::envAmount:
+    case Linkable::decay:
+    case Linkable::sustain:
+    case Linkable::filterEnvDecay:
+    case Linkable::filterEnvSustain:
+    case Linkable::filterDrive:
+    case Linkable::subLevel:
+    case Linkable::glide:
+    case Linkable::voiceMode:
+    case Linkable::mobile:
+    case Linkable::accent:
+    case Linkable::driveAmount:
+    case Linkable::driveBoost:
+    case Linkable::distDrive:
+    case Linkable::distMix:
+    case Linkable::vibratoDepth:
+    case Linkable::vibratoDelay:
+    case Linkable::count:
+        break;
+    }
+    return 0;
+}
+
+Derived evaluatePad(const Inputs& in) noexcept
+{
+    const float t = juce::jlimit(0.0f, 1.0f, in.factors[0]);  // Tone
+    const float w = juce::jlimit(0.0f, 1.0f, in.factors[1]);  // Width
+    const float m = juce::jlimit(0.0f, 1.0f, in.factors[2]);  // Movement
+    const float sw = juce::jlimit(0.0f, 1.0f, in.factors[3]); // Swell
+    const float sp = juce::jlimit(0.0f, 1.0f, in.factors[4]); // Space
+
+    Derived out;
+    auto set = [&out](Linkable l, float v) { out.values[static_cast<size_t>(l)] = v; };
+
+    // Tone, the character axis. 0: warm strings (the saws through the ensemble, darker). Toward
+    // the middle the vowel filter comes in on "ah" with a breath of noise: a choir. At the top the
+    // vowel opens to "ee", the filter and the octave layer brighten and the breath grows: air.
+    const float genreTone = in.genre == choices::Genre::melodicTechno ? 0.8f
+                            : in.genre == choices::Genre::trance      ? 1.15f
+                                                                      : 1.0f;
+    set(Linkable::cutoff, juce::jlimit(20.0f, 20000.0f, genreTone * 1800.0f * std::exp2(2.5f * t)));
+    set(Linkable::vowelMix,
+        0.85f * juce::jlimit(0.0f, 1.0f, (t - 0.1f) / 0.4f) - 0.8f * juce::jmax(0.0f, t - 0.5f));
+    set(Linkable::vowelPosition, t <= 0.5f ? 0.3f + 0.4f * t : 0.5f + 0.9f * (t - 0.5f));
+    set(Linkable::noiseLevel, 0.02f + 0.14f * t);
+    set(Linkable::osc2Level, 0.15f + 0.45f * t);
+
+    // Width: Smooth unison from 3 voices to 9, detune and stereo opening with it, and the
+    // ensemble deeper into the mix. Low mono (the Init's) keeps the lows centred.
+    set(Linkable::osc1Voices, std::round(3.0f + 6.0f * w));
+    set(Linkable::osc1Detune, 6.0f + 20.0f * w);
+    set(Linkable::osc1Width, 0.2f + 0.8f * w);
+    set(Linkable::chorusMix, 0.25f + 0.6f * w);
+
+    // Movement: the cutoff and the vowel drift along the song (8 to 32 bars a cycle, on the song
+    // grid like Acid's Evolve, so an export plays what was heard).
+    out.evolve = m;
+    out.evolveVowel = m;
+
+    // Swell: attack and release in beats, so a swell fills a bar or two at any tempo.
+    const auto beatMs = static_cast<float>(60000.0 / juce::jmax(40.0, in.bpm));
+    set(Linkable::attack, juce::jlimit(0.0f, 10000.0f, 5.0f + sw * sw * 8.0f * beatMs));
+    set(Linkable::release, juce::jlimit(5.0f, 20000.0f, beatMs * (0.5f + 7.5f * sw)));
+
+    // Space: a long, bright hall from close to vast, the shimmer rising past the middle, and a
+    // soft quarter-note echo under it (Mix as Blend: dry/wet amounts).
+    set(Linkable::reverbMix, 0.15f + 0.45f * sp);
+    set(Linkable::reverbSize, 0.45f + 0.50f * sp);
+    set(Linkable::reverbShimmer, 0.7f * juce::jmax(0.0f, sp - 0.4f) / 0.6f);
+    set(Linkable::delayMix, 0.05f + 0.20f * sp);
+    set(Linkable::delayFeedback, 0.30f + 0.25f * sp);
+
+    out.trimDb = 0.0f;     // set from measurement
+    out.driftCents = 3.0f; // a little analog drift per note
+    return out;
+}
+
 } // namespace
 
 std::uint8_t driversOf(choices::Element element, Linkable linkable) noexcept
@@ -391,6 +531,8 @@ std::uint8_t driversOf(choices::Element element, Linkable linkable) noexcept
         return acidDriversOf(linkable);
     if (element == choices::Element::lead)
         return leadDriversOf(linkable);
+    if (element == choices::Element::pad)
+        return padDriversOf(linkable);
     switch (linkable)
     {
     case Linkable::cutoff:
@@ -428,6 +570,11 @@ std::uint8_t driversOf(choices::Element element, Linkable linkable) noexcept
     case Linkable::reverbSize:
     case Linkable::vibratoDepth:
     case Linkable::vibratoDelay:
+    case Linkable::noiseLevel:
+    case Linkable::chorusMix:
+    case Linkable::vowelPosition:
+    case Linkable::vowelMix:
+    case Linkable::reverbShimmer:
     case Linkable::count:
         break;
     }
@@ -441,8 +588,8 @@ float evolveOctaves(double ppq, float evolve, int which) noexcept
     // and a doubling of decay (which 1) at full. A function of the song position alone.
     if (evolve <= 0.0f)
         return 0.0f;
-    const double period = (32.0 - 24.0 * evolve) * (which == 0 ? 1.0 : 1.3);
-    const double offset = which == 0 ? 0.0 : 0.21;
+    const double period = (32.0 - 24.0 * evolve) * (which == 0 ? 1.0 : which == 1 ? 1.3 : 1.7);
+    const double offset = which == 0 ? 0.0 : which == 1 ? 0.21 : 0.47;
     const double bars = ppq / 4.0;
     const auto w = static_cast<float>(
         0.6 * std::sin(juce::MathConstants<double>::twoPi * (bars / period + offset)) +
@@ -456,6 +603,8 @@ Derived evaluate(const Inputs& in) noexcept
         return evaluateAcid(in);
     if (in.element == choices::Element::lead)
         return evaluateLead(in);
+    if (in.element == choices::Element::pad)
+        return evaluatePad(in);
 
     const float p = juce::jlimit(0.0f, 1.0f, in.factors[0]);  // Punch
     const float s = juce::jlimit(0.0f, 1.0f, in.factors[1]);  // Sub
@@ -501,6 +650,30 @@ Derived evaluate(const Inputs& in) noexcept
 
 juce::String describe(const Inputs& in)
 {
+    if (in.element == choices::Element::pad)
+    {
+        const float t = in.factors[0], w = in.factors[1], m = in.factors[2], sw = in.factors[3],
+                    sp = in.factors[4];
+        const juce::String toneWord = t < 0.3f ? "Warm string" : t < 0.7f ? "Choir" : "Angelic air";
+        juce::String genreWords;
+        switch (in.genre)
+        {
+        case choices::Genre::goa:
+            genreWords = " Goa pad";
+            break;
+        case choices::Genre::melodicTechno:
+            genreWords = " techno pad";
+            break;
+        case choices::Genre::trance:
+            genreWords = " trance pad";
+            break;
+        }
+        const juce::String widthWord = w > 0.65f ? ", wide" : w < 0.25f ? ", narrow" : "";
+        const juce::String movementWord = m > 0.5f ? ", breathing" : "";
+        const juce::String swellWord = sw > 0.6f ? ", swelling" : sw < 0.15f ? ", instant" : "";
+        const juce::String spaceWord = sp > 0.7f ? ", vast" : "";
+        return toneWord + genreWords + widthWord + movementWord + swellWord + spaceWord;
+    }
     if (in.element == choices::Element::lead)
     {
         const float s = in.factors[0], b = in.factors[1], sh = in.factors[2], x = in.factors[3],

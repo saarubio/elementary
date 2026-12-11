@@ -53,6 +53,12 @@ enum class Linkable
     reverbSize,
     vibratoDepth,
     vibratoDelay,
+    // v1.5: knobs Pad's Factors drive (the other elements' leave them alone)
+    noiseLevel,
+    chorusMix,
+    vowelPosition,
+    vowelMix,
+    reverbShimmer,
     count
 };
 inline constexpr int numLinkables = static_cast<int>(Linkable::count);
@@ -95,6 +101,7 @@ struct Derived
     float accentSweep = 0.0f;                 // v1.2: the 303 accent sweep, 0 = off (Bassline)
     float slideUse = 1.0f;                    // v1.2: share of a pattern's slides that play
     float evolve = 0.0f;                      // v1.2: Acid's Evolve (the engine applies it)
+    float evolveVowel = 0.0f;                 // v1.5: Pad's Movement on the vowel
 
     float operator[](Linkable linkable) const noexcept { return values[static_cast<size_t>(linkable)]; }
 };
@@ -102,7 +109,8 @@ struct Derived
 Derived evaluate(const Inputs& inputs) noexcept;
 
 // Acid's Evolve (v1.2): how many octaves cutoff (which 0) or filter decay (which 1) have drifted
-// at this song position. The engine applies it on its song-position grid.
+// at this song position. The engine applies it on its song-position grid. v1.5: which 2 is Pad's
+// vowel drift (-1..1 times evolve, on its own slower cycle).
 float evolveOctaves(double ppq, float evolve, int which) noexcept;
 
 // One line describing the current sound, e.g. "Tight, clicky rolling Goa bass".

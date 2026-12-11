@@ -336,7 +336,7 @@ void FrontPanel::paint(juce::Graphics& g)
         auto tab = header.removeFromLeft(115).withSizeKeepingCentre(108, 52).toFloat();
         tabAreas[static_cast<size_t>(i)] = tab.toNearestInt();
         const bool active = i == static_cast<int>(frame.inputs.element);
-        const bool available = i <= static_cast<int>(choices::Element::lead); // Pad comes later
+        const bool available = i <= static_cast<int>(choices::Element::pad); // v1.5: all four
         g.setColour(active ? colours::ink : colours::paper);
         g.fillRect(tab);
         drawFrame(g, tab);
@@ -372,10 +372,11 @@ void FrontPanel::paint(juce::Graphics& g)
 juce::String FrontPanel::getTooltip()
 {
     const auto mouse = getMouseXYRelative();
-    const char* tips[] = {"Bassline: the five Factors shape a rolling bass",
-                          "Acid: a 303 line, shaped by Squelch, Accent, Slide, Dirt and Evolve",
-                          "Lead: a melodic lead, shaped by Saws, Bite, Shape, Expression and Space",
-                          "Pad arrives in v1.5"};
+    const char* tips[] = {
+        "Bassline: the five Factors shape a rolling bass",
+        "Acid: a 303 line, shaped by Squelch, Accent, Slide, Dirt and Evolve",
+        "Lead: a melodic lead, shaped by Saws, Bite, Shape, Expression and Space",
+        "Pad: chords that fill the space, shaped by Tone, Width, Movement, Swell and Space"};
     for (size_t i = 0; i < tabAreas.size(); ++i)
         if (tabAreas[i].contains(mouse))
             return tips[i];
@@ -385,7 +386,7 @@ juce::String FrontPanel::getTooltip()
 void FrontPanel::mouseDown(const juce::MouseEvent& e)
 {
     // The element tabs (v1.2, Lead v1.4): each keeps its own sound, saved in the project.
-    for (int i = 0; i <= static_cast<int>(choices::Element::lead); ++i)
+    for (int i = 0; i <= static_cast<int>(choices::Element::pad); ++i)
         if (tabAreas[static_cast<size_t>(i)].contains(e.getPosition()))
         {
             presetManager.switchElement(static_cast<choices::Element>(i));

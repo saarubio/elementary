@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/Choices.h"
+#include "dsp/PadEffects.h"
 
 #include <juce_core/juce_core.h>
 
@@ -233,8 +234,14 @@ public:
             line.allocate(ms(maxLineMs * maxScale) + ms(2.0));
         lowCut.setCutoff(180.0, sampleRate);
         inputHighCut.setCutoff(9000.0, sampleRate);
+        shifter.prepare(sampleRate);
+        shimmerTone.setCutoff(300.0, sampleRate);
         reset();
     }
+
+    // v1.5 (Pad): Shimmer, an octave up inside the reverb's loop so the tail rises. 0 = off: the
+    // reverb is exactly the one before v1.5.
+    void setShimmer(float amount) noexcept { shimmer = juce::jlimit(0.0f, 1.0f, amount); }
 
     void reset() noexcept
     {
@@ -249,6 +256,9 @@ public:
             d.reset();
         state.fill(0.0f);
         modulationPhase = 0.0;
+        shifter.reset();
+        shimmerTone.reset();
+        shimmerLevel = 0.0f;
     }
 
     // Reads the dry signal (inLeft/inRight) and adds the reverb to out.
@@ -280,7 +290,18 @@ public:
         for (int i = 0; i < num; ++i)
         {
             // Input: mono, lows and harsh highs removed, pre-delayed, then smeared by the diffusers.
-            preDelay.write(inputHighCut.process(lowCut.process(0.5f * (inLeft[i] + inRight[i]))));
+            float input = 0.5f * (inLeft[i] + inRight[i]);
+            float sparkle = 0.0f;
+            if (shimmer > 0.0f || shimmerLevel > 1.0e-6f)
+            {
+                // The tail, an octave up, back into the input (lows off, gently limited): every
+                // pass climbs again until the input's 9 kHz high cut and the damping end it.
+                shimmerLevel += (shimmer - shimmerLevel) * 0.0005f;
+                const float shifted = shifter.process(0.5f * (state[0] + state[1]));
+                sparkle = shifted - shimmerTone.process(shifted);
+                input += std::tanh(0.55f * shimmerLevel * sparkle);
+            }
+            preDelay.write(inputHighCut.process(lowCut.process(input)));
             float x = preDelay.read(juce::jmax(1.0f, preDelaySamples));
             for (auto& d : diffusers)
                 x = d.process(x);
@@ -308,8 +329,8 @@ public:
             const float wetLeft = 0.35f * (state[0] + state[2] + state[4] + state[6]);
             const float wetRight = 0.35f * (state[1] + state[3] + state[5] + state[7]);
             const float wet = mix * duck[i];
-            l[i] += wetLeft * wet;
-            r[i] += wetRight * wet;
+            l[i] += (wetLeft + 0.25f * shimmerLevel * sparkle) * wet;
+            r[i] += (wetRight + 0.25f * shimmerLevel * sparkle) * wet;
         }
     }
 
@@ -358,6 +379,9 @@ private:
     std::array<space::OnePoleLowPass, numLines> damping;
     std::array<float, numLines> state{};
     double modulationPhase = 0.0;
+    OctaveUp shifter;                  // v1.5
+    space::OnePoleLowPass shimmerTone; // keeps the climbing octaves out of the lows
+    float shimmer = 0.0f, shimmerLevel = 0.0f;
 };
 
 } // namespace elementary::dsp

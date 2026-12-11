@@ -30,6 +30,9 @@ void Engine::prepare(double newSampleRate)
     isolator.prepare(sampleRate);
     distortion.prepare(sampleRate, chunkSize);
     lowMono.prepare(sampleRate);
+    lowCut.prepare(sampleRate);
+    vowel.prepare(sampleRate);
+    ensemble.prepare(sampleRate);
     gate.prepare(sampleRate);
     duck.prepare(sampleRate);
     masterGain.reset(sampleRate, 0.05);
@@ -64,6 +67,9 @@ void Engine::reset() noexcept
     isolator.reset();
     distortion.reset();
     lowMono.reset();
+    lowCut.reset();
+    vowel.reset();
+    ensemble.reset();
     gate.reset();
     duck.reset();
 }
@@ -81,7 +87,7 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
     // v1.1: with routes on knobs, chunks follow a fixed grid in song time (not the host's
     // blocks), so real time and an offline export move the knobs at the same moments.
     const bool onGrid =
-        settings.evolveCutoff > 0.0f || settings.evolveDecay > 0.0f ||
+        settings.evolveCutoff > 0.0f || settings.evolveDecay > 0.0f || settings.evolveVowel > 0.0f ||
         std::any_of(settings.routes.begin(), settings.routes.end(),
                     [](const RouteSettings& r) {
                         return r.isActive() &&
@@ -341,14 +347,18 @@ bool Engine::applyChunkModulation(int length, double ppqAtChunk, const EngineSet
     {
         evolveCell[0] = factors::evolveOctaves(ppqAtChunk, settings.evolveCutoff, 0);
         evolveCell[1] = factors::evolveOctaves(ppqAtChunk, settings.evolveDecay, 1);
+        evolveCell[2] = factors::evolveOctaves(ppqAtChunk, settings.evolveVowel, 2);
     }
     bool evolved = false;
-    if (settings.evolveCutoff > 0.0f || settings.evolveDecay > 0.0f)
+    if (settings.evolveCutoff > 0.0f || settings.evolveDecay > 0.0f || settings.evolveVowel > 0.0f)
     {
         chunkSettings = settings;
         chunkSettings.cutoffHz = juce::jlimit(20.0f, 20000.0f, settings.cutoffHz * std::exp2(evolveCell[0]));
         chunkSettings.filterDecayMs =
             juce::jlimit(5.0f, 10000.0f, settings.filterDecayMs * std::exp2(evolveCell[1]));
+        // v1.5, Pad's Movement: the vowel wanders up to about a vowel and a half either way.
+        chunkSettings.vowelPosition =
+            juce::jlimit(0.0f, 1.0f, settings.vowelPosition + 0.45f * evolveCell[2]);
         evolved = true;
     }
     // The knob routes: the modulator's value at the start of the grid cell, as a share of the
@@ -495,6 +505,7 @@ void Engine::applyEffects(int length, double bpm, const EngineSettings& settings
     float* r = right.data();
 
     const bool acid = settings.element == choices::Element::acid;
+    lowCut.process(l, r, length, settings.lowCutHz); // v1.5: off (0 Hz) unless set
     drive.process(l, r, length, settings.driveType, settings.driveAmount, settings.driveBoost, acid);
     distortion.process(l, r, length, settings.distType, settings.distDrive, settings.distTone,
                        settings.distMix);
@@ -509,8 +520,11 @@ void Engine::applyEffects(int length, double bpm, const EngineSettings& settings
             r[i] *= accentSmoothed;
         }
     mobile.process(l, r, length, settings.mobileAmount);
+    vowel.process(l, r, length, settings.vowelPosition, settings.vowelMix); // v1.5: Mix 0 = off
 
-    if (settings.chorusMix > 0.0005f)
+    if (settings.chorusMode == choices::ChorusMode::ensemble)
+        ensemble.process(l, r, length, settings.chorusRateHz, settings.chorusDepth, settings.chorusMix);
+    else if (settings.chorusMix > 0.0005f)
     {
         chorus.setRate(settings.chorusRateHz);
         chorus.setDepth(settings.chorusDepth);
@@ -523,6 +537,7 @@ void Engine::applyEffects(int length, double bpm, const EngineSettings& settings
     std::copy(l, l + length, dryLeft.begin());
     std::copy(r, r + length, dryRight.begin());
     ducker.analyse(dryLeft.data(), dryRight.data(), length, settings.spaceDuck);
+    reverb.setShimmer(settings.reverbShimmer);
     const double delaySeconds = settings.delayBeats * 60.0 / juce::jmax(20.0, bpm);
     if (settings.spaceMix == choices::SpaceMix::blend)
         applySpaceBlend(length, delaySeconds, settings);
@@ -597,7 +612,8 @@ double Engine::tailSeconds(const EngineSettings& settings) const noexcept
         effects = EchoDelay::tailSeconds(settings.delayBeats * 60.0 / 80.0, settings.delayFeedback);
     if (settings.reverbMix > 0.0005f)
         effects = juce::jmax(effects, settings.reverbPreDelayMs / 1000.0 +
-                                          choices::reverbSeconds(settings.reverbSize));
+                                          choices::reverbSeconds(settings.reverbSize) *
+                                              (1.0 + 0.5 * settings.reverbShimmer)); // v1.5: rises longer
     return tail + effects;
 }
 

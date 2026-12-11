@@ -160,7 +160,10 @@ std::vector<ColumnSpec> columnTable()
           {{"Distort",
             {{distType, "Type", menu}, {distDrive, "Drive"}, {distTone, "Tone"}, {distMix, "Mix"}},
             true}},
-          {{"Chorus", {{chorusRate, "Rate"}, {chorusDepth, "Depth"}, {chorusMix, "Mix"}}, true}},
+          {{"Vowel", {{vowelPosition, "Vowel"}, {vowelMix, "Mix"}}, true}},
+          {{"Chorus",
+            {{chorusMode, "Mode", menu}, {chorusRate, "Rate"}, {chorusDepth, "Depth"}, {chorusMix, "Mix"}},
+            true}},
           {{"Delay",
             {{delayTime, "Time", menu}, {delayFeedback, "Fdbk"}, {delayMix, "Mix"}, {spaceDuck, "Duck"}},
             true,
@@ -172,11 +175,12 @@ std::vector<ColumnSpec> columnTable()
              {reverbSize, "Size"},
              {reverbDamping, "Damp"},
              {reverbPreDelay, "Pre-dly"},
+             {reverbShimmer, "Shimmer"},
              {reverbMix, "Mix"}},
             true}},
           {{"EQ", {{eqMode, "Mode", menu}, {eqLow, "Low"}, {eqMid, "Mid"}, {eqHigh, "High"}}, true}},
           {{"Mobile", {{mobileAmount, "Amount"}}, true},
-           {"Master", {{lowMono, "Low mono"}, {masterGain, "Gain"}}, true}}}},
+           {"Master", {{lowCut, "Low cut"}, {lowMono, "Low mono"}, {masterGain, "Gain"}}, true}}}},
     };
 }
 
@@ -324,6 +328,14 @@ SynthView::SynthView(juce::AudioProcessorValueTreeState& parameters)
                     if (juce::String(cellSpec.id) == ids::lowMono)
                         cell.knob->setTooltip(
                             "Everything below this is mono: a solid sub on any system. 0 = off");
+                    if (juce::String(cellSpec.id) == ids::lowCut)
+                        cell.knob->setTooltip("A high-pass on the whole sound, so a pad stays out of the "
+                                              "kick and the bass. 0 = off");
+                    if (juce::String(cellSpec.id) == ids::vowelPosition)
+                        cell.knob->setTooltip("The sung vowel: oo, oh, ah, eh, ee. Mix turns the sound into "
+                                              "a choir");
+                    if (juce::String(cellSpec.id) == ids::reverbShimmer)
+                        cell.knob->setTooltip("An octave up inside the reverb: the tail rises, angelic");
                     if (juce::String(cellSpec.id) == ids::osc1Voices)
                         osc1Unison = cell.knob.get();
                     if (juce::String(cellSpec.id) == ids::osc2Voices)

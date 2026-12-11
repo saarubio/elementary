@@ -189,6 +189,22 @@ inline constexpr std::array<std::array<ArpPattern, 3>, 3> leadArp{{
       arp("Octaves", "Root and octave", ArpOrder::rootOctave, "XxXx XxXx XxXx XxXx")}},
 }};
 
+// Pad (v1.5), [genre][A, B, C]: chord rhythms. Hold a chord: every step plays the whole chord
+// (the number moves it, 12 = an octave up). "~" on a Pad step holds the chord until the next step
+// that plays (a tie), so "0~" and fifteen rests is one chord a bar. Without "~" a step lasts the
+// Length knob. Accents ("!") play the chord louder.
+inline constexpr std::array<std::array<SeqPattern, 3>, 3> padSeq{{
+    {{seq("Held", "The chord, one a bar", "0~ . . .  . . . .  . . . .  . . . ."),
+      seq("Offbeat pulse", "Short chords on the offbeat", ". . 0! .  . . 0 .  . . 0! .  . . 0 ."),
+      seq("Gated", "Goa-gated 16ths", "0! 0 . 0  0! . 0 0  0! 0 . 0  0! . 0 0")}},
+    {{seq("Held halves", "The chord every half bar", "0~ . . .  . . . .  0~ . . .  . . . ."),
+      seq("Syncopated", "Held chords on a 3-3-4 rhythm", "0~ . . 0~  . . 0~ .  . . 0~ .  . . . ."),
+      seq("Stabs", "Short, sparse stabs", ". . 0! .  . . . 0  . . 0! .  . 0 . .")}},
+    {{seq("Held", "The chord, one a bar", "0~ . . .  . . . .  . . . .  . . . ."),
+      seq("Offbeat 8ths", "The trance offbeat, chorded", ". . 0! .  . . 0! .  . . 0! .  . . 0! ."),
+      seq("Trance gate", "The gated-pad rhythm", "0! 0 . 0  0! . 0 0  . 0 0! .  0 0 . 0")}},
+}};
+
 inline constexpr std::array<std::array<ArpPattern, 3>, 3> bassArp{{
     {{arp("Root and fifth", "Rolling, root and fifth", ArpOrder::rootFifth, ".Xxx .Xxx .Xxx .Xxx"),
       arp("Rolling up", "Rolling, up through the chord", ArpOrder::up, ".Xxx .Xxx .Xxx .Xxx"),
@@ -204,18 +220,22 @@ inline constexpr std::array<std::array<ArpPattern, 3>, 3> bassArp{{
 } // namespace detail
 
 // Patterns for the element and genre; index 0..2 = A..C. Acid has its own SEQ lines (v1.2), Lead
-// its own SEQ and ARP (v1.4); Pad gets its own later. Acid shares Bassline's ARP.
+// its own SEQ and ARP (v1.4), Pad its chord rhythms (v1.5). Acid shares Bassline's ARP, Pad
+// Lead's (a held chord arpeggiated is the classic pad arp).
 constexpr const SeqPattern& seqPattern(choices::Element element, choices::Genre genre, int index) noexcept
 {
     const auto& table = element == choices::Element::acid   ? detail::acidSeq
                         : element == choices::Element::lead ? detail::leadSeq
+                        : element == choices::Element::pad  ? detail::padSeq
                                                             : detail::bassSeq;
     return table[static_cast<size_t>(genre)][static_cast<size_t>(index)];
 }
 
 constexpr const ArpPattern& arpPattern(choices::Element element, choices::Genre genre, int index) noexcept
 {
-    const auto& table = element == choices::Element::lead ? detail::leadArp : detail::bassArp;
+    const auto& table = element == choices::Element::lead || element == choices::Element::pad
+                            ? detail::leadArp
+                            : detail::bassArp;
     return table[static_cast<size_t>(genre)][static_cast<size_t>(index)];
 }
 

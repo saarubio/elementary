@@ -162,11 +162,14 @@ private:
                 }
             }
 
-        // Same key again (or still ringing under the pedal): retrigger that voice.
+        // Same key again (or still ringing under the pedal): retrigger that voice. v1.5, Pad: a
+        // note still in its release is picked up too, so a long release and a chord played again
+        // (by hand or by the SEQ) never stack two copies of the same note.
+        const bool pad = settings->element == choices::Element::pad;
         for (int i = 0; i < limit; ++i)
         {
             auto& voice = voices[static_cast<size_t>(i)];
-            if (voice.isActive() && voice.note == note && (voice.keyDown || voice.sustained))
+            if (voice.isActive() && voice.note == note && (voice.keyDown || voice.sustained || pad))
             {
                 begin(voice, false);
                 return;

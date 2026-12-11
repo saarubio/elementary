@@ -7,6 +7,7 @@
 #include "dsp/Envelope.h"
 #include "dsp/Groove.h"
 #include "dsp/Lfo.h"
+#include "dsp/PadEffects.h"
 #include "dsp/Space.h"
 #include "dsp/VoiceManager.h"
 
@@ -83,7 +84,7 @@ private:
     EngineSettings chunkSettings;                           // the block's settings with the routes applied
     juce::int64 songSample = 0, expectedSongSample = -1000; // the knob-route grid (v1.1)
     bool newCell = true;
-    std::array<float, 2> evolveCell{}; // Acid's Evolve held for the grid cell (octaves)
+    std::array<float, 3> evolveCell{}; // Acid's Evolve (and v1.5 Pad's vowel) held for the grid cell
     // rc.2 smoothing: where each route has got to, and what it was connected to (a new
     // connection starts where its modulator is, not from an old route's value).
     std::array<float, modulation::numRoutes> routeState{};
@@ -107,6 +108,9 @@ private:
     Isolator isolator;     // v1.2.0-rc.3
     Distortion distortion; // v1.2.0-rc.4
     LowMono lowMono;
+    LowCutFilter lowCut; // v1.5 (Pad)
+    VowelFilter vowel;
+    Ensemble ensemble;
     juce::SmoothedValue<float> masterGain;
 
     std::vector<float> left, right, dryLeft, dryRight, wetLeft, wetRight, accentGain, accentWeight;

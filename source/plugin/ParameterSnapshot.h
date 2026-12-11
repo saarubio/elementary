@@ -66,6 +66,7 @@ private:
     Value gateOn, gateSteps, gateRate, gateDepth, gateAttack, gateRelease, gateSwing, gateMix;
     std::array<Value, 64> gateLevels;
     Value delayPingPong, spaceDuck, arpOctaves, lowMono, duckOffset, filterCurve;
+    Value chorusMode, vowelPosition, vowelMix, reverbShimmer, lowCut; // v1.5
 };
 
 } // namespace elementary
