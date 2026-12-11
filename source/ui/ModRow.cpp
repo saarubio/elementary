@@ -97,15 +97,20 @@ TranceGatePanel::TranceGatePanel(juce::AudioProcessorValueTreeState& parameters)
         sliders.push_back(std::make_unique<LabelledSlider>(parameters, id, name));
         addAndMakeVisible(*sliders.back());
     }
+    envelope = std::make_unique<EnvelopeEditor>(
+        parameters,
+        EnvelopeEditor::Ids{ids::gateEnvAttack, ids::gateEnvDecay, ids::gateEnvSustain, ids::gateEnvRelease},
+        colours::accent);
+    envelope->setTooltip("The gate's envelope on every step that plays: drag the corners, as on the "
+                         "Synth page");
+    addChildComponent(*envelope);
     const std::pair<const char*, const char*> adsrSpecs[] = {
         {ids::gateEnvAttack, "Attack"},   {ids::gateEnvDecay, "Decay"}, {ids::gateEnvSustain, "Sustain"},
         {ids::gateEnvRelease, "Release"}, {ids::gateSwing, "Swing"},    {ids::gateMix, "Mix"}};
     for (const auto& [id, name] : adsrSpecs)
     {
-        const bool time = juce::String(id) != ids::gateSwing && juce::String(id) != ids::gateMix &&
-                          juce::String(id) != ids::gateEnvSustain;
-        adsrSliders.push_back(std::make_unique<LabelledSlider>(parameters, id, name, time));
-        addChildComponent(*adsrSliders.back());
+        adsrKnobs.push_back(std::make_unique<Knob>(parameters, id, name));
+        addChildComponent(*adsrKnobs.back());
     }
     neverTakeFocusDeep(*this);
 }
@@ -146,7 +151,6 @@ int TranceGatePanel::matchingPreset() const
 
 void TranceGatePanel::refresh(const Frame& frame, bool animate)
 {
-    juce::ignoreUnused(animate);
     const auto& gate = frame.effective.gate;
     const bool adsrNow = gate.mode == choices::GateMode::adsr;
     if (gate.levels != levels || gate.steps != stepCount || frame.gateStep != playing || gate.on != on ||
@@ -162,8 +166,10 @@ void TranceGatePanel::refresh(const Frame& frame, bool animate)
             adsr = adsrNow;
             for (auto& slider : sliders)
                 slider->setVisible(!adsr);
-            for (auto& slider : adsrSliders)
-                slider->setVisible(adsr);
+            for (auto& knob : adsrKnobs)
+                knob->setVisible(adsr);
+            envelope->setVisible(adsr);
+            resized(); // the two modes lay out differently
         }
         modeChoice[0].setToggleState(adsr, juce::dontSendNotification);
         modeChoice[1].setToggleState(!adsr, juce::dontSendNotification);
@@ -177,8 +183,9 @@ void TranceGatePanel::refresh(const Frame& frame, bool animate)
     rate->refresh(frame);
     for (auto& slider : sliders)
         slider->refresh();
-    for (auto& slider : adsrSliders)
-        slider->refresh();
+    envelope->refresh(frame);
+    for (auto& knob : adsrKnobs)
+        knob->refresh(frame, animate);
 }
 
 juce::Rectangle<int> TranceGatePanel::stepBounds(int step) const
@@ -251,8 +258,10 @@ void TranceGatePanel::resized()
     // The steps keep their size (v1.1.1: the MOD section beside grew taller); the gate's
     // block sits in the middle of the room.
     constexpr int maxStepHeight = 96;
-    // rc.2: two rows under the steps: Rate, Steps and Mode, then the sliders (six in ADSR mode).
-    constexpr int below = 84 + 46;
+    // Under the steps: Rate, Steps and Mode, then the sliders (Classic) or, v1.5.1, the envelope
+    // graph with its knobs under it (ADSR), as the Synth page draws its envelopes.
+    constexpr int envelopeHeight = 64, knobsHeight = Knob::synthHeight;
+    const int below = 84 + (adsr ? 8 + envelopeHeight + 4 + knobsHeight : 46);
     const int stepHeight = juce::jlimit(36, maxStepHeight, area.getHeight() - 14 - below);
     area.removeFromTop((area.getHeight() - (14 + stepHeight + below)) / 2);
     area.removeFromTop(14); // playhead lane
@@ -284,17 +293,31 @@ void TranceGatePanel::resized()
     area.removeFromTop(8);
     sliderArea = area.removeFromTop(38).withTrimmedLeft(-8);
     layoutSliders();
+
+    // ADSR: the graph over Attack, Decay, Sustain and Release, Swing and Mix beside them.
+    auto block = getLocalBounds().reduced(padding, 0);
+    block = block.withTop(sliderArea.getY()).withHeight(envelopeHeight + 4 + knobsHeight);
+    constexpr int knobCell = 64;
+    auto left = block.removeFromLeft(4 * knobCell);
+    envelope->setBounds(left.removeFromTop(envelopeHeight));
+    left.removeFromTop(4);
+    for (size_t i = 0; i < adsrKnobs.size(); ++i)
+    {
+        if (i == 4)
+        {
+            block.removeFromLeft(24);
+            left = block.withTrimmedTop(envelopeHeight + 4);
+        }
+        adsrKnobs[i]->setBounds(left.removeFromLeft(knobCell).withHeight(knobsHeight));
+    }
 }
 
 void TranceGatePanel::layoutSliders()
 {
-    for (auto* set : {&sliders, &adsrSliders})
-    {
-        auto controls = sliderArea;
-        const int each = controls.getWidth() / static_cast<int>(set->size());
-        for (auto& slider : *set)
-            slider->setBounds(controls.removeFromLeft(each).reduced(8, 0).withTrimmedTop(6));
-    }
+    auto controls = sliderArea;
+    const int each = controls.getWidth() / static_cast<int>(sliders.size());
+    for (auto& slider : sliders)
+        slider->setBounds(controls.removeFromLeft(each).reduced(8, 0).withTrimmedTop(6));
 }
 
 int TranceGatePanel::stepAt(juce::Point<int> position) const

@@ -441,6 +441,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     for (int i = 0; i < ids::numGateSteps; ++i)
         b.addBool(ids::gateTie[i], "Gate Tie " + juce::String(i + 1), false);
 
+    // ---- v1.5.1: 8- and 16-bar LFOs, 1/32 and 1/1 delays (0 = Classic: the old menu decides) ----
+    b.setVersion(ids::introducedIn_1_5_1);
+    for (int i = 0; i < ids::numModSlots; ++i)
+        b.addChoice(ids::lfoSyncRate[i], "LFO " + juce::String(i + 1) + " Sync Rate",
+                    namesOf(lfoRatesFull, "Classic"), 0);
+    b.addChoice(ids::delaySyncTime, "Delay Sync Time", namesOf(delayTimesFull, "Classic"), 0);
+
     return b.take();
 }
 

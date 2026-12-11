@@ -310,7 +310,10 @@ void ModScope::paint(juce::Graphics& g)
     {
         const auto& rates = choices::lfoRates;
         const auto* rateParameter = parameters.getParameter(ids::slotLfoRate(slot));
-        const auto rateName = rateParameter->getCurrentValueAsText();
+        const auto* syncParameter = parameters.getParameter(ids::lfoSyncRate[slot]); // v1.5.1
+        const auto rateName = juce::roundToInt(syncParameter->convertFrom0to1(syncParameter->getValue())) > 0
+                                  ? syncParameter->getCurrentValueAsText()
+                                  : rateParameter->getCurrentValueAsText();
         const double ms = modulator.lfo.beats * 60000.0 / juce::jmax(20.0, frame->bpm);
         header << choices::lfoShapeNames[static_cast<int>(modulator.lfo.shape)] << separator() << rateName
                << " = " << timeText(ms) << separator() << hertzText(1000.0 / ms) << " at "

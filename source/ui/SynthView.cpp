@@ -165,7 +165,7 @@ std::vector<ColumnSpec> columnTable()
             {{chorusMode, "Mode", menu}, {chorusRate, "Rate"}, {chorusDepth, "Depth"}, {chorusMix, "Mix"}},
             true}},
           {{"Delay",
-            {{delayTime, "Time", menu}, {delayFeedback, "Fdbk"}, {delayMix, "Mix"}, {spaceDuck, "Duck"}},
+            {{delaySyncTime, "Time", menu}, {delayFeedback, "Fdbk"}, {delayMix, "Mix"}, {spaceDuck, "Duck"}},
             true,
             delayPingPong,
             "PING",
@@ -328,6 +328,9 @@ SynthView::SynthView(juce::AudioProcessorValueTreeState& parameters)
                     if (juce::String(cellSpec.id) == ids::lowMono)
                         cell.knob->setTooltip(
                             "Everything below this is mono: a solid sub on any system. 0 = off");
+                    if (juce::String(cellSpec.id) == ids::delaySyncTime) // v1.5.1: 1/32 to 1/1
+                        cell.menu->extend(*parameters.getParameter(ids::delayTime),
+                                          choices::delayTimesFullOffset);
                     if (juce::String(cellSpec.id) == ids::lowCut)
                         cell.knob->setTooltip("A high-pass on the whole sound, so a pad stays out of the "
                                               "kick and the bass. 0 = off");

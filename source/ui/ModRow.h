@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ui/Controls.h"
+#include "ui/EnvelopeEditor.h"
 
 #include <array>
 #include <memory>
@@ -39,9 +40,12 @@ private:
     std::array<juce::TextButton, 5> presets;
     std::array<juce::TextButton, 3> stepChoice;
     std::unique_ptr<Menu> rate;
-    std::vector<std::unique_ptr<LabelledSlider>> sliders;     // Classic
-    std::vector<std::unique_ptr<LabelledSlider>> adsrSliders; // rc.2: ADSR mode
-    juce::Rectangle<int> sliderArea;
+    std::vector<std::unique_ptr<LabelledSlider>> sliders; // Classic
+    // v1.5.1, ADSR mode, drawn like the Synth page's envelopes: the draggable graph with its
+    // knobs under it, then Swing and Mix.
+    std::unique_ptr<EnvelopeEditor> envelope;
+    std::vector<std::unique_ptr<Knob>> adsrKnobs;
+    juce::Rectangle<int> sliderArea, adsrArea;
 
     std::array<std::uint8_t, 64> levels{};
     int stepCount = 16;

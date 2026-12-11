@@ -2,6 +2,24 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.5.1-rc.1 (the gate's envelope like the rest, longer LFOs, wider delay)
+
+- **The trance gate's ADSR is drawn like every other envelope:** the draggable graph (drag the
+  corners, as on the Synth page) with Attack, Decay, Sustain and Release knobs under it, and Swing
+  and Mix knobs beside them. Classic mode keeps its sliders.
+- **LFOs run to 8 and 16 bars** (the Rate menu now goes from 16 bars to 1/32).
+- **Delay Time reaches 1/32 and 1/1.**
+- DAW: the old Rate and Time menus cannot grow (Cubase stores a menu as a share of its length,
+  so adding items moves every saved automation point). Each has a new menu behind it with the
+  full list (`lfoN.syncRate`, `fx.delay.syncTime`). At "Classic", what every older project loads
+  with, the old menu decides, its automation included; choosing from the menu switches to the new
+  one. Older projects render identically.
+
+## v1.5.0 (final)
+
+Tagged on the v1.5.0-rc.2 code. Saar compared it against Cubase's Padshop: the waveforms match in
+movement type and shape, the stereo movement looks good, and the trance gate is cleaner.
+
 ## v1.5.0-rc.2 (Pad after the first listen, and a new trance gate)
 
 Saar's listening notes on rc.1, each checked in the code and measured first:
