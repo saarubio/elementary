@@ -357,9 +357,13 @@ void PatternPlayer::triggerChord(Block& block, std::int64_t index, int sample, c
             if (next.on)
                 break;
         }
-        end = anchor + g.startOf(index + gap) - 1.0e-6; // the next chord takes over on its step
+        // Just past the next step, so that step comes first: another tie carries the chord on.
+        end = anchor + g.startOf(index + gap) + 1.0e-6;
     }
     const auto v = static_cast<int>(velocityFor(velocity, step.accent, s.element));
+    // rc.2 (Saar: a re-trigger effect): a tie that follows a tie holds the chord through, as one
+    // long note. Before, "Held" struck the chord again each bar, restarting its envelopes.
+    const bool carry = step.slide && tieEnd >= start - 1.0e-6;
     tieEnd = step.slide ? end : -1.0;
     tieSemitones = step.semitones;
     tieVelocity = v;
@@ -370,7 +374,12 @@ void PatternPlayer::triggerChord(Block& block, std::int64_t index, int sample, c
             note -= 12;
         while (note < 0)
             note += 12;
-        startSounding(block, note, v, sample, end);
+        auto sound = std::find_if(sounding.begin(), sounding.end(),
+                                  [note](const Sounding& x) { return x.note == note; });
+        if (carry && sound != sounding.end())
+            sound->offBeats = end;
+        else
+            startSounding(block, note, v, sample, end);
     }
 }
 

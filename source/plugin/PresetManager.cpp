@@ -180,6 +180,7 @@ juce::ValueTree PresetManager::initialSound(choices::Element element) const
     addValue(sound, ids::osc1Voices, 1.0f); // v1.3: new sounds use the Smooth unison
     addValue(sound, ids::osc2Voices, 1.0f);
     addValue(sound, ids::spaceMix, static_cast<float>(choices::SpaceMix::blend)); // v1.3.2
+    addValue(sound, ids::gateMode, static_cast<float>(choices::GateMode::adsr));  // v1.5.0-rc.2
     if (element == choices::Element::acid)
     {
         // The 303 recipe: one saw into the Diode 18 filter, mono, no sub; the amp holds while
@@ -246,7 +247,7 @@ juce::ValueTree PresetManager::initialSound(choices::Element element) const
         addValue(sound, ids::osc2Width, 0.8f);
         addValue(sound, ids::osc2Voices, 3.0f);
         addValue(sound, ids::osc2PhaseReset, 0.0f);
-        addValue(sound, ids::subLevel, 0.0f);
+        addValue(sound, ids::subWave, static_cast<float>(choices::SubWave::triangle)); // rc.2: cellos
         addValue(sound, ids::noiseType, static_cast<float>(choices::NoiseType::pink));
         addValue(sound, ids::noiseHighPass, 2500.0f); // breath, not hiss in the body
         addValue(sound, ids::filterType, static_cast<float>(choices::FilterType::svfLowPass));
@@ -268,7 +269,7 @@ juce::ValueTree PresetManager::initialSound(choices::Element element) const
         addValue(sound, ids::delayPingPong, 1.0f);
         addValue(sound, ids::reverbDamping, 0.25f); // bright
         addValue(sound, ids::reverbPreDelay, 40.0f);
-        addValue(sound, ids::lowCut, 150.0f);
+        addValue(sound, ids::lowCut, 60.0f); // rc.2: only the rumble (Saar: hardly any bass at 150)
         addValue(sound, ids::lowMono, 250.0f);
         addValue(sound, ids::spaceDuck, 0.0f); // a pad is the bed: its tails never dip
         addValue(sound, ids::mobileAmount, 0.0f);

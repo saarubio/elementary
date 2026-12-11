@@ -87,7 +87,7 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
     // v1.1: with routes on knobs, chunks follow a fixed grid in song time (not the host's
     // blocks), so real time and an offline export move the knobs at the same moments.
     const bool onGrid =
-        settings.evolveCutoff > 0.0f || settings.evolveDecay > 0.0f || settings.evolveVowel > 0.0f ||
+        settings.evolveCutoff > 0.0f || settings.evolveDecay > 0.0f || settings.padSweep > 0.0f ||
         std::any_of(settings.routes.begin(), settings.routes.end(),
                     [](const RouteSettings& r) {
                         return r.isActive() &&
@@ -347,18 +347,31 @@ bool Engine::applyChunkModulation(int length, double ppqAtChunk, const EngineSet
     {
         evolveCell[0] = factors::evolveOctaves(ppqAtChunk, settings.evolveCutoff, 0);
         evolveCell[1] = factors::evolveOctaves(ppqAtChunk, settings.evolveDecay, 1);
-        evolveCell[2] = factors::evolveOctaves(ppqAtChunk, settings.evolveVowel, 2);
+        sweepCell = factors::sweepAt(ppqAtChunk, settings.padSweepBars);
     }
     bool evolved = false;
-    if (settings.evolveCutoff > 0.0f || settings.evolveDecay > 0.0f || settings.evolveVowel > 0.0f)
+    if (settings.evolveCutoff > 0.0f || settings.evolveDecay > 0.0f)
     {
         chunkSettings = settings;
         chunkSettings.cutoffHz = juce::jlimit(20.0f, 20000.0f, settings.cutoffHz * std::exp2(evolveCell[0]));
         chunkSettings.filterDecayMs =
             juce::jlimit(5.0f, 10000.0f, settings.filterDecayMs * std::exp2(evolveCell[1]));
-        // v1.5, Pad's Movement: the vowel wanders up to about a vowel and a half either way.
-        chunkSettings.vowelPosition =
-            juce::jlimit(0.0f, 1.0f, settings.vowelPosition + 0.45f * evolveCell[2]);
+        evolved = true;
+    }
+    // Pad's Movement (v1.5.0-rc.2, Saar: the motion did not cover the range): a looping sweep on
+    // the Cutoff knob's travel. At Movement 100 each cycle starts dark (about 300 Hz on the knob),
+    // opens past where Tone set it to half way to about 16 kHz, and closes again; lower Movement
+    // narrows the swing around Tone's setting.
+    if (settings.padSweep > 0.0f)
+    {
+        if (!evolved)
+            chunkSettings = settings;
+        static const float floor = choices::cutoffKnob::toNormal(300.0f);
+        static const float ceiling = choices::cutoffKnob::toNormal(16000.0f);
+        const float knob = choices::cutoffKnob::toNormal(settings.cutoffHz);
+        const float low = knob - settings.padSweep * juce::jmax(0.0f, knob - floor);
+        const float high = knob + settings.padSweep * 0.5f * juce::jmax(0.0f, ceiling - knob);
+        chunkSettings.cutoffHz = choices::cutoffKnob::fromNormal(low + sweepCell * (high - low));
         evolved = true;
     }
     // The knob routes: the modulator's value at the start of the grid cell, as a share of the

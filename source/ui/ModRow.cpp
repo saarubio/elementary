@@ -33,12 +33,32 @@ void styleSegment(juce::TextButton& button, juce::Colour onFill, juce::Colour on
 // TranceGatePanel
 
 TranceGatePanel::TranceGatePanel(juce::AudioProcessorValueTreeState& parameters)
-    : stepsParameter(*parameters.getParameter(ids::gateSteps))
+    : modeParameter(*parameters.getParameter(ids::gateMode))
+    , stepsParameter(*parameters.getParameter(ids::gateSteps))
     , onAttachment(parameters, ids::gateOn, onButton)
 {
     neverTakeFocus(*this);
     for (size_t i = 0; i < stepParameters.size(); ++i)
+    {
         stepParameters[i] = parameters.getParameter(ids::gateStep[i]);
+        tieParameters[i] = parameters.getParameter(ids::gateTie[i]);
+    }
+
+    // v1.5.0-rc.2: ADSR (an envelope per step, ties) or Classic (the gate before v1.5).
+    const char* modes[] = {"ADSR", "CLASSIC"};
+    for (size_t i = 0; i < modeChoice.size(); ++i)
+    {
+        auto& button = modeChoice[i];
+        button.setButtonText(modes[i]);
+        styleSegment(button, colours::ink, colours::panel);
+        const auto mode = i == 0 ? choices::GateMode::adsr : choices::GateMode::classic;
+        button.onClick = [this, mode] { setAsGesture(modeParameter, static_cast<float>(mode)); };
+        addAndMakeVisible(button);
+    }
+    modeChoice[0].setTooltip("ADSR: every step that plays is an envelope in milliseconds; drag across "
+                             "steps to tie them into one long step");
+    modeChoice[1].setTooltip("Classic: the gate of older projects, each step shaped by Attack and "
+                             "Release as a share of the step");
 
     onButton.setClickingTogglesState(true);
     styleSegment(onButton, colours::paper, colours::ink);
@@ -77,6 +97,16 @@ TranceGatePanel::TranceGatePanel(juce::AudioProcessorValueTreeState& parameters)
         sliders.push_back(std::make_unique<LabelledSlider>(parameters, id, name));
         addAndMakeVisible(*sliders.back());
     }
+    const std::pair<const char*, const char*> adsrSpecs[] = {
+        {ids::gateEnvAttack, "Attack"},   {ids::gateEnvDecay, "Decay"}, {ids::gateEnvSustain, "Sustain"},
+        {ids::gateEnvRelease, "Release"}, {ids::gateSwing, "Swing"},    {ids::gateMix, "Mix"}};
+    for (const auto& [id, name] : adsrSpecs)
+    {
+        const bool time = juce::String(id) != ids::gateSwing && juce::String(id) != ids::gateMix &&
+                          juce::String(id) != ids::gateEnvSustain;
+        adsrSliders.push_back(std::make_unique<LabelledSlider>(parameters, id, name, time));
+        addChildComponent(*adsrSliders.back());
+    }
     neverTakeFocusDeep(*this);
 }
 
@@ -96,6 +126,8 @@ void TranceGatePanel::applyPreset(int preset)
             level = roll < 0.55f ? 2 : (roll < 0.75f ? 1 : 0);
         }
         setAsGesture(*stepParameters[i], static_cast<float>(level));
+        if (tieParameters[i]->getValue() >= 0.5f)
+            setAsGesture(*tieParameters[i], 0.0f);
     }
 }
 
@@ -116,12 +148,25 @@ void TranceGatePanel::refresh(const Frame& frame, bool animate)
 {
     juce::ignoreUnused(animate);
     const auto& gate = frame.effective.gate;
-    if (gate.levels != levels || gate.steps != stepCount || frame.gateStep != playing || gate.on != on)
+    const bool adsrNow = gate.mode == choices::GateMode::adsr;
+    if (gate.levels != levels || gate.steps != stepCount || frame.gateStep != playing || gate.on != on ||
+        adsrNow != adsr || gate.ties != ties)
     {
         levels = gate.levels;
         stepCount = gate.steps;
         playing = frame.gateStep;
         on = gate.on;
+        ties = gate.ties;
+        if (adsrNow != adsr)
+        {
+            adsr = adsrNow;
+            for (auto& slider : sliders)
+                slider->setVisible(!adsr);
+            for (auto& slider : adsrSliders)
+                slider->setVisible(adsr);
+        }
+        modeChoice[0].setToggleState(adsr, juce::dontSendNotification);
+        modeChoice[1].setToggleState(!adsr, juce::dontSendNotification);
         const int preset = matchingPreset();
         for (size_t i = 0; i < presets.size(); ++i)
             presets[i].setToggleState(static_cast<int>(i) == preset, juce::dontSendNotification);
@@ -131,6 +176,8 @@ void TranceGatePanel::refresh(const Frame& frame, bool animate)
     }
     rate->refresh(frame);
     for (auto& slider : sliders)
+        slider->refresh();
+    for (auto& slider : adsrSliders)
         slider->refresh();
 }
 
@@ -158,13 +205,24 @@ void TranceGatePanel::paint(juce::Graphics& g)
         g.setColour(colours::paper);
         g.fillRect(cell);
         const auto level = levels[static_cast<size_t>(step)];
+        const auto colour = colours::accent.withMultipliedAlpha(on ? 1.0f : 0.35f);
         if (level > 0)
         {
             const auto fill = level == 2 ? cell : cell.withTrimmedTop(cell.getHeight() / 2);
-            g.setColour(colours::accent.withMultipliedAlpha(on ? 1.0f : 0.35f));
+            g.setColour(colour);
             g.fillRect(fill);
         }
         drawFrame(g, cell.toFloat());
+        // rc.2: a tied step is bridged to the one before it: one long step.
+        if (adsr && step > 0 && level > 0 && ((ties >> step) & 1u) != 0)
+        {
+            const auto before = stepBounds(step - 1);
+            const auto bridge =
+                juce::Rectangle<int>(before.getRight() - 1, cell.getY() + cell.getHeight() / 2 - 4,
+                                     cell.getX() - before.getRight() + 2, 8);
+            g.setColour(colours::ink);
+            g.fillRect(bridge);
+        }
 
         if (step % (stepCount == 64 ? 8 : 4) == 0)
         {
@@ -177,6 +235,7 @@ void TranceGatePanel::paint(juce::Graphics& g)
 
     drawPanelLabel(g, "Rate", rateLabel, juce::Justification::bottomLeft, 10.5f);
     drawPanelLabel(g, "Steps", stepsLabel, juce::Justification::bottomLeft, 10.5f);
+    drawPanelLabel(g, "Mode", modeLabel, juce::Justification::bottomLeft, 10.5f);
 }
 
 void TranceGatePanel::resized()
@@ -192,8 +251,10 @@ void TranceGatePanel::resized()
     // The steps keep their size (v1.1.1: the MOD section beside grew taller); the gate's
     // block sits in the middle of the room.
     constexpr int maxStepHeight = 96;
-    const int stepHeight = juce::jlimit(36, maxStepHeight, area.getHeight() - 14 - 84);
-    area.removeFromTop((area.getHeight() - (14 + stepHeight + 84)) / 2);
+    // rc.2: two rows under the steps: Rate, Steps and Mode, then the sliders (six in ADSR mode).
+    constexpr int below = 84 + 46;
+    const int stepHeight = juce::jlimit(36, maxStepHeight, area.getHeight() - 14 - below);
+    area.removeFromTop((area.getHeight() - (14 + stepHeight + below)) / 2);
     area.removeFromTop(14); // playhead lane
     stepArea = area.removeFromTop(stepHeight);
     area.removeFromTop(20); // step numbers
@@ -211,26 +272,106 @@ void TranceGatePanel::resized()
         button.setBounds(segment.removeFromLeft(46));
         segment.translate(-sizes::rule, 0);
     }
-    controls.removeFromLeft(10);
-    const int each = controls.getWidth() / static_cast<int>(sliders.size());
-    for (auto& slider : sliders)
-        slider->setBounds(controls.removeFromLeft(each).reduced(8, 0).withTrimmedTop(6));
+    controls.removeFromLeft(14);
+    auto modeArea = controls.removeFromLeft(152);
+    modeLabel = modeArea.removeFromTop(18);
+    auto modes = modeArea.withHeight(32);
+    for (auto& button : modeChoice) // segments share their borders
+    {
+        button.setBounds(modes.removeFromLeft(76));
+        modes.translate(-sizes::rule, 0);
+    }
+    area.removeFromTop(8);
+    sliderArea = area.removeFromTop(38).withTrimmedLeft(-8);
+    layoutSliders();
+}
+
+void TranceGatePanel::layoutSliders()
+{
+    for (auto* set : {&sliders, &adsrSliders})
+    {
+        auto controls = sliderArea;
+        const int each = controls.getWidth() / static_cast<int>(set->size());
+        for (auto& slider : *set)
+            slider->setBounds(controls.removeFromLeft(each).reduced(8, 0).withTrimmedTop(6));
+    }
+}
+
+int TranceGatePanel::stepAt(juce::Point<int> position) const
+{
+    for (int step = 0; step < stepCount; ++step)
+        if (stepBounds(step).expanded(2, 0).contains(position))
+            return step;
+    return -1;
 }
 
 void TranceGatePanel::mouseDown(const juce::MouseEvent& e)
 {
-    for (int step = 0; step < stepCount; ++step)
-    {
-        if (!stepBounds(step).contains(e.getPosition()))
-            continue;
-        // full -> half -> off -> full
-        const auto level = levels[static_cast<size_t>(step)];
-        const std::uint8_t next = level == 2 ? 1 : (level == 1 ? 0 : 2);
-        setAsGesture(*stepParameters[static_cast<size_t>(step)], static_cast<float>(next));
-        levels[static_cast<size_t>(step)] = next;
-        repaint(stepArea);
+    dragStart = stepArea.expanded(0, 4).contains(e.getPosition()) ? stepAt(e.getPosition()) : -1;
+    dragged = false;
+}
+
+// rc.2, ADSR mode: drag from a step to the right to tie the steps you cross to it (one long step).
+void TranceGatePanel::mouseDrag(const juce::MouseEvent& e)
+{
+    if (!adsr || dragStart < 0)
         return;
+    const int to = stepAt({e.getPosition().x, stepArea.getCentreY()});
+    if (to <= dragStart)
+        return;
+    auto head = levels[static_cast<size_t>(dragStart)];
+    if (head == 0)
+    {
+        head = 2;
+        setAsGesture(*stepParameters[static_cast<size_t>(dragStart)], 2.0f);
+        levels[static_cast<size_t>(dragStart)] = 2;
     }
+    for (int step = dragStart + 1; step <= to; ++step)
+    {
+        const auto k = static_cast<size_t>(step);
+        if (levels[k] != head)
+        {
+            setAsGesture(*stepParameters[k], static_cast<float>(head));
+            levels[k] = head;
+        }
+        if (((ties >> step) & 1u) == 0)
+        {
+            setAsGesture(*tieParameters[k], 1.0f);
+            ties |= std::uint64_t{1} << step;
+        }
+    }
+    dragged = true;
+    repaint(stepArea.expanded(0, 4));
+}
+
+void TranceGatePanel::mouseUp(const juce::MouseEvent& e)
+{
+    juce::ignoreUnused(e);
+    const int step = dragStart;
+    dragStart = -1;
+    if (step < 0 || dragged)
+        return;
+    const auto k = static_cast<size_t>(step);
+    if (adsr && ((ties >> step) & 1u) != 0)
+    {
+        // A click on a tied step unties it: it plays its own attack again.
+        setAsGesture(*tieParameters[k], 0.0f);
+        ties &= ~(std::uint64_t{1} << step);
+    }
+    else
+    {
+        // full -> half -> off -> full
+        const auto level = levels[k];
+        const std::uint8_t next = level == 2 ? 1 : (level == 1 ? 0 : 2);
+        setAsGesture(*stepParameters[k], static_cast<float>(next));
+        levels[k] = next;
+        if (next == 0 && ((ties >> step) & 1u) != 0)
+        {
+            setAsGesture(*tieParameters[k], 0.0f);
+            ties &= ~(std::uint64_t{1} << step);
+        }
+    }
+    repaint(stepArea.expanded(0, 4));
 }
 
 } // namespace elementary::ui

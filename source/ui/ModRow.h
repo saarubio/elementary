@@ -19,26 +19,39 @@ public:
     void paint(juce::Graphics& g) override;
     void resized() override;
     void mouseDown(const juce::MouseEvent& e) override;
+    void mouseDrag(const juce::MouseEvent& e) override;
+    void mouseUp(const juce::MouseEvent& e) override;
 
 private:
     void applyPreset(int preset);
+    int stepAt(juce::Point<int> position) const;
+    void layoutSliders();
     int matchingPreset() const;
     juce::Rectangle<int> stepBounds(int step) const;
 
     std::array<juce::RangedAudioParameter*, 64> stepParameters{};
+    std::array<juce::RangedAudioParameter*, 64> tieParameters{}; // v1.5.0-rc.2
+    juce::RangedAudioParameter& modeParameter;
+    std::array<juce::TextButton, 2> modeChoice; // ADSR, Classic
     juce::RangedAudioParameter& stepsParameter;
     juce::TextButton onButton{"ON"};
     juce::AudioProcessorValueTreeState::ButtonAttachment onAttachment;
     std::array<juce::TextButton, 5> presets;
     std::array<juce::TextButton, 3> stepChoice;
     std::unique_ptr<Menu> rate;
-    std::vector<std::unique_ptr<LabelledSlider>> sliders;
+    std::vector<std::unique_ptr<LabelledSlider>> sliders;     // Classic
+    std::vector<std::unique_ptr<LabelledSlider>> adsrSliders; // rc.2: ADSR mode
+    juce::Rectangle<int> sliderArea;
 
     std::array<std::uint8_t, 64> levels{};
     int stepCount = 16;
     int playing = -1;
     bool on = false;
-    juce::Rectangle<int> stepArea, rateLabel, stepsLabel;
+    bool adsr = false;
+    std::uint64_t ties = 0;
+    int dragStart = -1;
+    bool dragged = false;
+    juce::Rectangle<int> stepArea, rateLabel, stepsLabel, modeLabel;
 };
 
 } // namespace elementary::ui

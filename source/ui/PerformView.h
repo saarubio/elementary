@@ -19,12 +19,17 @@ public:
     void refresh(const Frame& frame);
     void paint(juce::Graphics& g) override;
     void resized() override;
+    void mouseDown(const juce::MouseEvent& e) override;
 
 private:
     int index;
     juce::Slider fader{juce::Slider::LinearVertical, juce::Slider::NoTextBox};
     juce::AudioProcessorValueTreeState::SliderAttachment attachment;
     juce::String name, caption, footer, valueText;
+    // v1.5.0-rc.2: Pad's Movement shows its cycle (1 to 8 bars) under the fader; click to choose.
+    juce::RangedAudioParameter* cycleParameter = nullptr;
+    bool showsCycle = false;
+    juce::Rectangle<int> footerArea;
 };
 
 // The filter's frequency response and the amp envelope, drawn from the live settings, and

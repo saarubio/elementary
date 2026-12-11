@@ -422,13 +422,14 @@ std::uint8_t padDriversOf(Linkable linkable) noexcept
 {
     switch (linkable)
     {
-    case Linkable::cutoff: // Movement drifts it along the song
+    case Linkable::cutoff: // rc.2: Movement sweeps it on a loop
         return tone | movement;
     case Linkable::vowelPosition:
         return tone | movement;
     case Linkable::vowelMix:
     case Linkable::noiseLevel:
     case Linkable::osc2Level:
+    case Linkable::subLevel: // rc.2: the cellos, an octave down
         return tone;
     case Linkable::osc1Voices:
     case Linkable::osc1Detune:
@@ -452,7 +453,6 @@ std::uint8_t padDriversOf(Linkable linkable) noexcept
     case Linkable::filterEnvDecay:
     case Linkable::filterEnvSustain:
     case Linkable::filterDrive:
-    case Linkable::subLevel:
     case Linkable::glide:
     case Linkable::voiceMode:
     case Linkable::mobile:
@@ -492,18 +492,23 @@ Derived evaluatePad(const Inputs& in) noexcept
     set(Linkable::vowelPosition, t <= 0.5f ? 0.3f + 0.4f * t : 0.5f + 0.9f * (t - 0.5f));
     set(Linkable::noiseLevel, 0.02f + 0.14f * t);
     set(Linkable::osc2Level, 0.15f + 0.45f * t);
+    // rc.2 (Saar: not full enough, hardly any bass): the sub an octave down under every note, the
+    // recipe's "cellos": the body of the strings, thinning as the tone rises into air.
+    set(Linkable::subLevel, 0.45f - 0.30f * t);
 
-    // Width: Smooth unison from 3 voices to 9, detune and stereo opening with it, and the
-    // ensemble deeper into the mix. Low mono (the Init's) keeps the lows centred.
-    set(Linkable::osc1Voices, std::round(3.0f + 6.0f * w));
-    set(Linkable::osc1Detune, 6.0f + 20.0f * w);
-    set(Linkable::osc1Width, 0.2f + 0.8f * w);
-    set(Linkable::chorusMix, 0.25f + 0.6f * w);
+    // Width: Smooth unison from 3 voices to 7, stereo spread opening with it, the ensemble deeper
+    // into the mix. rc.2 (Saar: Width sounded dirty): the width comes from the spread, not from
+    // detune; the detune stays in the lush pad range (4 to 14 cents). Low mono keeps the lows centred.
+    set(Linkable::osc1Voices, std::round(3.0f + 4.0f * w));
+    set(Linkable::osc1Detune, 4.0f + 10.0f * w);
+    set(Linkable::osc1Width, 0.3f + 0.7f * w);
+    set(Linkable::chorusMix, 0.3f + 0.4f * w);
 
-    // Movement: the cutoff and the vowel drift along the song (8 to 32 bars a cycle, on the song
-    // grid like Acid's Evolve, so an export plays what was heard).
-    out.evolve = m;
-    out.evolveVowel = m;
+    // Movement (rc.2, Saar: flat, or a looping envelope shape): 0 is still; turning it up sweeps
+    // the filter (and the vowel with it) from where Tone sets it toward the top of the travel and
+    // back, a smooth rise and fall over the cycle chosen under the fader (1 to 8 bars), locked to
+    // the song's bars. The engine applies it on the song grid, so an export plays what was heard.
+    out.sweep = m;
 
     // Swell: attack and release in beats, so a swell fills a bar or two at any tempo.
     const auto beatMs = static_cast<float>(60000.0 / juce::jmax(40.0, in.bpm));
@@ -588,13 +593,20 @@ float evolveOctaves(double ppq, float evolve, int which) noexcept
     // and a doubling of decay (which 1) at full. A function of the song position alone.
     if (evolve <= 0.0f)
         return 0.0f;
-    const double period = (32.0 - 24.0 * evolve) * (which == 0 ? 1.0 : which == 1 ? 1.3 : 1.7);
-    const double offset = which == 0 ? 0.0 : which == 1 ? 0.21 : 0.47;
+    const double period = (32.0 - 24.0 * evolve) * (which == 0 ? 1.0 : 1.3);
+    const double offset = which == 0 ? 0.0 : 0.21;
     const double bars = ppq / 4.0;
     const auto w = static_cast<float>(
         0.6 * std::sin(juce::MathConstants<double>::twoPi * (bars / period + offset)) +
         0.4 * std::sin(juce::MathConstants<double>::twoPi * (bars / (period * 1.618) + 0.37 + offset)));
     return evolve * (which == 0 ? 1.1f : 0.9f) * w;
+}
+
+float sweepAt(double ppq, double bars) noexcept
+{
+    const double cycle = ppq / (4.0 * juce::jmax(0.25, bars));
+    const double phase = cycle - std::floor(cycle);
+    return static_cast<float>(0.5 - 0.5 * std::cos(juce::MathConstants<double>::twoPi * phase));
 }
 
 Derived evaluate(const Inputs& in) noexcept

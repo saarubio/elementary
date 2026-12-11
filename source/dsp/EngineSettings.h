@@ -68,6 +68,10 @@ struct GateSettings
     double rateBeats = 0.25;
     float depth = 1.0f, attack = 0.08f, release = 0.3f, swing = 0.0f, mix = 1.0f;
     std::array<std::uint8_t, 64> levels{}; // 0 off, 1 half, 2 full
+    // v1.5.0-rc.2: ADSR mode (Classic = the v0.4 gate). Bit k set: step k continues step k-1.
+    choices::GateMode mode = choices::GateMode::classic;
+    float envAttackMs = 3.0f, envDecayMs = 200.0f, envSustain = 1.0f, envReleaseMs = 40.0f;
+    std::uint64_t ties = 0;
 };
 
 struct PlaySettings
@@ -156,7 +160,8 @@ struct EngineSettings
     float accentSweep = 0.0f;  // v1.2: Acid's accent sweep, chained accents ramp up (0 = off)
     float evolveCutoff = 0.0f; // v1.2: Acid's Evolve on the cutoff and the filter decay (0 = off)
     float evolveDecay = 0.0f;
-    float evolveVowel = 0.0f; // v1.5: Pad's Movement on the vowel (0 = off)
+    float padSweep = 0.0f;     // v1.5.0-rc.2: Pad's Movement, a looping sweep (0 = off)
+    double padSweepBars = 4.0; // its cycle
 };
 
 // Where we are in musical time at the start of a block.
