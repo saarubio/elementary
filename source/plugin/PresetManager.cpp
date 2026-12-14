@@ -176,17 +176,11 @@ juce::ValueTree PresetManager::initialSound(choices::Element element) const
     addValue(sound, ids::element, static_cast<float>(element));
     const auto* genre = processor.getParameters().getParameter(ids::genre);
     addValue(sound, ids::genre, genre->convertFrom0to1(genre->getValue()));
-    addValue(sound, ids::eqMode, static_cast<float>(choices::EqMode::isolator)); // v1.2.0-rc.3
-    addValue(sound, ids::osc1Voices, 1.0f); // v1.3: new sounds use the Smooth unison
-    addValue(sound, ids::osc2Voices, 1.0f);
-    addValue(sound, ids::spaceMix, static_cast<float>(choices::SpaceMix::blend)); // v1.3.2
-    addValue(sound, ids::gateMode, static_cast<float>(choices::GateMode::adsr));  // v1.5.0-rc.2
     if (element == choices::Element::acid)
     {
         // The 303 recipe: one saw into the Diode 18 filter, mono, no sub; the amp holds while
         // the filter's decay does the talking. The SEQ is on: hold a key and the line plays.
         addValue(sound, ids::osc1Wave, static_cast<float>(choices::OscWave::saw));
-        addValue(sound, ids::osc1Unison, 1.0f);
         addValue(sound, ids::osc1Level, 0.85f);
         addValue(sound, ids::osc2Level, 0.0f);
         addValue(sound, ids::subLevel, 0.0f);
@@ -220,7 +214,7 @@ juce::ValueTree PresetManager::initialSound(choices::Element element) const
         addValue(sound, ids::filterKeyTrack, 0.5f);
         addValue(sound, ids::voiceMode, static_cast<float>(choices::VoiceMode::poly));
         addValue(sound, ids::voicePolyphony, 8.0f);
-        addValue(sound, ids::delayTime, 3.0f); // 1/8. (a dotted 8th, 3/16)
+        addValue(sound, ids::delayTime, 4.0f); // 1/8. (a dotted 8th, 3/16)
         addValue(sound, ids::delayPingPong, 1.0f);
         addValue(sound, ids::chorusMix, 0.15f);
         addValue(sound, ids::lowMono, 250.0f); // the stack's lows stay mono
@@ -265,7 +259,7 @@ juce::ValueTree PresetManager::initialSound(choices::Element element) const
         addValue(sound, ids::chorusMode, static_cast<float>(choices::ChorusMode::ensemble));
         addValue(sound, ids::chorusRate, 0.5f);
         addValue(sound, ids::chorusDepth, 0.55f);
-        addValue(sound, ids::delayTime, 4.0f); // 1/4
+        addValue(sound, ids::delayTime, 5.0f); // 1/4
         addValue(sound, ids::delayPingPong, 1.0f);
         addValue(sound, ids::reverbDamping, 0.25f); // bright
         addValue(sound, ids::reverbPreDelay, 40.0f);

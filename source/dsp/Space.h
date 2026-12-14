@@ -11,7 +11,7 @@
 
 // Delay and reverb, built for bass and leads in dense dance mixes:
 //  - the lows are cut going in, so echoes and tails never muddy the sub
-//  - the dry signal always stays at full level; Mix only sets how much effect is added
+//  - each adds its effect to out; the engine blends dry and wet (Engine::applySpaceBlend)
 //  - both can duck: they dip while the dry signal plays and bloom in the gaps
 // Everything is allocation-free after prepare().
 
@@ -239,8 +239,7 @@ public:
         reset();
     }
 
-    // v1.5 (Pad): Shimmer, an octave up inside the reverb's loop so the tail rises. 0 = off: the
-    // reverb is exactly the one before v1.5.
+    // v1.5 (Pad): Shimmer, an octave up inside the reverb's loop so the tail rises. 0 = off.
     void setShimmer(float amount) noexcept { shimmer = juce::jlimit(0.0f, 1.0f, amount); }
 
     void reset() noexcept

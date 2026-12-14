@@ -552,19 +552,7 @@ void Engine::applyEffects(int length, double bpm, const EngineSettings& settings
     ducker.analyse(dryLeft.data(), dryRight.data(), length, settings.spaceDuck);
     reverb.setShimmer(settings.reverbShimmer);
     const double delaySeconds = settings.delayBeats * 60.0 / juce::jmax(20.0, bpm);
-    if (settings.spaceMix == choices::SpaceMix::blend)
-        applySpaceBlend(length, delaySeconds, settings);
-    else
-    {
-        // Send (every project before v1.3.2): delay and reverb are parallel sends from the same
-        // dry signal, ducked by it; the dry stays at full level whatever the Mix.
-        delay.process(dryLeft.data(), dryRight.data(), l, r, length, delaySeconds, settings.delayFeedback,
-                      settings.delayMix, settings.delayPingPong, ducker.data());
-        reverb.process(dryLeft.data(), dryRight.data(), l, r, length, settings.reverbSize,
-                       settings.reverbDamping, settings.reverbPreDelayMs, settings.reverbMix, ducker.data());
-        lastDelayMix = settings.delayMix;
-        lastReverbMix = settings.reverbMix;
-    }
+    applySpaceBlend(length, delaySeconds, settings);
     if (settings.eqMode == choices::EqMode::isolator)
         isolator.process(l, r, length, settings.eqLowDb, settings.eqMidDb, settings.eqHighDb);
     else

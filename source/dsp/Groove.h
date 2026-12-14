@@ -51,8 +51,8 @@ struct StepGrid
     }
 };
 
-// Step-by-step volume gating, locked to the beat. Each step is off, half or full;
-// attack and release shape every step so it chops cleanly without clicks.
+// Step-by-step volume gating, locked to the beat. Each step is off, half or full; every step that
+// plays is an ADSR in milliseconds (Kilohearts' Trance Gate as the model), and tied steps are one.
 class TranceGate
 {
 public:
@@ -77,46 +77,21 @@ public:
     void process(float* left, float* right, int length, double ppqStart, double ppqPerSample,
                  const GateSettings& s) noexcept
     {
-        if (s.on && s.mode == choices::GateMode::adsr)
+        if (s.on)
         {
             processEnvelope(left, right, length, ppqStart, ppqPerSample, s);
             return;
         }
+        // Off: the gain glides back to 1 (no click), and the next start begins fresh.
         lastIndex = std::numeric_limits<std::int64_t>::min();
-        const StepGrid grid{s.rateBeats, s.swing};
-        const int steps = juce::jlimit(1, static_cast<int>(s.levels.size()), s.steps);
-        const double beatsPerSecond = juce::jmax(1.0e-6, ppqPerSample * sampleRate);
-        const double stepSeconds = s.rateBeats / beatsPerSecond;
-        const auto minEdge =
-            static_cast<float>(juce::jlimit(0.0003, 0.5, 0.0003 / stepSeconds)); // at least 0.3 ms
-        const float attack = juce::jmax(minEdge, s.attack * 0.5f);
-        const float release = juce::jmax(minEdge, s.release * 0.5f);
-
+        currentStep = -1;
+        envelope.reset();
+        headLevel = headSmoothed = 0.0f;
+        if (std::abs(gain - 1.0f) < 1.0e-6f)
+            return;
         for (int i = 0; i < length; ++i)
         {
-            float target = 1.0f;
-            if (s.on)
-            {
-                const double beats = ppqStart + i * ppqPerSample;
-                const auto index = grid.indexAt(beats);
-                const auto step = static_cast<int>(index - StepGrid::floorDiv(index, steps) * steps);
-                currentStep = step;
-                const auto levelIndex = s.levels[static_cast<size_t>(step)];
-                const float level = levelIndex == 2 ? 1.0f : (levelIndex == 1 ? halfLevel : 0.0f);
-                const auto phase = static_cast<float>(grid.phaseAt(beats, index));
-                // Curved edges: the attack bows up, the release falls fast and tails off,
-                // like a VCA: the step hits hard and the gap is really silent.
-                const float rise = juce::jmin(1.0f, phase / attack);
-                const float fall = juce::jmin(1.0f, (1.0f - phase) / release);
-                const float shape = std::sqrt(rise) * fall * fall;
-                const float gated = 1.0f - s.depth * (1.0f - level * shape);
-                target = 1.0f - s.mix * (1.0f - gated);
-            }
-            else
-            {
-                currentStep = -1;
-            }
-            gain += (target - gain) * smoothing;
+            gain += (1.0f - gain) * smoothing;
             left[i] *= gain;
             right[i] *= gain;
         }
@@ -127,7 +102,7 @@ public:
     static constexpr float halfLevel = 0.4f; // a half step: about -8 dB
 
 private:
-    // ADSR mode (v1.5.0-rc.2, Saar: the gate's cutting was dirty and its controls did not help;
+    // The envelope (v1.5.0-rc.2, Saar: the gate's cutting was dirty and its controls did not help;
     // Kilohearts' Trance Gate as the model). Each step that plays starts an amp ADSR set in
     // milliseconds, from wherever the gain is (never a jump); a tied step carries the one before
     // on (no new attack); a step that is off releases. Attack and release are at least 1 ms and a

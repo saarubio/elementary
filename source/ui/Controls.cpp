@@ -484,7 +484,7 @@ Menu::Menu(juce::AudioProcessorValueTreeState& parameters, const char* parameter
         if (lastFrame == nullptr)
             return;
         auto& parameter = bindingState.parameter();
-        const int chosen = box.getSelectedItemIndex() + (legacy != nullptr ? 1 : 0);
+        const int chosen = box.getSelectedItemIndex();
         bindingState.beginEdit(*lastFrame);
         bindingState.setNormalised(parameter.convertTo0to1(static_cast<float>(chosen)));
         bindingState.endEdit();
@@ -498,16 +498,6 @@ Menu::Menu(juce::AudioProcessorValueTreeState& parameters, const char* parameter
         linkButton->onClick = [this] { toggleLink(); };
         addAndMakeVisible(*linkButton);
     }
-}
-
-void Menu::extend(juce::RangedAudioParameter& older, int offset)
-{
-    legacy = &older;
-    legacyOffset = offset;
-    box.clear(juce::dontSendNotification);
-    if (auto* choice = dynamic_cast<juce::AudioParameterChoice*>(&bindingState.parameter()))
-        for (int i = 1; i < choice->choices.size(); ++i)
-            box.addItem(choice->choices[i], i);
 }
 
 void Menu::toggleLink()
@@ -530,9 +520,6 @@ void Menu::refresh(const Frame& frame)
         linkButton->setVisible(bindingState.drivers() != 0);
     auto index =
         juce::roundToInt(bindingState.parameter().convertFrom0to1(bindingState.shownNormalised(frame)));
-    if (legacy != nullptr)
-        index = index > 0 ? index - 1
-                          : juce::roundToInt(legacy->convertFrom0to1(legacy->getValue())) + legacyOffset;
     if (index != box.getSelectedItemIndex())
     {
         const juce::ScopedValueSetter<bool> guard(updating, true);

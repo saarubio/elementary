@@ -1,9 +1,26 @@
 # DAW compatibility rules
 
-Elementary is always Cubase (and any VST3/AU host) compatible. Every change is
-checked against this list before it is merged. From v1.0 every rule marked
-**frozen** binds the stable flavour: a project saved with v1.0 opens and sounds
-the same in every later version.
+Elementary is always Cubase (and any VST3/AU host) compatible: it loads, plays, automates and
+saves like any plugin. Every change is checked against this list before it is merged.
+
+## 0. Until v2.0: no backward compatibility (Saar, 2026-12-14)
+
+"Never make an effort for backwards compatibility in these stages." Until v2.0:
+
+- Parameter IDs, ranges, defaults and menu lists may change freely. No "Classic" parameters
+  that keep an older behaviour, no migrations (`StateSerializer` loads a state as it is).
+- A project or preset saved by an earlier version may load differently (a removed parameter's
+  automation lane stops acting; a menu whose list changed shows another item).
+- Section 1 (identity) still binds: changing it would make Cubase lose the plugin.
+- The rules marked **frozen** below bind again from v2.0. The per-version notes under them are
+  the history of how each was handled before this decision.
+- v1.5.2 removed every compatibility layer: the Classic unison and `oscN.unison`, Send
+  (`fx.space.mix`; delay and reverb Mix are always dry/wet), the Classic trance gate
+  (`gate.mode`, `gate.attack`, `gate.release`), `lfoN.syncRate` and `fx.delay.syncTime` (the LFO
+  Rate and Delay Time menus hold the full lists: 16 bars to 1/32, 1/32 to 1/1), the retired
+  `lfoN.depth` and `lfoN.target`, and schemas 1 to 4 with their migrations (schema 5). EQ Mode
+  (Tone, Isolator) and Chorus Mode (Chorus, Ensemble) stay: both items of each are sounds, not
+  compatibility. Defaults are now the new-sound values (Isolator EQ, 1 unison voice).
 
 ## 1. Identity (frozen)
 
@@ -12,7 +29,7 @@ The stable plugin's manufacturer code (`Saar`), plugin code (`Elm1`), bundle id
 stores them in every project; changing any of them makes saved tracks lose the
 plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable one.
 
-## 2. Parameters (frozen)
+## 2. Parameters (frozen from v2.0)
 
 - All IDs live in `source/core/ParameterIds.h`.
 - Never rename or remove an ID. Never change its range, skew or default.
@@ -35,8 +52,8 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
 
 - State is saved by `getStateInformation` as XML wrapped with a schema number
   and the plugin version (`source/core/StateSerializer.*`).
-- Bump `currentSchemaVersion` whenever the saved layout changes, and add a
-  migration step. Migration steps are never edited once released.
+- From v2.0: bump `currentSchemaVersion` whenever the saved layout changes, and add a
+  migration step. Migration steps are never edited once released. Before v2.0 there are none.
 - A project saved by a newer Elementary still loads in an older one: unknown
   parts are ignored.
 - The window size (v1.0) is saved as the `ui.scale` property of the parameter

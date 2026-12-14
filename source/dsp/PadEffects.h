@@ -10,8 +10,8 @@
 
 // v1.5 (Pad): the units of the divine-pad recipe (design doc, "v1.5 Pad: the divine-pad recipe").
 // Each runs once on the mix, after the voices, so a chord of eight notes costs no more than one.
-// Each is a true bypass at its default (Low cut 0 Hz, Vowel Mix 0, Chorus mode Classic), so every
-// older project sounds exactly as it did. Allocation-free after prepare().
+// Each is a true bypass when off (Low cut 0 Hz, Vowel Mix 0, Chorus mode Chorus). Allocation-free
+// after prepare().
 
 namespace elementary::dsp
 {

@@ -2,6 +2,30 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.5.2 (cleanup: no backward compatibility before v2.0)
+
+Saar (2026-12-14): "never make an effort for backwards compatibility in these stages", and remove
+the "Classic" patches. v1.5.1 was tagged final on its rc.1 code first ("everything so far is
+tested").
+
+- **Removed:** every layer that kept older projects sounding as they did:
+  - the Classic unison engine and `osc1.unison` / `osc2.unison`. The Unison knob is 1 to 10 voices,
+    as it already was for new sounds; the oscillator display shows that count;
+  - Send for delay and reverb (`fx.space.mix`, the "Mix as" menu). Mix is always dry/wet, delay
+    into reverb;
+  - the Classic trance gate (`gate.mode`, `gate.attack`, `gate.release`, the ADSR/Classic buttons
+    and Classic's sliders). The gate is the ADSR gate with ties;
+  - `lfoN.syncRate` and `fx.delay.syncTime`. The LFO Rate menu itself now runs from 16 bars to
+    1/32, and Delay Time from 1/32 to 1/1;
+  - the retired `lfoN.depth` / `lfoN.target` and every state migration (schema 5).
+- **Renamed:** EQ Mode "Classic" is now "Tone" and Chorus Mode "Classic" is now "Chorus". Both
+  modes of each are real sounds, so they stay.
+- **Defaults** are the new-sound values: EQ Isolator, 1 unison voice.
+- **Older projects and presets:** saved LFO rates and delay times now point two (LFO) or one
+  (delay) items earlier in the longer lists, and removed parameters' automation stops acting.
+  Re-pick them where it matters.
+- Docs: DAW_COMPATIBILITY.md section 0 (the rule until v2.0).
+
 ## v1.5.1-rc.1 (the gate's envelope like the rest, longer LFOs, wider delay)
 
 - **The trance gate's ADSR is drawn like every other envelope:** the draggable graph (drag the

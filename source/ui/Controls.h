@@ -179,15 +179,8 @@ public:
 
     static constexpr int synthHeight = 64;
 
-    // v1.5.1: a menu with a longer list behind an older, shorter one (lfoN.syncRate behind
-    // lfoN.rate): it shows the full list without the new menu's item 0 ("Classic"), where Classic
-    // shows the old menu's choice (old item + offset); choosing writes the new menu.
-    void extend(juce::RangedAudioParameter& older, int offset);
-
 private:
     void toggleLink();
-    juce::RangedAudioParameter* legacy = nullptr;
-    int legacyOffset = 0;
 
     ParameterBinding bindingState;
     juce::String name;

@@ -19,8 +19,7 @@ struct OscillatorSettings
     int semitones = 0;
     float fineCents = 0.0f;
     float level = 0.0f;
-    int unison = 1;
-    int voices = 0; // v1.3: 0 = Classic unison (unison decides), 1..10 = Smooth with that many
+    int voices = 1; // unison voices, 1..10 (Supersaw: always seven)
     float detuneCents = 15.0f;
     float width = 0.6f;
     bool resetPhase = true;   // v0.9: every note starts at `phase`; off = free-running, like analog
@@ -66,10 +65,9 @@ struct GateSettings
     bool on = false;
     int steps = 16;
     double rateBeats = 0.25;
-    float depth = 1.0f, attack = 0.08f, release = 0.3f, swing = 0.0f, mix = 1.0f;
+    float depth = 1.0f, swing = 0.0f, mix = 1.0f;
     std::array<std::uint8_t, 64> levels{}; // 0 off, 1 half, 2 full
-    // v1.5.0-rc.2: ADSR mode (Classic = the v0.4 gate). Bit k set: step k continues step k-1.
-    choices::GateMode mode = choices::GateMode::classic;
+    // An ADSR per step that plays. Bit k of ties set: step k continues step k-1.
     float envAttackMs = 3.0f, envDecayMs = 200.0f, envSustain = 1.0f, envReleaseMs = 40.0f;
     std::uint64_t ties = 0;
 };
@@ -131,16 +129,15 @@ struct EngineSettings
     choices::DistType distType = choices::DistType::hardClip; // v1.2.0-rc.4
     float distDrive = 0.4f, distTone = 0.5f, distMix = 0.0f;  // mix 0 = bypass
     float chorusRateHz = 0.6f, chorusDepth = 0.4f, chorusMix = 0.0f;
-    choices::ChorusMode chorusMode = choices::ChorusMode::classic; // v1.5
-    float vowelPosition = 0.5f, vowelMix = 0.0f;                   // v1.5: mix 0 = off
-    float reverbShimmer = 0.0f;                                    // v1.5: 0 = off
-    float lowCutHz = 0.0f;                                         // v1.5: 0 = off
+    choices::ChorusMode chorusMode = choices::ChorusMode::chorus; // v1.5
+    float vowelPosition = 0.5f, vowelMix = 0.0f;                  // v1.5: mix 0 = off
+    float reverbShimmer = 0.0f;                                   // v1.5: 0 = off
+    float lowCutHz = 0.0f;                                        // v1.5: 0 = off
     double delayBeats = 0.75;
     float delayFeedback = 0.35f, delayMix = 0.0f;
     float reverbSize = 0.6f, reverbDamping = 0.4f, reverbPreDelayMs = 20.0f, reverbMix = 0.0f;
     float eqLowDb = 0.0f, eqMidDb = 0.0f, eqHighDb = 0.0f;
-    choices::EqMode eqMode = choices::EqMode::classic;    // v1.2.0-rc.3
-    choices::SpaceMix spaceMix = choices::SpaceMix::send; // v1.3.2
+    choices::EqMode eqMode = choices::EqMode::isolator; // v1.2.0-rc.3
     bool delayPingPong = true;
     float spaceDuck = 0.3f;
     float mobileAmount = 0.0f;

@@ -152,7 +152,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.addInt(ids::osc1Semi, "Osc 1 Semi", -12, 12, 0);
     b.addFloat(ids::osc1Fine, "Osc 1 Fine", Range(-100.0f, 100.0f), 0.0f, formatCents);
     b.addFloat(ids::osc1Level, "Osc 1 Level", Range(0.0f, 1.0f), 0.8f, formatPercent);
-    b.addInt(ids::osc1Unison, "Osc 1 Unison", 1, 7, 1);
     b.addFloat(ids::osc1Detune, "Osc 1 Detune", Range(0.0f, 100.0f), 15.0f, formatCents);
     b.addFloat(ids::osc1Width, "Osc 1 Width", Range(0.0f, 1.0f), 0.6f, formatPercent);
 
@@ -191,18 +190,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.addInt(ids::voiceBendRange, "Bend Range", 0, 24, 2);
 
     const LfoShape defaultShapes[ids::numLfos] = {LfoShape::sine, LfoShape::sawDown, LfoShape::triangle};
-    const int defaultRates[ids::numLfos] = {2, 10, 0}; // 1 bar, 1/16, 4 bars
-    const LfoTarget defaultTargets[ids::numLfos] = {LfoTarget::cutoff, LfoTarget::volume, LfoTarget::width};
+    const int defaultRates[ids::numLfos] = {4, 12, 2}; // 1 bar, 1/16, 4 bars
     const char* lfoNames[ids::numLfos] = {"LFO 1", "LFO 2", "LFO 3"};
     for (int i = 0; i < ids::numLfos; ++i)
     {
         const juce::String name(lfoNames[i]);
         b.addChoice(ids::lfoShape[i], name + " Shape", lfoShapeNames, static_cast<int>(defaultShapes[i]));
         b.addChoice(ids::lfoRate[i], name + " Rate", namesOf(choices::lfoRates), defaultRates[i]);
-        // Retired in v1.1 (moved into routes on load); kept so the parameter list never changes.
-        b.addFloat(ids::lfoDepth[i], name + " Depth (unused)", Range(0.0f, 1.0f), 0.0f, formatPercent);
-        b.addChoice(ids::lfoTarget[i], name + " Target (unused)", lfoTargetNames,
-                    static_cast<int>(defaultTargets[i]));
     }
 
     b.addChoice(ids::driveType, "Drive Type", driveTypeNames, static_cast<int>(DriveType::tube));
@@ -210,7 +204,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.addFloat(ids::chorusRate, "Chorus Rate", skewedRange(0.05f, 5.0f, 0.8f), 0.6f, formatHertz);
     b.addFloat(ids::chorusDepth, "Chorus Depth", Range(0.0f, 1.0f), 0.4f, formatPercent);
     b.addFloat(ids::chorusMix, "Chorus Mix", Range(0.0f, 1.0f), 0.0f, formatPercent);
-    b.addChoice(ids::delayTime, "Delay Time", namesOf(delayTimes), 3); // 1/8.
+    b.addChoice(ids::delayTime, "Delay Time", namesOf(delayTimes), 4); // 1/8.
     b.addFloat(ids::delayFeedback, "Delay Feedback", Range(0.0f, 0.95f), 0.35f, formatPercent);
     b.addFloat(ids::delayMix, "Delay Mix", Range(0.0f, 1.0f), 0.0f, formatPercent);
     b.addFloat(ids::reverbSize, "Reverb Size", Range(0.0f, 1.0f), 0.6f, [](float v, int)
@@ -226,7 +220,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     // ---- v0.3: Factors, genre, Link switches, Osc 2 completed ----
     b.setVersion(ids::introducedIn_0_3);
 
-    b.addInt(ids::osc2Unison, "Osc 2 Unison", 1, 7, 1);
     b.addFloat(ids::osc2Detune, "Osc 2 Detune", Range(0.0f, 100.0f), 15.0f, formatCents);
     b.addFloat(ids::osc2Width, "Osc 2 Width", Range(0.0f, 1.0f), 0.6f, formatPercent);
 
@@ -261,20 +254,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.addChoice(ids::gateSteps, "Gate Steps", gateStepCountNames, 0);
     b.addChoice(ids::gateRate, "Gate Rate", namesOf(gateRates), 1); // 1/16
     b.addFloat(ids::gateDepth, "Gate Depth", Range(0.0f, 1.0f), 1.0f, formatPercent);
-    b.addFloat(ids::gateAttack, "Gate Attack", Range(0.0f, 1.0f), 0.0f, formatPercent);
-    b.addFloat(ids::gateRelease, "Gate Release", Range(0.0f, 1.0f), 0.35f, formatPercent);
     b.addFloat(ids::gateSwing, "Gate Swing", Range(0.0f, 1.0f), 0.0f, formatPercent);
     b.addFloat(ids::gateMix, "Gate Mix", Range(0.0f, 1.0f), 1.0f, formatPercent);
-    for (int i = 0; i < ids::numGateStepsV04; ++i) // default: the Classic preset, full on every other 16th
+    for (int i = 0; i < ids::numGateSteps; ++i) // default: full on every other 16th
         b.addChoice(ids::gateStep[i], "Gate Step " + juce::String(i + 1), gateLevelNames,
                     static_cast<int>(i % 2 == 0 ? GateLevel::full : GateLevel::off));
 
     // ---- v0.6: 64 gate steps, delay and reverb rebuilt ----
     b.setVersion(ids::introducedIn_0_6);
 
-    for (int i = ids::numGateStepsV04; i < ids::numGateSteps; ++i)
-        b.addChoice(ids::gateStep[i], "Gate Step " + juce::String(i + 1), gateLevelNames,
-                    static_cast<int>(i % 2 == 0 ? GateLevel::full : GateLevel::off));
     b.addBool(ids::delayPingPong, "Delay Ping-Pong", true);
     b.addFloat(ids::spaceDuck, "Space Duck", Range(0.0f, 1.0f), 0.3f, formatPercent);
 
@@ -313,8 +301,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     // ---- v0.11: filter envelope curve, LFO polarity ----
     b.setVersion(ids::introducedIn_0_11);
     b.addFloat(ids::filterEnvCurve, "Filter Curve", Range(0.0f, 1.0f), 0.4f, formatPercent);
-    // From v1.1 a new LFO swings one way from the knob (Saar: depth always starts from the knob);
-    // older projects keep what they had, pinned by migration step 3.
+    // A new LFO swings one way from the knob (Saar: depth always starts from the knob).
     for (int i = 0; i < ids::numLfos; ++i)
         b.addBool(ids::lfoUnipolar[i], "LFO " + juce::String(i + 1) + " Unipolar", true);
 
@@ -340,7 +327,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                  static_cast<int>(type), typeName);
     }
     b.addChoice(ids::lfo4Shape, "LFO 4 Shape", lfoShapeNames, static_cast<int>(LfoShape::sine));
-    b.addChoice(ids::lfo4Rate, "LFO 4 Rate", namesOf(choices::lfoRates), 2);
+    b.addChoice(ids::lfo4Rate, "LFO 4 Rate", namesOf(choices::lfoRates), 4); // 1 bar
     b.addBool(ids::lfo4Retrigger, "LFO 4 Retrigger", false);
     b.addFloat(ids::lfo4Phase, "LFO 4 Phase", Range(0.0f, 360.0f, 1.0f), 0.0f, degrees);
     b.addBool(ids::lfo4Unipolar, "LFO 4 Unipolar", true);
@@ -378,7 +365,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.addBool(factors::linkIdFor(factors::Linkable::delayMix), "Delay Mix Linked", true);
     b.addFloat(ids::driveBoost, "Drive Boost", Range(0.0f, 1.0f), 0.0f, formatPercent);
     b.addBool(factors::linkIdFor(factors::Linkable::driveBoost), "Drive Boost Linked", true);
-    b.addChoice(ids::eqMode, "EQ Mode", eqModeNames, static_cast<int>(EqMode::classic));
+    b.addChoice(ids::eqMode, "EQ Mode", eqModeNames, static_cast<int>(EqMode::isolator));
     b.addChoice(ids::distType, "Distortion Type", distTypeNames, static_cast<int>(DistType::hardClip));
     b.addFloat(ids::distDrive, "Distortion Drive", Range(0.0f, 1.0f), 0.4f,
                [](float v, int) { return "+" + juce::String(juce::roundToInt(40.0f * v)) + " dB"; });
@@ -389,13 +376,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 
     // ---- v1.3: Smooth unison ----
     b.setVersion(ids::introducedIn_1_3);
-    auto voicesText = [](int v, int) { return v == 0 ? juce::String("Classic") : juce::String(v); };
-    b.addInt(ids::osc1Voices, "Osc 1 Voices", 0, 10, 0, voicesText);
-    b.addInt(ids::osc2Voices, "Osc 2 Voices", 0, 10, 0, voicesText);
-
-    // ---- v1.3.2: delay and reverb Mix as a dry/wet blend ----
-    b.setVersion(ids::introducedIn_1_3_2);
-    b.addChoice(ids::spaceMix, "Space Mix Mode", spaceMixNames, static_cast<int>(SpaceMix::send));
+    b.addInt(ids::osc1Voices, "Osc 1 Voices", 1, 10, 1);
+    b.addInt(ids::osc2Voices, "Osc 2 Voices", 1, 10, 1);
 
     // ---- v1.4: Lead (vibrato, and the Link switches of the knobs Lead's Factors drive) ----
     b.setVersion(ids::introducedIn_1_4);
@@ -417,7 +399,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 
     // ---- v1.5: Pad (the divine-pad units, and the Link switches of the knobs Pad's Factors drive) ----
     b.setVersion(ids::introducedIn_1_5);
-    b.addChoice(ids::chorusMode, "Chorus Mode", chorusModeNames, static_cast<int>(ChorusMode::classic));
+    b.addChoice(ids::chorusMode, "Chorus Mode", chorusModeNames, static_cast<int>(ChorusMode::chorus));
     b.addFloat(ids::vowelPosition, "Vowel", Range(0.0f, 1.0f), 0.5f,
                [](float v, int) { return choices::vowelName(v); });
     b.addFloat(ids::vowelMix, "Vowel Mix", Range(0.0f, 1.0f), 0.0f, formatPercent);
@@ -430,7 +412,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         b.addBool(factors::linkIdFor(linkable), juce::String(factors::parameterIdFor(linkable)) + " Linked",
                   true);
     b.addChoice(ids::padSweepLength, "Pad Movement Cycle", sweepLengthNames, 2); // rc.2: 4 bars
-    b.addChoice(ids::gateMode, "Gate Mode", gateModeNames, static_cast<int>(GateMode::classic));
     b.addFloat(ids::gateEnvAttack, "Gate Env Attack", skewedRange(1.0f, 2000.0f, 60.0f), 3.0f,
                formatMilliseconds);
     b.addFloat(ids::gateEnvDecay, "Gate Env Decay", skewedRange(1.0f, 5000.0f, 300.0f), 200.0f,
@@ -440,13 +421,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                formatMilliseconds);
     for (int i = 0; i < ids::numGateSteps; ++i)
         b.addBool(ids::gateTie[i], "Gate Tie " + juce::String(i + 1), false);
-
-    // ---- v1.5.1: 8- and 16-bar LFOs, 1/32 and 1/1 delays (0 = Classic: the old menu decides) ----
-    b.setVersion(ids::introducedIn_1_5_1);
-    for (int i = 0; i < ids::numModSlots; ++i)
-        b.addChoice(ids::lfoSyncRate[i], "LFO " + juce::String(i + 1) + " Sync Rate",
-                    namesOf(lfoRatesFull, "Classic"), 0);
-    b.addChoice(ids::delaySyncTime, "Delay Sync Time", namesOf(delayTimesFull, "Classic"), 0);
 
     return b.take();
 }
