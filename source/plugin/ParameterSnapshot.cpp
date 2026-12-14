@@ -51,12 +51,12 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     sustain = get(ids::shapeSustain);
     release = get(ids::shapeRelease);
 
-    osc1 = {get(ids::osc1Wave),       get(ids::osc1Octave), get(ids::osc1Semi),        get(ids::osc1Fine),
-            get(ids::osc1Level),      get(ids::osc1Unison), get(ids::osc1Detune),      get(ids::osc1Width),
-            get(ids::osc1PhaseReset), get(ids::osc1Phase),  get(ids::osc1PhaseRandom), get(ids::osc1Voices)};
-    osc2 = {get(ids::osc2Wave),       get(ids::osc2Octave), get(ids::osc2Semi),        get(ids::osc2Fine),
-            get(ids::osc2Level),      get(ids::osc2Unison), get(ids::osc2Detune),      get(ids::osc2Width),
-            get(ids::osc2PhaseReset), get(ids::osc2Phase),  get(ids::osc2PhaseRandom), get(ids::osc2Voices)};
+    osc1 = {get(ids::osc1Wave),  get(ids::osc1Octave),      get(ids::osc1Semi),  get(ids::osc1Fine),
+            get(ids::osc1Level), get(ids::osc1Detune),      get(ids::osc1Width), get(ids::osc1PhaseReset),
+            get(ids::osc1Phase), get(ids::osc1PhaseRandom), get(ids::osc1Voices)};
+    osc2 = {get(ids::osc2Wave),  get(ids::osc2Octave),      get(ids::osc2Semi),  get(ids::osc2Fine),
+            get(ids::osc2Level), get(ids::osc2Detune),      get(ids::osc2Width), get(ids::osc2PhaseReset),
+            get(ids::osc2Phase), get(ids::osc2PhaseRandom), get(ids::osc2Voices)};
 
     subWave = get(ids::subWave);
     subOctave = get(ids::subOctave);
@@ -98,8 +98,7 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
                                               get(ids::modEnvelopeDecay[i]),
                                               get(ids::modEnvelopeSustain[i]),
                                               get(ids::modEnvelopeRelease[i]),
-                                              get(ids::modBypass[i]),
-                                              get(ids::lfoSyncRate[i])};
+                                              get(ids::modBypass[i])};
     for (int i = 0; i < modulation::numRoutes; ++i)
         routes[static_cast<size_t>(i)] = {get(ids::routeSource[i]), get(ids::routeTarget[i]),
                                           get(ids::routeDepth[i]), get(ids::routeSmooth[i])};
@@ -120,7 +119,6 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     reverbShimmer = get(ids::reverbShimmer);
     lowCut = get(ids::lowCut);
     padSweepLength = get(ids::padSweepLength);
-    gateMode = get(ids::gateMode);
     gateEnvAttack = get(ids::gateEnvAttack);
     gateEnvDecay = get(ids::gateEnvDecay);
     gateEnvSustain = get(ids::gateEnvSustain);
@@ -128,7 +126,6 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     for (size_t i = 0; i < gateTies.size(); ++i)
         gateTies[i] = get(ids::gateTie[i]);
     delayTime = get(ids::delayTime);
-    delaySyncTime = get(ids::delaySyncTime);
     delayFeedback = get(ids::delayFeedback);
     delayMix = get(ids::delayMix);
     reverbSize = get(ids::reverbSize);
@@ -137,7 +134,6 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     reverbMix = get(ids::reverbMix);
     eqLow = get(ids::eqLow);
     eqMode = get(ids::eqMode);
-    spaceMix = get(ids::spaceMix);
     eqMid = get(ids::eqMid);
     eqHigh = get(ids::eqHigh);
     mobile = get(ids::mobileAmount);
@@ -158,8 +154,6 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     gateSteps = get(ids::gateSteps);
     gateRate = get(ids::gateRate);
     gateDepth = get(ids::gateDepth);
-    gateAttack = get(ids::gateAttack);
-    gateRelease = get(ids::gateRelease);
     gateSwing = get(ids::gateSwing);
     gateMix = get(ids::gateMix);
     for (size_t i = 0; i < gateLevels.size(); ++i)
@@ -214,7 +208,6 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) con
         o.semitones = asInt(v.semi);
         o.fineCents = asFloat(v.fine);
         o.level = asFloat(v.level);
-        o.unison = asInt(v.unison);
         o.voices = asInt(v.voices);
         o.detuneCents = asFloat(v.detune);
         o.width = asFloat(v.width);
@@ -261,10 +254,7 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) con
         auto& m = s.modulators[i];
         m.type = asEnum<modulation::Type>(v.type);
         m.lfo.shape = asEnum<LfoShape>(v.shape);
-        // v1.5.1: the full menu (8 and 16 bars) once chosen; Classic follows the old one.
-        const int sync = juce::jlimit(0, static_cast<int>(lfoRatesFull.size()), asInt(v.syncRate));
-        m.lfo.beats =
-            sync > 0 ? lfoRatesFull[static_cast<size_t>(sync - 1)].beats : beatsFor(lfoRates, v.rate);
+        m.lfo.beats = beatsFor(lfoRates, v.rate);
         m.lfo.retrigger = asFloat(v.retrigger) >= 0.5f;
         m.lfo.phase = asFloat(v.phase) / 360.0f;
         m.lfo.unipolar = asFloat(v.unipolar) >= 0.5f;
@@ -303,9 +293,7 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) con
     s.vowelMix = asFloat(vowelMix);
     s.reverbShimmer = asFloat(reverbShimmer);
     s.lowCutHz = asFloat(lowCut);
-    const int delaySync = juce::jlimit(0, static_cast<int>(delayTimesFull.size()), asInt(delaySyncTime));
-    s.delayBeats = delaySync > 0 ? delayTimesFull[static_cast<size_t>(delaySync - 1)].beats
-                                 : beatsFor(delayTimes, delayTime); // v1.5.1
+    s.delayBeats = beatsFor(delayTimes, delayTime);
     s.delayFeedback = asFloat(delayFeedback);
     s.delayMix = asFloat(delayMix);
     s.reverbSize = asFloat(reverbSize);
@@ -314,7 +302,6 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) con
     s.reverbMix = asFloat(reverbMix);
     s.eqLowDb = asFloat(eqLow);
     s.eqMode = asEnum<EqMode>(eqMode);
-    s.spaceMix = asEnum<SpaceMix>(spaceMix);
     s.eqMidDb = asFloat(eqMid);
     s.eqHighDb = asFloat(eqHigh);
     s.mobileAmount = asFloat(mobile);
@@ -335,13 +322,10 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) con
     s.gate.steps = 16 << juce::jlimit(0, 2, asInt(gateSteps)); // 16, 32 or 64
     s.gate.rateBeats = beatsFor(gateRates, gateRate);
     s.gate.depth = asFloat(gateDepth);
-    s.gate.attack = asFloat(gateAttack);
-    s.gate.release = asFloat(gateRelease);
     s.gate.swing = asFloat(gateSwing);
     s.gate.mix = asFloat(gateMix);
     for (size_t i = 0; i < gateLevels.size(); ++i)
         s.gate.levels[i] = static_cast<std::uint8_t>(juce::jlimit(0, 2, asInt(gateLevels[i])));
-    s.gate.mode = asEnum<GateMode>(gateMode);
     s.gate.envAttackMs = asFloat(gateEnvAttack);
     s.gate.envDecayMs = asFloat(gateEnvDecay);
     s.gate.envSustain = asFloat(gateEnvSustain);
@@ -404,10 +388,8 @@ void ParameterSnapshot::applyFactors(dsp::EngineSettings& s, double bpm, double 
     if (isFactorDriven(Linkable::voiceMode))
         s.voiceMode = static_cast<choices::VoiceMode>(juce::roundToInt(derived[Linkable::voiceMode]));
 
-    // With every link off the Factors do nothing at all: fully manual, and a project
-    // from before v0.3 (migrated with its links off) sounds exactly as it did.
-    // v1.4 fix: only links the element's Factors actually drive count. Link switches added later
-    // default to on, so counting every switch made such a project trimmed again (since v1.2).
+    // With every link off the Factors do nothing at all: fully manual. Only links the element's
+    // Factors actually drive count.
     bool anyLinked = false;
     for (int i = 0; i < factors::numLinkables; ++i)
         anyLinked = anyLinked || isFactorDriven(factors::linkableAt(i));

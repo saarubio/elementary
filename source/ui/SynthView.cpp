@@ -165,14 +165,13 @@ std::vector<ColumnSpec> columnTable()
             {{chorusMode, "Mode", menu}, {chorusRate, "Rate"}, {chorusDepth, "Depth"}, {chorusMix, "Mix"}},
             true}},
           {{"Delay",
-            {{delaySyncTime, "Time", menu}, {delayFeedback, "Fdbk"}, {delayMix, "Mix"}, {spaceDuck, "Duck"}},
+            {{delayTime, "Time", menu}, {delayFeedback, "Fdbk"}, {delayMix, "Mix"}, {spaceDuck, "Duck"}},
             true,
             delayPingPong,
             "PING",
             "Ping-pong: repeats alternate left and right"}},
           {{"Reverb",
-            {{spaceMix, "Mix as", menu},
-             {reverbSize, "Size"},
+            {{reverbSize, "Size"},
              {reverbDamping, "Damp"},
              {reverbPreDelay, "Pre-dly"},
              {reverbShimmer, "Shimmer"},
@@ -328,9 +327,6 @@ SynthView::SynthView(juce::AudioProcessorValueTreeState& parameters)
                     if (juce::String(cellSpec.id) == ids::lowMono)
                         cell.knob->setTooltip(
                             "Everything below this is mono: a solid sub on any system. 0 = off");
-                    if (juce::String(cellSpec.id) == ids::delaySyncTime) // v1.5.1: 1/32 to 1/1
-                        cell.menu->extend(*parameters.getParameter(ids::delayTime),
-                                          choices::delayTimesFullOffset);
                     if (juce::String(cellSpec.id) == ids::lowCut)
                         cell.knob->setTooltip("A high-pass on the whole sound, so a pad stays out of the "
                                               "kick and the bass. 0 = off");
@@ -400,19 +396,13 @@ void SynthView::refresh(const Frame& frame, bool animate)
         refreshColumn(*column);
 
     // Supersaw is always seven voices: the Unison count does not apply.
-    // v1.3: the knob sets the Smooth unison's voices. Classic (an older project's unison) stays
-    // until it is turned; a Smooth Supersaw always has seven.
     auto updateUnison = [](Knob* knob, const dsp::OscillatorSettings& osc)
     {
         if (knob == nullptr)
             return;
-        const bool classic = osc.voices == 0;
-        const bool applies = osc.wave != choices::OscWave::supersaw || classic;
+        const bool applies = osc.wave != choices::OscWave::supersaw;
         const juce::String tip = !applies ? "Supersaw always uses 7 voices"
-                                 : classic
-                                     ? "Classic unison from an older project (" + juce::String(osc.unison) +
-                                           " voices). Turn it to use the smoother unison, 1 to 10 voices"
-                                     : "Voices: 1 to 10, unevenly spread for a smooth, tight stack";
+                                          : "Voices: 1 to 10, unevenly spread for a smooth, tight stack";
         if (knob->isEnabled() != applies)
         {
             knob->setEnabled(applies);

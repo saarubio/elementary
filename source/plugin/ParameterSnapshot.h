@@ -33,12 +33,11 @@ private:
 
     struct OscillatorValues
     {
-        Value wave, octave, semi, fine, level, unison, detune, width, phaseReset, phase, phaseRandom, voices;
+        Value wave, octave, semi, fine, level, detune, width, phaseReset, phase, phaseRandom, voices;
     };
     struct ModulatorValues
     {
         Value type, shape, rate, retrigger, phase, unipolar, attack, decay, sustain, release, bypass;
-        Value syncRate; // v1.5.1, 0 = Classic
     };
     struct RouteValues
     {
@@ -58,19 +57,17 @@ private:
     Value driveBoost;
     Value distType, distDrive, distTone, distMix; // v1.2.0-rc.4
     Value driveType, driveAmount, chorusRate, chorusDepth, chorusMix, delayTime, delayFeedback, delayMix;
-    Value reverbSize, reverbDamping, reverbPreDelay, reverbMix, eqLow, eqMid, eqHigh, eqMode, spaceMix,
-        mobile;
+    Value reverbSize, reverbDamping, reverbPreDelay, reverbMix, eqLow, eqMid, eqHigh, eqMode, mobile;
     Value element, genre;
     std::array<Value, factors::numFactors> factorValues;
     std::array<Value, factors::numLinkables> linkValues;
     Value playPattern, playLatch, playLength, playSwing, duck;
-    Value gateOn, gateSteps, gateRate, gateDepth, gateAttack, gateRelease, gateSwing, gateMix;
+    Value gateOn, gateSteps, gateRate, gateDepth, gateSwing, gateMix;
     std::array<Value, 64> gateLevels;
     Value delayPingPong, spaceDuck, arpOctaves, lowMono, duckOffset, filterCurve;
-    Value chorusMode, vowelPosition, vowelMix, reverbShimmer, lowCut;                            // v1.5
-    Value padSweepLength, gateMode, gateEnvAttack, gateEnvDecay, gateEnvSustain, gateEnvRelease; // rc.2
+    Value chorusMode, vowelPosition, vowelMix, reverbShimmer, lowCut;                  // v1.5
+    Value padSweepLength, gateEnvAttack, gateEnvDecay, gateEnvSustain, gateEnvRelease; // rc.2
     std::array<Value, 64> gateTies;
-    Value delaySyncTime; // v1.5.1
 };
 
 } // namespace elementary

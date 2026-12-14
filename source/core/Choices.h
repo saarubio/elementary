@@ -5,8 +5,8 @@
 #include <array>
 #include <cmath>
 
-// Menu parameters: the enum order IS the saved value, so items are only ever
-// appended at the end (see docs/DAW_COMPATIBILITY.md).
+// Menu parameters: the enum order is the saved value. Until v2.0 lists may change freely (see
+// docs/DAW_COMPATIBILITY.md); from v2.0 they only ever grow at the end.
 
 namespace elementary::choices
 {
@@ -75,23 +75,15 @@ enum class LfoShape
 };
 inline const juce::StringArray lfoShapeNames{"Sine", "Triangle", "Saw up", "Saw down", "Square", "S&H"};
 
-enum class LfoTarget
-{
-    cutoff,
-    pitch,
-    oscMix,
-    width,
-    volume
-};
-inline const juce::StringArray lfoTargetNames{"Cutoff", "Pitch", "Osc mix", "Width", "Volume"};
-
 struct TempoDivision
 {
     const char* name;
     double beats; // length in quarter notes
 };
 
-inline constexpr std::array<TempoDivision, 13> lfoRates{{{"4 bars", 16.0},
+inline constexpr std::array<TempoDivision, 15> lfoRates{{{"16 bars", 64.0},
+                                                         {"8 bars", 32.0},
+                                                         {"4 bars", 16.0},
                                                          {"2 bars", 8.0},
                                                          {"1 bar", 4.0},
                                                          {"1/2", 2.0},
@@ -105,43 +97,15 @@ inline constexpr std::array<TempoDivision, 13> lfoRates{{{"4 bars", 16.0},
                                                          {"1/16T", 1.0 / 6.0},
                                                          {"1/32", 0.125}}};
 
-// v1.5.1: the full lists behind lfoN.syncRate and fx.delay.syncTime (item 0 of those menus is
-// "Classic", then these). The old lists sit inside them: old item i is full item i + 2 (LFO), i + 1
-// (delay).
-inline constexpr std::array<TempoDivision, 15> lfoRatesFull{{{"16 bars", 64.0},
-                                                             {"8 bars", 32.0},
-                                                             {"4 bars", 16.0},
-                                                             {"2 bars", 8.0},
-                                                             {"1 bar", 4.0},
-                                                             {"1/2", 2.0},
-                                                             {"1/4.", 1.5},
-                                                             {"1/4", 1.0},
-                                                             {"1/4T", 2.0 / 3.0},
-                                                             {"1/8.", 0.75},
-                                                             {"1/8", 0.5},
-                                                             {"1/8T", 1.0 / 3.0},
-                                                             {"1/16", 0.25},
-                                                             {"1/16T", 1.0 / 6.0},
-                                                             {"1/32", 0.125}}};
-inline constexpr int lfoRatesFullOffset = 2;
-inline constexpr std::array<TempoDivision, 9> delayTimesFull{{{"1/32", 0.125},
-                                                              {"1/16", 0.25},
-                                                              {"1/8T", 1.0 / 3.0},
-                                                              {"1/8", 0.5},
-                                                              {"1/8.", 0.75},
-                                                              {"1/4", 1.0},
-                                                              {"1/4.", 1.5},
-                                                              {"1/2", 2.0},
-                                                              {"1/1", 4.0}}};
-inline constexpr int delayTimesFullOffset = 1;
-
-inline constexpr std::array<TempoDivision, 7> delayTimes{{{"1/16", 0.25},
+inline constexpr std::array<TempoDivision, 9> delayTimes{{{"1/32", 0.125},
+                                                          {"1/16", 0.25},
                                                           {"1/8T", 1.0 / 3.0},
                                                           {"1/8", 0.5},
                                                           {"1/8.", 0.75},
                                                           {"1/4", 1.0},
                                                           {"1/4.", 1.5},
-                                                          {"1/2", 2.0}}};
+                                                          {"1/2", 2.0},
+                                                          {"1/1", 4.0}}};
 
 enum class DriveType
 {
@@ -151,40 +115,27 @@ enum class DriveType
 };
 inline const juce::StringArray driveTypeNames{"Tube", "Tape", "Fold"};
 
+// Tone: three overlapping bands (low shelf, bell, high shelf). Isolator: three bands that split the
+// sound with no gaps; a band fully down is silent, DJ style.
 enum class EqMode
 {
-    classic,
+    tone,
     isolator
 };
-inline const juce::StringArray eqModeNames{"Classic", "Isolator"}; // append only
+inline const juce::StringArray eqModeNames{"Tone", "Isolator"};
 
-// v1.3.2: how delay and reverb Mix work. Send (every older project): the dry stays at full level
-// and Mix adds the effect. Blend: a dry/wet crossfade as in most synths, delay into reverb.
-enum class SpaceMix
-{
-    send,
-    blend
-};
-inline const juce::StringArray spaceMixNames{"Send", "Blend"}; // append only
-
-// v1.5: the chorus's character. Classic (every older project): the chorus as before. Ensemble:
-// the string machine's three-line ensemble (dsp/PadEffects.h).
+// The chorus's character: Chorus (a classic two-voice chorus) or Ensemble (the string machine's
+// three-line ensemble, dsp/PadEffects.h).
 enum class ChorusMode
 {
-    classic,
+    chorus,
     ensemble
 };
-inline const juce::StringArray chorusModeNames{"Classic", "Ensemble"}; // append only
+inline const juce::StringArray chorusModeNames{"Chorus", "Ensemble"};
 
-// v1.5.0-rc.2: Pad's Movement cycle, and the trance gate's mode.
-inline const juce::StringArray sweepLengthNames{"1 bar", "2 bars", "4 bars", "8 bars"}; // append only
+// Pad's Movement cycle.
+inline const juce::StringArray sweepLengthNames{"1 bar", "2 bars", "4 bars", "8 bars"};
 inline constexpr std::array<double, 4> sweepLengthBars{1.0, 2.0, 4.0, 8.0};
-enum class GateMode
-{
-    classic,
-    adsr
-};
-inline const juce::StringArray gateModeNames{"Classic", "ADSR"}; // append only
 
 // v1.5: the Vowel knob's text: the nearest sung vowel, or the two it sits between.
 inline juce::String vowelName(float position)
@@ -198,8 +149,7 @@ inline juce::String vowelName(float position)
     return juce::String(names[below]) + "-" + names[below + 1];
 }
 
-// v1.2.0-rc.4: the Distortion unit's styles. The list is frozen once released: a choice that
-// grows moves every saved automation point (hosts store it normalised).
+// The Distortion unit's styles.
 enum class DistType
 {
     overdrive,
@@ -242,7 +192,7 @@ enum class PlayPattern
     arpPlain // v0.7
 };
 inline const juce::StringArray playPatternNames{"Off",   "SEQ A", "SEQ B", "SEQ C",
-                                                "ARP A", "ARP B", "ARP C", "ARP Plain"}; // append only
+                                                "ARP A", "ARP B", "ARP C", "ARP Plain"};
 inline const juce::StringArray arpOctaveNames{"1 oct", "2 oct", "3 oct"};
 
 enum class GateLevel
@@ -307,11 +257,9 @@ inline float reverbSeconds(float size) noexcept
 }
 
 template <size_t N>
-juce::StringArray namesOf(const std::array<TempoDivision, N>& divisions, const char* first = nullptr)
+juce::StringArray namesOf(const std::array<TempoDivision, N>& divisions)
 {
     juce::StringArray names;
-    if (first != nullptr)
-        names.add(first);
     for (const auto& division : divisions)
         names.add(division.name);
     return names;

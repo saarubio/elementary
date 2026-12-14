@@ -2,12 +2,10 @@
 
 // Every automatable parameter's ID lives here and nowhere else.
 //
-// DAW CONTRACT: Cubase stores these strings in projects and automation lanes.
-// Once a version has been used in a real track (from v1.0 on):
-//   - never rename or remove an ID,
-//   - never change its range, skew, default or (for menus) the order of its items,
-//   - only append new IDs, and new menu items at the end of a list.
-// See docs/DAW_COMPATIBILITY.md.
+// Cubase stores these strings in projects and automation lanes. Until v2.0 they may change freely
+// (Saar, 2026-12-14: no effort for backward compatibility at this stage); from v2.0 the DAW
+// contract applies: never rename or remove an ID, never change a range or a menu's order, only
+// append. See docs/DAW_COMPATIBILITY.md.
 
 namespace elementary::ids
 {
@@ -29,7 +27,6 @@ inline constexpr int introducedIn_1_3_2 = 104; // hints only need to rise
 inline constexpr int introducedIn_1_4 = 105;
 inline constexpr int introducedIn_1_4_1 = 106;
 inline constexpr int introducedIn_1_5 = 107;
-inline constexpr int introducedIn_1_5_1 = 108;
 
 // Master (v0.1)
 inline constexpr const char* masterGain = "master.gain";
@@ -49,7 +46,6 @@ inline constexpr const char* osc1Octave = "osc1.octave";
 inline constexpr const char* osc1Semi = "osc1.semi";
 inline constexpr const char* osc1Fine = "osc1.fine";
 inline constexpr const char* osc1Level = "osc1.level";
-inline constexpr const char* osc1Unison = "osc1.unison";
 inline constexpr const char* osc1Detune = "osc1.detune";
 inline constexpr const char* osc1Width = "osc1.width";
 
@@ -59,7 +55,6 @@ inline constexpr const char* osc2Octave = "osc2.octave";
 inline constexpr const char* osc2Semi = "osc2.semi";
 inline constexpr const char* osc2Fine = "osc2.fine";
 inline constexpr const char* osc2Level = "osc2.level";
-inline constexpr const char* osc2Unison = "osc2.unison"; // v0.3
 inline constexpr const char* osc2Detune = "osc2.detune"; // v0.3
 inline constexpr const char* osc2Width = "osc2.width";   // v0.3
 
@@ -97,8 +92,6 @@ inline constexpr const char* voiceBendRange = "voice.bendRange";
 inline constexpr int numLfos = 3;
 inline constexpr const char* lfoShape[numLfos] = {"lfo1.shape", "lfo2.shape", "lfo3.shape"};
 inline constexpr const char* lfoRate[numLfos] = {"lfo1.rate", "lfo2.rate", "lfo3.rate"};
-inline constexpr const char* lfoDepth[numLfos] = {"lfo1.depth", "lfo2.depth", "lfo3.depth"};
-inline constexpr const char* lfoTarget[numLfos] = {"lfo1.target", "lfo2.target", "lfo3.target"};
 
 // Effects
 inline constexpr const char* driveType = "fx.drive.type";
@@ -143,12 +136,9 @@ inline constexpr const char* gateOn = "gate.on";
 inline constexpr const char* gateSteps = "gate.steps";
 inline constexpr const char* gateRate = "gate.rate";
 inline constexpr const char* gateDepth = "gate.depth";
-inline constexpr const char* gateAttack = "gate.attack";
-inline constexpr const char* gateRelease = "gate.release";
 inline constexpr const char* gateSwing = "gate.swing";
 inline constexpr const char* gateMix = "gate.mix";
-inline constexpr int numGateSteps = 64;    // steps 33 to 64 arrived in v0.6
-inline constexpr int numGateStepsV04 = 32; // the steps v0.4 shipped with
+inline constexpr int numGateSteps = 64;
 inline constexpr const char* gateStep[numGateSteps] = {
     "gate.step.1",  "gate.step.2",  "gate.step.3",  "gate.step.4",  "gate.step.5",  "gate.step.6",
     "gate.step.7",  "gate.step.8",  "gate.step.9",  "gate.step.10", "gate.step.11", "gate.step.12",
@@ -189,7 +179,6 @@ inline constexpr const char* lfoUnipolar[numLfos] = {"lfo1.unipolar", "lfo2.unip
 
 // v1.1: modulation everywhere (core/ModRouting.h). Four modulator slots, each off, an LFO or
 // an envelope. Slots 1-3 use the LFO parameters above; slot 4 has its own. Eight routes.
-// lfoN.depth and lfoN.target are retired: old projects move them into routes on load.
 inline constexpr int numModSlots = 4;
 inline constexpr const char* modType[numModSlots] = {"mod1.type", "mod2.type", "mod3.type", "mod4.type"};
 inline constexpr const char* lfo4Shape = "lfo4.shape";
@@ -223,8 +212,7 @@ inline constexpr const char* routeSmooth[numRoutes] = {"route1.smooth", "route2.
 
 // v1.2: the drive's Boost: extra pre-gain with a mid focus, the Tube Screamer move (0 = off)
 inline constexpr const char* driveBoost = "fx.drive.boost";
-// v1.2.0-rc.3: Classic (three overlapping bands, as before) or Isolator (three bands that split
-// the sound with no gaps; a band fully down is silent, DJ style). New sounds start on Isolator.
+// v1.2.0-rc.3: Tone or Isolator (choices::EqMode).
 inline constexpr const char* eqMode = "fx.eq.mode";
 // v1.2.0-rc.4: the Distortion unit, after the Drive. Mix 0 (the default) is a true bypass.
 inline constexpr const char* distType = "fx.dist.type";
@@ -232,14 +220,9 @@ inline constexpr const char* distDrive = "fx.dist.drive";
 inline constexpr const char* distTone = "fx.dist.tone";
 inline constexpr const char* distMix = "fx.dist.mix";
 
-// v1.3: the Smooth unison. 0 = Classic (the v0.3 unison, set by oscN.unison, and the v0.6
-// Supersaw), what every project saved before v1.3 loads with; 1 to 10 = Smooth with that many
-// voices (Supersaw: always seven). The Unison knob on the Synth page moves these.
+// v1.3: the unison, 1 to 10 voices (Supersaw: always seven). The Unison knob on the Synth page.
 inline constexpr const char* osc1Voices = "osc1.voices";
 inline constexpr const char* osc2Voices = "osc2.voices";
-
-// v1.3.2: Send (default, older projects) or Blend (new sounds); see choices::SpaceMix.
-inline constexpr const char* spaceMix = "fx.space.mix";
 
 // v1.4 (Lead): delayed vibrato, per voice. It starts Delay ms into each note and fades in over
 // about half as long again, the way a singer or a lead player holds a note. Depth 0 = off.
@@ -252,22 +235,21 @@ inline constexpr const char* vibratoDelay = "voice.vibrato.delay";
 inline constexpr const char* modBypass[numModSlots] = {"mod1.bypass", "mod2.bypass", "mod3.bypass",
                                                        "mod4.bypass"};
 
-// v1.5 (Pad): the divine-pad units. Every default is a true bypass, so older projects are unchanged.
-inline constexpr const char* chorusMode = "fx.chorus.mode";       // Classic (default) or Ensemble
+// v1.5 (Pad): the divine-pad units. Each default is a true bypass.
+inline constexpr const char* chorusMode = "fx.chorus.mode";       // Chorus (default) or Ensemble
 inline constexpr const char* vowelPosition = "fx.vowel.position"; // oo, oh, ah, eh, ee (0..1)
 inline constexpr const char* vowelMix = "fx.vowel.mix";           // 0 = off
 inline constexpr const char* reverbShimmer = "fx.reverb.shimmer"; // 0 = off
 inline constexpr const char* lowCut = "fx.lowCut";                // Hz, 0 = off
 // v1.5.0-rc.2: Pad's Movement is a looping sweep; this is its cycle (1, 2, 4 or 8 bars).
 inline constexpr const char* padSweepLength = "pad.sweep.length";
-// v1.5.0-rc.2: the trance gate as an envelope (Kilohearts style). Classic (every older project):
-// the v0.4 gate. ADSR: each step that plays (or a run of tied steps) is an ADSR in milliseconds.
-inline constexpr const char* gateMode = "gate.mode";
+// v1.5.0-rc.2: the trance gate is an envelope (Kilohearts style): each step that plays (or a run
+// of tied steps) is an ADSR in milliseconds.
 inline constexpr const char* gateEnvAttack = "gate.env.attack";
 inline constexpr const char* gateEnvDecay = "gate.env.decay";
 inline constexpr const char* gateEnvSustain = "gate.env.sustain";
 inline constexpr const char* gateEnvRelease = "gate.env.release";
-// On: this step continues the one before it (no new attack). ADSR mode only.
+// On: this step continues the one before it (no new attack).
 inline constexpr const char* gateTie[numGateSteps] = {
     "gate.tie.1",  "gate.tie.2",  "gate.tie.3",  "gate.tie.4",  "gate.tie.5",  "gate.tie.6",  "gate.tie.7",
     "gate.tie.8",  "gate.tie.9",  "gate.tie.10", "gate.tie.11", "gate.tie.12", "gate.tie.13", "gate.tie.14",
@@ -279,14 +261,6 @@ inline constexpr const char* gateTie[numGateSteps] = {
     "gate.tie.50", "gate.tie.51", "gate.tie.52", "gate.tie.53", "gate.tie.54", "gate.tie.55", "gate.tie.56",
     "gate.tie.57", "gate.tie.58", "gate.tie.59", "gate.tie.60", "gate.tie.61", "gate.tie.62", "gate.tie.63",
     "gate.tie.64"};
-
-// v1.5.1: longer LFOs (8 and 16 bars) and a wider delay (1/32, 1/1). The old menus cannot grow
-// (hosts store a menu as a share of its length), so each gets a new one with the full list; 0 =
-// "Classic": follow the old menu, as every older project does. The UI shows the full list and
-// writes the new one.
-inline constexpr const char* lfoSyncRate[numModSlots] = {"lfo1.syncRate", "lfo2.syncRate", "lfo3.syncRate",
-                                                         "lfo4.syncRate"};
-inline constexpr const char* delaySyncTime = "fx.delay.syncTime";
 
 // Every LFO setting by slot (slot 4 has its own IDs).
 inline const char* slotLfoShape(int slot)

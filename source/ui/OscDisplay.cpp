@@ -33,7 +33,7 @@ float waveAt(choices::OscWave wave, double fromZero)
 bool differs(const dsp::OscillatorSettings& a, const dsp::OscillatorSettings& b)
 {
     return a.wave != b.wave || a.resetPhase != b.resetPhase || std::abs(a.phase - b.phase) > 1.0e-4f ||
-           std::abs(a.phaseRandom - b.phaseRandom) > 1.0e-4f || a.unison != b.unison ||
+           std::abs(a.phaseRandom - b.phaseRandom) > 1.0e-4f || a.voices != b.voices ||
            std::abs(a.level - b.level) > 1.0e-3f;
 }
 
@@ -111,7 +111,7 @@ void OscDisplay::paint(juce::Graphics& g)
     }
 
     const bool supersaw = shown.wave == choices::OscWave::supersaw;
-    const int voices = supersaw ? 7 : shown.unison;
+    const int voices = supersaw ? 7 : shown.voices;
     if (voices > 1)
     {
         g.setColour(colours::lcdInk.withAlpha(0.7f * alpha));

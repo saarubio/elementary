@@ -246,8 +246,7 @@ ModPanel::ModPanel(juce::AudioProcessorValueTreeState& parametersToUse)
     {
         auto& slot = slots[static_cast<size_t>(i)];
         slot.shape = std::make_unique<Menu>(parameters, ids::slotLfoShape(i), "Shape", false);
-        slot.rate = std::make_unique<Menu>(parameters, ids::lfoSyncRate[i], "Rate", false);
-        slot.rate->extend(*parameters.getParameter(ids::slotLfoRate(i)), choices::lfoRatesFullOffset);
+        slot.rate = std::make_unique<Menu>(parameters, ids::slotLfoRate(i), "Rate", false);
         slot.phase = std::make_unique<Knob>(parameters, ids::slotLfoPhase(i), "Phase", Knob::Style::compact);
         slot.phase->setTooltip("Where in its cycle the LFO is on the beat (or at each note with RTRG)");
         auto ledButton = [this](const char* text, const char* id, const char* tip,
@@ -375,9 +374,9 @@ void ModPanel::addModulator(modulation::Type type)
         {
             // A new modulator starts fresh, not with whatever this slot had last time.
             for (const char* id :
-                 {ids::slotLfoShape(i), ids::slotLfoRate(i), ids::lfoSyncRate[i], ids::slotLfoRetrigger(i),
-                  ids::slotLfoPhase(i), ids::slotLfoUnipolar(i), ids::modEnvelopeAttack[i],
-                  ids::modEnvelopeDecay[i], ids::modEnvelopeSustain[i], ids::modEnvelopeRelease[i]})
+                 {ids::slotLfoShape(i), ids::slotLfoRate(i), ids::slotLfoRetrigger(i), ids::slotLfoPhase(i),
+                  ids::slotLfoUnipolar(i), ids::modEnvelopeAttack[i], ids::modEnvelopeDecay[i],
+                  ids::modEnvelopeSustain[i], ids::modEnvelopeRelease[i]})
             {
                 auto& parameter = *parameters.getParameter(id);
                 setAsGesture(parameter, parameter.convertFrom0to1(parameter.getDefaultValue()));
