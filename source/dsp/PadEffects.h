@@ -71,6 +71,7 @@ public:
     {
         sampleRate = newSampleRate;
         buffer.assign(static_cast<size_t>(std::ceil(0.040 * sampleRate)) + 4, 0.0f);
+        mixSlew = static_cast<float>(1.0 / (0.01 * sampleRate));
         tone.setCutoff(9000.0, sampleRate);
         reset();
     }
@@ -127,13 +128,13 @@ public:
             // Two of the three lines on each side, the middle one shared: wide, and still whole in mono.
             const float wetLeft = 0.5f * (tap[0] + tap[1]);
             const float wetRight = 0.5f * (tap[1] + tap[2]);
-            const float t = static_cast<float>(i + 1) / static_cast<float>(num);
-            const float angle = (lastMix + (mix - lastMix) * t) * juce::MathConstants<float>::halfPi;
+            // v1.6: Mix moves at a fixed rate (10 ms end to end), whatever the host's block size.
+            lastMix += juce::jlimit(-mixSlew, mixSlew, mix - lastMix);
+            const float angle = lastMix * juce::MathConstants<float>::halfPi;
             const float dry = std::cos(angle), wet = std::sin(angle);
             l[i] = l[i] * dry + tone.processLeft(wetLeft) * wet;
             r[i] = r[i] * dry + tone.processRight(wetRight) * wet;
         }
-        lastMix = mix;
     }
 
 private:
@@ -175,7 +176,7 @@ private:
     int writeIndex = 0;
     double slowPhase = 0.0, fastPhase = 0.0;
     Tone tone;
-    float lastMix = 0.0f;
+    float lastMix = 0.0f, mixSlew = 0.002f;
 };
 
 // The choir: a formant (vowel) filter. Three band-passes per side at a sung vowel's formants,
@@ -189,6 +190,7 @@ public:
     {
         sampleRate = newSampleRate;
         levelCoefficient = static_cast<float>(std::exp(-1.0 / (0.25 * sampleRate)));
+        mixSlew = static_cast<float>(1.0 / (0.01 * sampleRate));
         lowLeftSplit.setLowPass(sampleRate, 220.0f, 0.70710678f);
         lowRightSplit.setLowPass(sampleRate, 220.0f, 0.70710678f);
         reset();
@@ -203,6 +205,7 @@ public:
         powerIn = powerOut = powerFull = powerSung = 0.0f;
         lastMix = 0.0f;
         position = -1.0f;
+        sinceUpdate = 0;
     }
 
     // Vowel 0..1 (oo, oh, ah, eh, ee), mix 0..1. Mix 0 is a true bypass.
@@ -216,47 +219,49 @@ public:
         }
         const float target = juce::jlimit(0.0f, 1.0f, vowel);
         if (position < 0.0f)
-            position = target;
-        constexpr int step = 16; // the formants glide, recalculated every 16 samples
-        for (int start = 0; start < num; start += step)
         {
-            const int count = juce::jmin(step, num - start);
-            position += (target - position) * 0.12f;
+            position = target;
             setVowel(position);
-            for (int i = start; i < start + count; ++i)
-            {
-                // rc.2 (Saar: hardly any bass): the lows pass by untouched; only the sound above
-                // about 220 Hz is sung, so the choir keeps the body of the chord under it.
-                const float lowLeft = lowLeftSplit.process(l[i]);
-                const float lowRight = lowRightSplit.process(r[i]);
-                const float highLeft = l[i] - lowLeft, highRight = r[i] - lowRight;
-                float outLeft = 0.0f, outRight = 0.0f;
-                for (size_t k = 0; k < bands.size(); ++k)
-                {
-                    outLeft += gains[k] * bands[k].processLeft(highLeft);
-                    outRight += gains[k] * bands[k].processRight(highRight);
-                }
-                powerIn = followPower(powerIn, 0.5f * (highLeft * highLeft + highRight * highRight),
-                                      levelCoefficient);
-                powerOut =
-                    followPower(powerOut, 0.5f * (outLeft * outLeft + outRight * outRight), levelCoefficient);
-                const float makeUp =
-                    powerOut > 1.0e-12f ? juce::jlimit(0.25f, 12.0f, std::sqrt(powerIn / powerOut)) : 1.0f;
-                // The sung sound with the lows under it, levelled once more as a whole (the two
-                // add differently on each vowel: measured up to 4 dB apart without this).
-                const float sungLeft = lowLeft + outLeft * makeUp, sungRight = lowRight + outRight * makeUp;
-                powerFull = followPower(powerFull, 0.5f * (l[i] * l[i] + r[i] * r[i]), levelCoefficient);
-                powerSung = followPower(powerSung, 0.5f * (sungLeft * sungLeft + sungRight * sungRight),
-                                        levelCoefficient);
-                const float whole =
-                    powerSung > 1.0e-12f ? juce::jlimit(0.25f, 4.0f, std::sqrt(powerFull / powerSung)) : 1.0f;
-                const float t = static_cast<float>(i + 1) / static_cast<float>(num);
-                const float m = lastMix + (mix - lastMix) * t;
-                l[i] += m * (sungLeft * whole - l[i]);
-                r[i] += m * (sungRight * whole - r[i]);
-            }
         }
-        lastMix = mix;
+        constexpr int step = 16; // the formants glide, recalculated every 16 samples
+        for (int i = 0; i < num; ++i)
+        {
+            // v1.6: counted across calls, so the glide never depends on the host's block size.
+            if (++sinceUpdate >= step)
+            {
+                sinceUpdate = 0;
+                position += (target - position) * 0.12f;
+                setVowel(position);
+            }
+            // rc.2 (Saar: hardly any bass): the lows pass by untouched; only the sound above
+            // about 220 Hz is sung, so the choir keeps the body of the chord under it.
+            const float lowLeft = lowLeftSplit.process(l[i]);
+            const float lowRight = lowRightSplit.process(r[i]);
+            const float highLeft = l[i] - lowLeft, highRight = r[i] - lowRight;
+            float outLeft = 0.0f, outRight = 0.0f;
+            for (size_t k = 0; k < bands.size(); ++k)
+            {
+                outLeft += gains[k] * bands[k].processLeft(highLeft);
+                outRight += gains[k] * bands[k].processRight(highRight);
+            }
+            powerIn =
+                followPower(powerIn, 0.5f * (highLeft * highLeft + highRight * highRight), levelCoefficient);
+            powerOut =
+                followPower(powerOut, 0.5f * (outLeft * outLeft + outRight * outRight), levelCoefficient);
+            const float makeUp =
+                powerOut > 1.0e-12f ? juce::jlimit(0.25f, 12.0f, std::sqrt(powerIn / powerOut)) : 1.0f;
+            // The sung sound with the lows under it, levelled once more as a whole (the two
+            // add differently on each vowel: measured up to 4 dB apart without this).
+            const float sungLeft = lowLeft + outLeft * makeUp, sungRight = lowRight + outRight * makeUp;
+            powerFull = followPower(powerFull, 0.5f * (l[i] * l[i] + r[i] * r[i]), levelCoefficient);
+            powerSung = followPower(powerSung, 0.5f * (sungLeft * sungLeft + sungRight * sungRight),
+                                    levelCoefficient);
+            const float whole =
+                powerSung > 1.0e-12f ? juce::jlimit(0.25f, 4.0f, std::sqrt(powerFull / powerSung)) : 1.0f;
+            lastMix += juce::jlimit(-mixSlew, mixSlew, mix - lastMix); // v1.6: a fixed rate
+            l[i] += lastMix * (sungLeft * whole - l[i]);
+            r[i] += lastMix * (sungRight * whole - r[i]);
+        }
     }
 
 private:
@@ -333,7 +338,8 @@ private:
     std::array<float, 3> gains{1.0f, 0.1f, 0.03f};
     float powerIn = 0.0f, powerOut = 0.0f, levelCoefficient = 0.999f;
     float powerFull = 0.0f, powerSung = 0.0f; // rc.2: the whole, lows included
-    float lastMix = 0.0f, position = -1.0f;
+    float lastMix = 0.0f, position = -1.0f, mixSlew = 0.002f;
+    int sinceUpdate = 0;
 };
 
 // The shimmer's pitch shifter: an octave up from two read heads sweeping a short delay twice as

@@ -115,7 +115,17 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             }
         }
     if (!hostPlaying)
-        transport.ppqAtStart = freeRunningPpq;
+    {
+        if (freeBpm > 0.0 && std::abs(transport.bpm - freeBpm) > 1.0e-9)
+        {
+            // A tempo change restarts the count from where the clock is.
+            freeOriginPpq += static_cast<double>(freeSamples) * freeBpm / 60.0 / sampleRate;
+            freeSamples = 0;
+        }
+        freeBpm = transport.bpm;
+        transport.ppqAtStart =
+            freeOriginPpq + static_cast<double>(freeSamples) * transport.bpm / 60.0 / sampleRate;
+    }
 
     // After the tempo (Slide is tempo-synced) and the position (Acid's Evolve follows the song).
     snapshot.read(settings, transport.bpm, transport.ppqAtStart);
@@ -144,7 +154,16 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     pitchWheelShown.store(engine.pitchBend());
     modWheelShown.store(engine.modWheel());
 
-    freeRunningPpq = transport.ppqAtStart + numSamples * transport.bpm / 60.0 / sampleRate;
+    if (hostPlaying)
+    {
+        freeOriginPpq = transport.ppqAtStart + numSamples * transport.bpm / 60.0 / sampleRate;
+        freeSamples = 0;
+        freeBpm = transport.bpm;
+    }
+    else
+    {
+        freeSamples += numSamples;
+    }
     currentBpm.store(transport.bpm);
     tempoFromHost.store(hostTempo);
 }

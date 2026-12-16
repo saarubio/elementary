@@ -259,8 +259,13 @@ void Knob::refresh(const Frame& frame, bool animate)
     }
 
     // Show the value the Factors set when linked, the parameter's own text otherwise.
-    const auto text = bindingState.textFor(editing ? static_cast<float>(slider.getValue())
-                                                   : bindingState.shownNormalised(frame));
+    const float position =
+        editing ? static_cast<float>(slider.getValue()) : bindingState.shownNormalised(frame);
+    auto text = bindingState.textFor(position);
+    if (textOverride)
+        if (const auto other = textOverride(bindingState.parameter().convertFrom0to1(position), frame);
+            other.isNotEmpty())
+            text = other;
     if (text != shownText || newCaption != caption)
     {
         shownText = text;

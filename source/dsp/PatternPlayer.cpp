@@ -207,34 +207,36 @@ void PatternPlayer::process(const juce::MidiBuffer& in, juce::MidiBuffer& out, i
 
 void PatternPlayer::advanceTo(Block& block, int endSample) noexcept
 {
-    const double endBeats = beatsAt(block, endSample);
     const auto g = grid(*block.settings);
+    // The sample a moment falls on. Host positions carry tiny rounding errors: a step due at
+    // 30000.0000001 samples plays at 30000.
+    const auto due = [&block](double beats)
+    { return static_cast<int>(std::ceil((beats - block.ppqStart) / block.ppqPerSample - 1.0e-4)); };
 
     while (true)
     {
-        // The earliest of: a pending note-off, the next step.
-        double nextOff = endBeats;
+        // The earliest of: a pending note-off, the next step, among those that fall on a sample
+        // before endSample. v1.6: one that falls on the block's end waits for the next block (it
+        // used to play on the last sample, a sample early, so where blocks ended changed the timing).
+        double nextOff = 0.0;
         int offSlot = -1;
         for (int i = 0; i < maxSounding; ++i)
         {
             const auto& s = sounding[static_cast<size_t>(i)];
-            if (s.note >= 0 && s.offBeats < nextOff)
+            if (s.note >= 0 && due(s.offBeats) < endSample && (offSlot < 0 || s.offBeats < nextOff))
             {
                 nextOff = s.offBeats;
                 offSlot = i;
             }
         }
-        const double nextStep = running ? anchor + g.startOf(lastStep + 1) : endBeats;
-        const bool stepFirst = running && nextStep < endBeats && nextStep < nextOff;
+        const double nextStep = running ? anchor + g.startOf(lastStep + 1) : 0.0;
+        const bool stepFirst = running && due(nextStep) < endSample && (offSlot < 0 || nextStep < nextOff);
         if (!stepFirst && offSlot < 0)
             break;
 
         const double when = stepFirst ? nextStep : nextOff;
-        // Host positions carry tiny rounding errors: a step due at 30000.0000001 samples plays at 30000.
-        const int limit = juce::jmax(block.position, juce::jmin(endSample, block.lastSample));
         const int sample =
-            juce::jlimit(block.position, limit,
-                         static_cast<int>(std::ceil((when - block.ppqStart) / block.ppqPerSample - 1.0e-4)));
+            juce::jlimit(block.position, juce::jmax(block.position, block.lastSample), due(when));
         if (stepFirst)
         {
             ++lastStep;

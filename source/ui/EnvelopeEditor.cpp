@@ -33,7 +33,8 @@ EnvelopeEditor::EnvelopeEditor(juce::AudioProcessorValueTreeState& parameters, c
     if (ids.curve != nullptr)
         curve = std::make_unique<ParameterBinding>(parameters, ids.curve);
     setRepaintsOnMouseActivity(true);
-    setTooltip("Drag the corners: top = attack, the knee = decay and sustain, the end = release");
+    setTooltip("Drag the corners: top = attack, the knee = decay and sustain, the end = release. "
+               "Shift-drag for fine steps, double-click a corner to reset it");
 }
 
 void EnvelopeEditor::refresh(const Frame& frame)
@@ -191,6 +192,7 @@ void EnvelopeEditor::mouseDown(const juce::MouseEvent& e)
     if (lastFrame == nullptr)
         return;
     dragging = handleAt(e.position);
+    lastDrag = e.position;
     switch (dragging)
     {
     case attackHandle:
@@ -213,23 +215,58 @@ void EnvelopeEditor::mouseDrag(const juce::MouseEvent& e)
     if (dragging == none)
         return;
     const auto geo = geometry();
-    auto along = [&geo](float x, float start)
-    { return juce::jlimit(0.0f, 1.0f, (x - start) / geo.stageWidth); };
+    // v1.6: the corner follows the mouse's movement, at a tenth of the speed with Shift held (fine
+    // adjust; the small graphs were touchy).
+    const float speed = e.mods.isShiftDown() ? 0.1f : 1.0f;
+    const auto delta = (e.position - lastDrag) * speed;
+    lastDrag = e.position;
+    const float dx = delta.x / juce::jmax(1.0f, geo.stageWidth);
     switch (dragging)
     {
     case attackHandle:
-        attackPosition = along(e.position.x, geo.screen.getX());
+        attackPosition = juce::jlimit(0.0f, 1.0f, attackPosition + dx);
         attack.setNormalised(attackPosition);
         break;
     case decayHandle:
-        decayPosition = along(e.position.x, geo.xAttack);
-        sustainLevel = juce::jlimit(0.0f, 1.0f, (geo.yBottom - e.position.y) / (geo.yBottom - geo.yTop));
+        decayPosition = juce::jlimit(0.0f, 1.0f, decayPosition + dx);
+        sustainLevel =
+            juce::jlimit(0.0f, 1.0f, sustainLevel - delta.y / juce::jmax(1.0f, geo.yBottom - geo.yTop));
         decay.setNormalised(decayPosition);
         sustain.setNormalised(sustain.parameter().convertTo0to1(sustainLevel));
         break;
     case releaseHandle:
-        releasePosition = along(e.position.x, geo.xHoldEnd);
+        releasePosition = juce::jlimit(0.0f, 1.0f, releasePosition + dx);
         release.setNormalised(releasePosition);
+        break;
+    case none:
+        break;
+    }
+    repaint();
+}
+
+// v1.6: a double-click on a corner puts its stage back to the default (the decay corner: decay and
+// sustain).
+void EnvelopeEditor::mouseDoubleClick(const juce::MouseEvent& e)
+{
+    if (lastFrame == nullptr)
+        return;
+    auto toDefault = [this](ParameterBinding& binding)
+    {
+        binding.beginEdit(*lastFrame);
+        binding.setNormalised(binding.parameter().getDefaultValue());
+        binding.endEdit();
+    };
+    switch (handleAt(e.position))
+    {
+    case attackHandle:
+        toDefault(attack);
+        break;
+    case decayHandle:
+        toDefault(decay);
+        toDefault(sustain);
+        break;
+    case releaseHandle:
+        toDefault(release);
         break;
     case none:
         break;

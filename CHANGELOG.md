@@ -2,6 +2,46 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.6.0-rc.1 (fixes: quick ones)
+
+The first part of the v1.6 fixes, as specified (Saar, 2026-12-14). v1.5.2 was tested first.
+
+- **Isolator "Kill".** An Isolator EQ band turned fully down reads "Kill" instead of
+  "-12.0 dB" (it is silent there). Tone mode still reads in dB.
+- **Fine adjust on every ADSR graph** (Amp, Filter, the mod envelopes, the gate):
+  - Shift-drag moves a corner at a tenth of the speed.
+  - Double-click a corner to put its stage back to the default (the knee: decay and sustain).
+  - Corners now follow the mouse's movement instead of jumping to it.
+- **More targets than fit.** An LFO or envelope row keeps its tags readable: when more targets
+  are connected than fit, the last column becomes a "+N" chip. Click it for the list, then pick
+  one for its depth and smooth, as its tag would. Before, the tags shrank until they could not
+  be read.
+- **Smoother modulation on knobs.** A modulator on a knob (Osc level, Delay mix, and so on) now
+  moves it every 32 samples instead of every 256, and the oscillator, sub and noise levels glide
+  over about a millisecond.
+  - Measured with a 1/32 LFO on Osc 1 level, energy above 600 Hz: -45.9 dB of the sound. The same
+    LFO on Volume (every sample, the ideal) gives -47.9 dB, and no modulation -50.0 dB.
+  - CPU on a Pad 8-note chord with Movement 100: 12.6% against 12.4% with Movement 0.
+- **The same sound at every host buffer size.** Elementary now renders sample-for-sample the
+  same whatever block size the host uses: every element at 512, 333 and 64 samples, the SEQ and
+  the gate on, a difference of 0.000000. Before, Acid differed by up to 0.0006 (0.0028 at v1.2).
+  Four causes, each fixed:
+  - the Distortion's level make-up read Drive at the end of each block;
+  - delay and reverb Mix (and the Ensemble's and the Vowel's) glided across each block. They now
+    glide at a fixed rate (10 ms end to end);
+  - the Vowel's glide restarted on each block;
+  - a SEQ step that fell on a block's last fraction of a sample played a sample early. The SEQ's
+    own clock also counts samples now instead of adding up block lengths.
+- **Popups in a resized window.** Every popup (the + target menu, the "+N" list, the preset
+  menu) and the depth callout opens from its control's on-screen area, which follows the window's
+  size. Checklist for Cubase below.
+
+Cubase checklist (window at its smallest and largest, drag its corner):
+1. Click + on an LFO row: the target menu opens under the +.
+2. Click a target tag: the depth and smooth callout points at the tag.
+3. Click the preset name: the preset menu opens under it.
+4. With four or more targets on one LFO, click "+N": the list opens there.
+
 ## v1.5.2 (cleanup: no backward compatibility before v2.0)
 
 Saar (2026-12-14): "never make an effort for backwards compatibility in these stages", and remove
