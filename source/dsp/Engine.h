@@ -27,6 +27,9 @@ class Engine
 {
 public:
     static constexpr int chunkSize = 256;
+    // v1.6: the song grid's cell for knob routes, Evolve and the Pad's sweep: 32 samples (0.7 ms at
+    // 48 kHz). At 256 a fast LFO on a level stepped audibly (a zipper measured at -69 dB).
+    static constexpr int cellSize = 32;
 
     void prepare(double sampleRate);
     void reset() noexcept;

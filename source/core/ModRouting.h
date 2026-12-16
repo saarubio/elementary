@@ -32,7 +32,7 @@ inline constexpr int maxSource = 31;
 enum class Speed
 {
     perSample, // applied inside the voices, every sample (the five original LFO targets)
-    perChunk   // applied to the knob's value every 256 samples (5 ms at 48 kHz)
+    perChunk   // applied to the knob's value every 32 samples (0.7 ms at 48 kHz; v1.6, was 256)
 };
 
 enum class Group

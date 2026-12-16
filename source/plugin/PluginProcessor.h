@@ -96,7 +96,10 @@ private:
     dsp::Engine engine;
     dsp::EngineSettings settings;
     double sampleRate = 44100.0;
-    double freeRunningPpq = 0.0;
+    // Our own clock while the host is stopped (v1.6): an origin plus a sample count, so the position
+    // never depends on the host's block size (adding each block's length drifted by rounding).
+    double freeOriginPpq = 0.0, freeBpm = 0.0;
+    juce::int64 freeSamples = 0;
     std::atomic<double> currentBpm{fallbackBpm};
     std::atomic<bool> tempoFromHost{false};
     std::atomic<int> playStep{-1}, gateStep{-1};

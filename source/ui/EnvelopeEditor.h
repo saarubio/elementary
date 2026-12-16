@@ -32,6 +32,7 @@ public:
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;
+    void mouseDoubleClick(const juce::MouseEvent& e) override;
     void mouseExit(const juce::MouseEvent& e) override;
 
 private:
@@ -63,6 +64,7 @@ private:
     float attackPosition = 0.0f, decayPosition = 0.0f, sustainLevel = 0.0f, releasePosition = 0.0f;
     float curveAmount = 0.0f;
     Handle hovered = none, dragging = none;
+    juce::Point<float> lastDrag;
 };
 
 } // namespace elementary::ui

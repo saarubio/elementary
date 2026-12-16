@@ -102,8 +102,8 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
     for (int chunkStart = 0, length = 0; chunkStart < numSamples; chunkStart += length)
     {
         const auto cellOffset =
-            static_cast<int>(((songSample + chunkStart) % chunkSize + chunkSize) % chunkSize);
-        length = juce::jmin(onGrid ? chunkSize - cellOffset : chunkSize, numSamples - chunkStart);
+            static_cast<int>(((songSample + chunkStart) % cellSize + cellSize) % cellSize);
+        length = juce::jmin(onGrid ? cellSize - cellOffset : chunkSize, numSamples - chunkStart);
         newCell = !onGrid || cellOffset == 0;
         const double ppqAtChunk = transport.ppqAtStart + chunkStart * ppqPerSample;
 
@@ -405,7 +405,7 @@ bool Engine::applyChunkModulation(int length, double ppqAtChunk, const EngineSet
                 routeKey[r] = key;
                 routeState[r] = target;
             }
-            routeState[r] += smoothingCoefficient(route.smoothMs, chunkSize) * (target - routeState[r]);
+            routeState[r] += smoothingCoefficient(route.smoothMs, cellSize) * (target - routeState[r]);
         }
         const float moved = base + routeState[r];
         *field = range.convertFrom0to1(juce::jlimit(0.0f, 1.0f, moved));
@@ -563,17 +563,19 @@ void Engine::applyEffects(int length, double bpm, const EngineSettings& settings
 // Blend (v1.3.2, Saar: our 100% wet sounded like 50% elsewhere; measured: at 100% the effect sat
 // 6 to 9 dB under a dry signal that never left). As in most synths: delay, then reverb on the
 // delayed sound, each a dry/wet crossfade (equal power, so 50% is not a dip), 100% = all effect.
-// Ducking still dips the effect while the dry plays. Mix moves glide across the chunk.
+// Ducking still dips the effect while the dry plays. Mix moves glide at a fixed rate (10 ms end to
+// end; v1.6, before: across the chunk, so the glide depended on the host's block size).
 void Engine::applySpaceBlend(int length, double delaySeconds, const EngineSettings& settings) noexcept
 {
     float* l = left.data();
     float* r = right.data();
-    const auto blend = [&](float from, float to)
+    const auto slew = static_cast<float>(1.0 / (0.01 * sampleRate));
+    const auto blend = [&](float& now, float to)
     {
         for (int i = 0; i < length; ++i)
         {
-            const auto t = static_cast<float>(i + 1) / static_cast<float>(length);
-            const float angle = (from + (to - from) * t) * juce::MathConstants<float>::halfPi;
+            now += juce::jlimit(-slew, slew, to - now);
+            const float angle = now * juce::MathConstants<float>::halfPi;
             const auto k = static_cast<size_t>(i);
             l[i] = dryLeft[k] * std::cos(angle) + wetLeft[k] * std::sin(angle);
             r[i] = dryRight[k] * std::cos(angle) + wetRight[k] * std::sin(angle);
@@ -590,7 +592,8 @@ void Engine::applySpaceBlend(int length, double delaySeconds, const EngineSettin
         std::copy(l, l + length, dryLeft.begin()); // the reverb hears the echoes too
         std::copy(r, r + length, dryRight.begin());
     }
-    lastDelayMix = settings.delayMix;
+    else
+        lastDelayMix = settings.delayMix;
 
     if (settings.reverbMix > 0.0005f || lastReverbMix > 0.0005f)
     {
@@ -601,7 +604,8 @@ void Engine::applySpaceBlend(int length, double delaySeconds, const EngineSettin
                        ducker.data());
         blend(lastReverbMix, settings.reverbMix);
     }
-    lastReverbMix = settings.reverbMix;
+    else
+        lastReverbMix = settings.reverbMix;
 }
 
 double Engine::tailSeconds(const EngineSettings& settings) const noexcept

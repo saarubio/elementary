@@ -119,6 +119,9 @@ public:
     Knob(juce::AudioProcessorValueTreeState& parameters, const char* parameterId, const juce::String& name,
          Style style = Style::synth, const juce::String& category = {});
 
+    // v1.6: replaces the value's text when it returns something (the Isolator's "Kill").
+    std::function<juce::String(float plainValue, const Frame& frame)> textOverride;
+
     void refresh(const Frame& frame, bool animate);
     ParameterBinding& binding() noexcept { return bindingState; }
 

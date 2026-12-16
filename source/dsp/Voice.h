@@ -296,6 +296,7 @@ public:
         modEnvelope.setSampleRate(sampleRate);
         filter.prepare(2.0 * sampleRate); // oversampled with the oscillators
         cutoff.reset(sampleRate, 0.03);
+        levelGlide = static_cast<float>(1.0 - std::exp(-1.0 / (0.001 * sampleRate)));
         random.setSeed(static_cast<juce::int64>(seed));
         noise.reset(seed * 2654435761u);
     }
@@ -331,6 +332,7 @@ public:
             decimatorLeft.reset();
             decimatorRight.reset();
             cutoff.setCurrentAndTargetValue(s.cutoffHz);
+            levels = {s.osc1.level, s.osc2.level, s.subLevel, s.noiseLevel};
         }
 
         // A free-running oscillator keeps its phase while the voice is sounding (legato, retrigger)
@@ -474,7 +476,13 @@ public:
             }
             noteSamples = juce::jmin(noteSamples + 1, 1 << 30);
             float oscMix = mod.oscMix[i];
-            float noiseLevel = s.noiseLevel;
+            // v1.6: the levels follow their knobs over about a millisecond, so a knob route's steps
+            // (every 32 samples) never click (a fast LFO on Osc 1 level zippered).
+            levels[0] += (s.osc1.level - levels[0]) * levelGlide;
+            levels[1] += (s.osc2.level - levels[1]) * levelGlide;
+            levels[2] += (s.subLevel - levels[2]) * levelGlide;
+            levels[3] += (s.noiseLevel - levels[3]) * levelGlide;
+            float noiseLevel = levels[3];
             float cutoffOctaves = context.modWheel * modWheelOctaves;
             switch (s.modTarget)
             {
@@ -510,8 +518,8 @@ public:
             // Oscillators, noise and filter run at twice the host rate, then are decimated:
             // neither the waveforms nor the filter's saturation fold back as aliasing.
             const float halfIncrement = 0.5f * 440.0f * std::exp2((pitch - 69.0f) / 12.0f) * invSampleRate;
-            const float level1 = juce::jlimit(0.0f, 1.0f, s.osc1.level - oscMix);
-            const float level2 = juce::jlimit(0.0f, 1.0f, s.osc2.level + oscMix);
+            const float level1 = juce::jlimit(0.0f, 1.0f, levels[0] - oscMix);
+            const float level2 = juce::jlimit(0.0f, 1.0f, levels[1] + oscMix);
             // Noise at twice the rate spreads over twice the bandwidth: sqrt(2) keeps its level.
             const float noiseGain = juce::jlimit(0.0f, 1.0f, noiseLevel) * juce::MathConstants<float>::sqrt2;
             sub.setIncrement(halfIncrement * osc1Ratio * subRatio);
@@ -521,7 +529,7 @@ public:
                 float osc1Left = 0.0f, osc1Right = 0.0f, osc2Left = 0.0f, osc2Right = 0.0f;
                 osc1.next(halfIncrement * osc1Ratio, mod.width[i], osc1Left, osc1Right);
                 osc2.next(halfIncrement * osc2Ratio, mod.width[i], osc2Left, osc2Right);
-                const float centre = sub.next(subShape) * s.subLevel + noise.next(s.noiseType) * noiseGain;
+                const float centre = sub.next(subShape) * levels[2] + noise.next(s.noiseType) * noiseGain;
                 fastLeft[k] = osc1Left * level1 + osc2Left * level2 + centre;
                 fastRight[k] = osc1Right * level1 + osc2Right * level2 + centre;
                 filter.process(fastLeft[k], fastRight[k]);
@@ -591,6 +599,8 @@ private:
     float currentNote = 60.0f;
     float targetNote = 60.0f;
     float driftSemitones = 0.0f;
+    std::array<float, 4> levels{}; // v1.6: osc 1, osc 2, sub, noise, gliding to their knobs
+    float levelGlide = 0.02f;
 };
 
 } // namespace elementary::dsp

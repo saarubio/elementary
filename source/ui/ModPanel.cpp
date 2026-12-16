@@ -416,7 +416,7 @@ void ModPanel::showDepth(int route)
         return;
     const bool envelope = typeOf(source - 1) == modulation::Type::envelope;
     const auto& destination = modulation::destinationAt(routeValue(ids::routeTarget, route));
-    juce::Rectangle<int> area;
+    juce::Rectangle<int> area = slots[static_cast<size_t>(source - 1)].more; // behind "+N" (v1.6)
     for (const auto& tag : tags)
         if (tag.route == route)
             area = tag.bounds;
@@ -483,6 +483,27 @@ void ModPanel::showTargetMenu(int slot)
             if (route >= 0)
                 safe->showDepth(route); // set the depth right away
         });
+}
+
+// v1.6: the targets behind the "+N" chip; choosing one opens its depth and smooth, as its tag would.
+void ModPanel::showHiddenTargets(int slot)
+{
+    const auto& entry = slots[static_cast<size_t>(slot)];
+    juce::PopupMenu menu;
+    for (const int route : entry.hidden)
+        menu.addItem(route + 1,
+                     juce::String(modulation::destinationAt(routeValue(ids::routeTarget, route)).name) +
+                         separator() + depthText(depthOf(route)));
+    juce::Component::SafePointer<ModPanel> safe(this);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(
+                           localAreaToGlobal(entry.more)),
+                       [safe, slot](int result)
+                       {
+                           if (safe == nullptr || result <= 0)
+                               return;
+                           safe->focus(slot, result - 1);
+                           safe->showDepth(result - 1);
+                       });
 }
 
 int ModPanel::slotOf(int route) const
@@ -583,7 +604,8 @@ void ModPanel::layoutRows()
             knob->setAlpha(alpha);
         if (!(isLfo || isEnvelope))
         {
-            slot.bounds = slot.badge = slot.bypass = slot.tags = slot.add = slot.removeArea = {};
+            slot.bounds = slot.badge = slot.bypass = slot.tags = slot.add = slot.removeArea = slot.more = {};
+            slot.hidden.clear();
             continue;
         }
 
@@ -626,11 +648,18 @@ void ModPanel::layoutRows()
         auto row = slot.tags.withSizeKeepingCentre(slot.tags.getWidth(), tagHeight);
         slot.add = row.removeFromRight(tagHeight);
         row.removeFromRight(4);
-        // Tags in three fixed columns, so they line up from row to row; more than three share
-        // the width evenly.
-        const int columns = juce::jmax(3, static_cast<int>(routes.size()));
+        // Tags in fixed columns, so they line up from row to row. v1.6: when there are more than fit,
+        // the tags keep their size and a "+N" chip in the last column lists the rest.
+        slot.more = {};
+        slot.hidden.clear();
+        // As many columns as fit at a readable width (about 55 px), two to three.
+        const int columns = juce::jlimit(2, 3, (row.getWidth() + 3) / 58);
         const int width = (row.getWidth() - 3 * (columns - 1)) / columns;
-        for (size_t k = 0; k < routes.size(); ++k)
+        const auto fit = static_cast<size_t>(columns);
+        const size_t shownCount = routes.size() > fit ? fit - 1 : routes.size();
+        for (size_t k = shownCount; k < routes.size(); ++k)
+            slot.hidden.push_back(routes[k]);
+        for (size_t k = 0; k < shownCount; ++k)
         {
             Tag tag;
             tag.route = routes[k];
@@ -639,6 +668,8 @@ void ModPanel::layoutRows()
             row.removeFromLeft(3);
             tags.push_back(tag);
         }
+        if (!slot.hidden.empty())
+            slot.more = row.removeFromLeft(width);
     }
     addButton.setEnabled(shown < modulation::numModulators);
     addButton.setVisible(true);
@@ -691,8 +722,20 @@ void ModPanel::paint(juce::Graphics& g)
         // stroke, so they read as a pair (v1.2).
         drawSquareButton(g, slot.add.toFloat(), false);
         drawSquareButton(g, slot.removeArea.toFloat(), true);
-        if (std::none_of(tags.begin(), tags.end(),
-                         [&slot](const Tag& t) { return slot.tags.contains(t.bounds); }))
+        if (!slot.more.isEmpty())
+        {
+            // v1.6: the "+N" chip, drawn like a tag in ink.
+            const auto chip = slot.more.toFloat().withTrimmedBottom(3.0f);
+            g.setColour(colours::paper);
+            g.fillRect(chip);
+            drawFrame(g, chip);
+            g.setColour(colours::ink);
+            g.setFont(font(11.0f, true));
+            g.drawText("+" + juce::String(static_cast<int>(slot.hidden.size())), chip,
+                       juce::Justification::centred);
+        }
+        if (slot.hidden.empty() && std::none_of(tags.begin(), tags.end(), [&slot](const Tag& t)
+                                                { return slot.tags.contains(t.bounds); }))
         {
             g.setColour(colours::ink.withAlpha(0.55f));
             g.setFont(font(11.0f));
@@ -759,6 +802,12 @@ void ModPanel::mouseDown(const juce::MouseEvent& e)
             return;
         }
     for (int i = 0; i < modulation::numModulators; ++i)
+        if (slots[static_cast<size_t>(i)].more.contains(position))
+        {
+            showHiddenTargets(i);
+            return;
+        }
+    for (int i = 0; i < modulation::numModulators; ++i)
         if (slots[static_cast<size_t>(i)].removeArea.contains(position))
         {
             removeModulator(i);
@@ -821,6 +870,8 @@ juce::String ModPanel::getTooltip()
     {
         if (slot.add.contains(mouse))
             return "Add a target: any knob this modulator can move";
+        if (slot.more.contains(mouse))
+            return "More targets: click for the list, then pick one for its depth and smooth";
         if (slot.removeArea.contains(mouse))
             return "Remove this modulator and its targets";
         if (slot.bypass.contains(mouse))

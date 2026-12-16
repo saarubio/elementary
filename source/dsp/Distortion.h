@@ -33,6 +33,7 @@ public:
         oversampler->initProcessing(static_cast<size_t>(maxBlock));
         work.setSize(4, maxBlock);
         gains.assign(static_cast<size_t>(maxBlock), 1.0f);
+        drives.assign(static_cast<size_t>(maxBlock), 0.0f);
         fastRate = sampleRate * factor;
         for (size_t i = 0; i < corners.size(); ++i)
             fixed[i] = coefficient(corners[i]);
@@ -89,6 +90,7 @@ public:
         for (int i = 0; i < num; ++i)
         {
             const float d = drive.getNextValue();
+            drives[static_cast<size_t>(i)] = d; // v1.6: the make-up below uses each sample's own
             const float t = tone.getNextValue();
             const Settings settings = settingsFor(type, d, t);
             for (int k = i * factor; k < i * factor + factor; ++k)
@@ -113,7 +115,7 @@ public:
             wetPower = followPower(wetPower, wet, follow);
             dryPower = followPower(dryPower, dry, follow);
             const float m = mix.getNextValue();
-            const float makeUp = (1.0f + 0.15f * drive.getCurrentValue()) *
+            const float makeUp = (1.0f + 0.15f * drives[static_cast<size_t>(i)]) *
                                  std::sqrt((dryPower + floor) / (wetPower + floor)) / normalise;
             left[i] = cl + (wl * makeUp - cl) * m;
             right[i] = cr + (wr * makeUp - cr) * m;
@@ -272,7 +274,7 @@ private:
     double sampleRate = 44100.0, fastRate = 352800.0;
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler;
     juce::AudioBuffer<float> work;
-    std::vector<float> gains;
+    std::vector<float> gains, drives; // per sample: the input gain, and Drive (v1.6)
     std::array<Channel, 2> channels{};
     float follow = 0.0f, inputPower = 0.0f, wetPower = 0.0f, dryPower = 0.0f;
     juce::SmoothedValue<float> drive, tone, mix;

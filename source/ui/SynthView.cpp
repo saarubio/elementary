@@ -327,6 +327,15 @@ SynthView::SynthView(juce::AudioProcessorValueTreeState& parameters)
                     if (juce::String(cellSpec.id) == ids::lowMono)
                         cell.knob->setTooltip(
                             "Everything below this is mono: a solid sub on any system. 0 = off");
+                    if (juce::String(cellSpec.id) == ids::eqLow || juce::String(cellSpec.id) == ids::eqMid ||
+                        juce::String(cellSpec.id) == ids::eqHigh)
+                        // v1.6: an Isolator band fully down is silent: say so.
+                        cell.knob->textOverride = [](float db, const Frame& frame)
+                        {
+                            return frame.effective.eqMode == choices::EqMode::isolator && db <= -11.95f
+                                       ? juce::String("Kill")
+                                       : juce::String();
+                        };
                     if (juce::String(cellSpec.id) == ids::lowCut)
                         cell.knob->setTooltip("A high-pass on the whole sound, so a pad stays out of the "
                                               "kick and the bass. 0 = off");
