@@ -36,6 +36,7 @@ struct VoiceContext
     // longer inherits the last accent's gain; one voice, as in Acid, gives the same as before).
     float* accentGain = nullptr;
     float* accentWeight = nullptr;
+    float cutoffCeiling = 1.0f; // v1.6: where a per-note route on Cutoff tops out (the element's)
 };
 
 // Up to ten detuned copies of one oscillator, spread across the stereo field.
@@ -294,6 +295,8 @@ public:
         amp.setSampleRate(sampleRate);
         filterEnvelope.setSampleRate(sampleRate);
         modEnvelope.setSampleRate(sampleRate);
+        for (auto& envelope : noteEnvelopes)
+            envelope.setSampleRate(sampleRate);
         filter.prepare(2.0 * sampleRate); // oversampled with the oscillators
         cutoff.reset(sampleRate, 0.03);
         levelGlide = static_cast<float>(1.0 - std::exp(-1.0 / (0.001 * sampleRate)));
@@ -328,6 +331,9 @@ public:
             // starts them from zero, or each note would open differently (found with the Lab).
             filterEnvelope.reset();
             modEnvelope.reset();
+            for (auto& envelope : noteEnvelopes)
+                envelope.reset();
+            noteRouteKey.fill(-1); // each per-note route starts where its note puts it
             filter.reset();
             decimatorLeft.reset();
             decimatorRight.reset();
@@ -371,6 +377,13 @@ public:
         amp.noteOn();
         filterEnvelope.noteOn();
         modEnvelope.noteOn();
+        for (size_t m = 0; m < noteEnvelopes.size(); ++m)
+        {
+            const auto& modulator = s.modulators[m];
+            noteEnvelopes[m].setParameters(modulator.attackMs, modulator.decayMs, modulator.sustain,
+                                           modulator.releaseMs);
+            noteEnvelopes[m].noteOn();
+        }
     }
 
     // Mono legato: new pitch, envelopes keep running.
@@ -390,6 +403,8 @@ public:
         amp.noteOff();
         filterEnvelope.noteOff();
         modEnvelope.noteOff();
+        for (auto& envelope : noteEnvelopes)
+            envelope.noteOff();
     }
 
     void kill() noexcept
@@ -400,6 +415,8 @@ public:
         amp.reset();
         filterEnvelope.reset();
         modEnvelope.reset();
+        for (auto& envelope : noteEnvelopes)
+            envelope.reset();
     }
 
     // Adds this voice into left/right, chunk-local indices [start, start + num).
@@ -456,6 +473,40 @@ public:
         const float accentAfter =
             acid ? 1.0f + 0.8f * s.accent * accented : 1.0f + 1.2f * s.accent * accented;
         float* const accentGain = acid || lead ? context.accentGain : nullptr;
+        // v1.6: the routes this voice plays by its own note (its velocity, or its own envelope with
+        // NOTE on), on Cutoff, Pitch, Osc mix, Width or Volume.
+        struct NoteRoute
+        {
+            size_t index;
+            int destination;
+            float depth, smoothing;
+            int slot; // the envelope's, or -1 for velocity
+        };
+        std::array<NoteRoute, modulation::numRoutes> noteRoutes{};
+        size_t numNoteRoutes = 0;
+        for (size_t r = 0; r < s.routes.size(); ++r)
+        {
+            const auto& route = s.routes[r];
+            if (!playsPerNote(s, route))
+                continue;
+            const auto slot = static_cast<size_t>(route.source - 1);
+            const bool byVelocity = s.modulators[slot].type == modulation::Type::velocity;
+            const float smoothing =
+                route.smoothMs < 0.5f
+                    ? 1.0f
+                    : static_cast<float>(1.0 - std::exp(-1.0 / (route.smoothMs * 0.001 * sampleRate)));
+            noteRoutes[numNoteRoutes++] = {r, route.destination, route.depth, smoothing,
+                                           byVelocity ? -1 : static_cast<int>(slot)};
+        }
+        std::array<bool, modulation::numModulators> ownEnvelope{};
+        for (size_t m = 0; m < ownEnvelope.size(); ++m)
+        {
+            const auto& modulator = s.modulators[m];
+            ownEnvelope[m] = modulator.type == modulation::Type::envelope && modulator.perNote;
+            if (ownEnvelope[m])
+                noteEnvelopes[m].setParameters(modulator.attackMs, modulator.decayMs, modulator.sustain,
+                                               modulator.releaseMs);
+        }
         const float maxCutoff = static_cast<float>(sampleRate * 0.45);
         const auto invSampleRate = static_cast<float>(1.0 / sampleRate);
 
@@ -463,8 +514,52 @@ public:
         {
             currentNote += (targetNote - currentNote) * glideCoefficient;
 
+            // v1.6: this note's own modulation.
+            std::array<float, modulation::numModulators> envelopeNow{};
+            for (size_t m = 0; m < envelopeNow.size(); ++m)
+                if (ownEnvelope[m])
+                    envelopeNow[m] = noteEnvelopes[m].next();
+            float noteCutoff = 0.0f, notePitch = 0.0f, noteMix = 0.0f, noteWidth = 0.0f, noteGain = 1.0f;
+            for (size_t n = 0; n < numNoteRoutes; ++n)
+            {
+                const auto& route = noteRoutes[n];
+                const float swing = route.slot < 0 ? velocity : envelopeNow[static_cast<size_t>(route.slot)];
+                const bool volume = route.destination == modulation::destination::volume;
+                // As the engine's routes: an offset, or for Volume a gain that dips, never boosts.
+                const float target =
+                    volume ? 1.0f - std::abs(route.depth) * (1.0f - swing) : swing * route.depth;
+                float& value = noteRouteState[route.index];
+                const int key = s.routes[route.index].source * 1000 + route.destination;
+                if (noteRouteKey[route.index] != key)
+                {
+                    noteRouteKey[route.index] = key;
+                    value = target;
+                }
+                else
+                    value += route.smoothing * (target - value);
+                switch (route.destination)
+                {
+                case modulation::destination::cutoff:
+                    noteCutoff += value;
+                    break;
+                case modulation::destination::pitch:
+                    notePitch += value * 2.0f; // up to +/- 2 semitones, as the engine's
+                    break;
+                case modulation::destination::oscMix:
+                    noteMix += value;
+                    break;
+                case modulation::destination::width:
+                    noteWidth += value;
+                    break;
+                default:
+                    noteGain *= value;
+                    break;
+                }
+            }
+
             const float modEnv = modEnvelope.next() * s.modAmount;
-            float pitch = currentNote + driftSemitones + context.pitchBendSemitones + mod.pitchSemitones[i];
+            float pitch =
+                currentNote + driftSemitones + context.pitchBendSemitones + mod.pitchSemitones[i] + notePitch;
             if (vibratoDepth > 0.0f)
             {
                 const float fade =
@@ -475,7 +570,8 @@ public:
                     vibratoPhase -= juce::MathConstants<float>::twoPi;
             }
             noteSamples = juce::jmin(noteSamples + 1, 1 << 30);
-            float oscMix = mod.oscMix[i];
+            float oscMix = mod.oscMix[i] + noteMix;
+            const float width = mod.width[i] + noteWidth;
             // v1.6: the levels follow their knobs over about a millisecond, so a knob route's steps
             // (every 32 samples) never click (a fast LFO on Osc 1 level zippered).
             levels[0] += (s.osc1.level - levels[0]) * levelGlide;
@@ -505,9 +601,12 @@ public:
             // sweeps from where the knob stands to the end of its travel. Key tracking, the mod
             // wheel and the mod envelope then shift the result in octaves.
             const float knob = choices::cutoffKnob::toNormal(cutoff.getNextValue());
-            const float swept = knob +
-                                choices::cutoffKnob::offset(knob, s.envAmount * accentScale, filterEnv) +
-                                mod.cutoffKnob[i];
+            const float swept =
+                knob + choices::cutoffKnob::offset(knob, s.envAmount * accentScale, filterEnv) +
+                mod.cutoffKnob[i] +
+                (numNoteRoutes > 0
+                     ? choices::cutoffKnob::offset(knob, noteCutoff, 1.0f, context.cutoffCeiling)
+                     : 0.0f);
             const float octaves =
                 s.keyTrack * (currentNote - static_cast<float>(choices::keyTrackCentreNote)) / 12.0f +
                 cutoffOctaves;
@@ -527,17 +626,26 @@ public:
             for (size_t k = 0; k < 2; ++k)
             {
                 float osc1Left = 0.0f, osc1Right = 0.0f, osc2Left = 0.0f, osc2Right = 0.0f;
-                osc1.next(halfIncrement * osc1Ratio, mod.width[i], osc1Left, osc1Right);
-                osc2.next(halfIncrement * osc2Ratio, mod.width[i], osc2Left, osc2Right);
-                const float centre = sub.next(subShape) * levels[2] + noise.next(s.noiseType) * noiseGain;
+                osc1.next(halfIncrement * osc1Ratio, width, osc1Left, osc1Right);
+                osc2.next(halfIncrement * osc2Ratio, width, osc2Left, osc2Right);
+                // v1.6: the sub goes through the filter, or (Saar) joins after it, so the lows stay
+                // solid while the filter sweeps the oscillators.
+                const float subNow = sub.next(subShape) * levels[2];
+                const float centre =
+                    (s.subThroughFilter ? subNow : 0.0f) + noise.next(s.noiseType) * noiseGain;
                 fastLeft[k] = osc1Left * level1 + osc2Left * level2 + centre;
                 fastRight[k] = osc1Right * level1 + osc2Right * level2 + centre;
                 filter.process(fastLeft[k], fastRight[k]);
+                if (!s.subThroughFilter)
+                {
+                    fastLeft[k] += subNow;
+                    fastRight[k] += subNow;
+                }
             }
             const float outLeft = decimatorLeft.process(fastLeft[0], fastLeft[1]);
             const float outRight = decimatorRight.process(fastRight[0], fastRight[1]);
 
-            const float a = amp.next() * level * mod.volumeGain[i];
+            const float a = amp.next() * level * mod.volumeGain[i] * noteGain;
             left[i] += outLeft * a;
             right[i] += outRight * a;
             if (accentGain != nullptr)
@@ -599,6 +707,9 @@ private:
     float currentNote = 60.0f;
     float targetNote = 60.0f;
     float driftSemitones = 0.0f;
+    std::array<Envelope, modulation::numModulators> noteEnvelopes; // v1.6: each modulator's, this note's
+    std::array<float, modulation::numRoutes> noteRouteState{};     // where each per-note route has got to
+    std::array<int, modulation::numRoutes> noteRouteKey{};         // and what it was connected to
     std::array<float, 4> levels{}; // v1.6: osc 1, osc 2, sub, noise, gliding to their knobs
     float levelGlide = 0.02f;
 };

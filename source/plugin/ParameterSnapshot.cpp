@@ -61,6 +61,7 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     subWave = get(ids::subWave);
     subOctave = get(ids::subOctave);
     subLevel = get(ids::subLevel);
+    subFilter = get(ids::subFilter);
     noiseType = get(ids::noiseType);
     noiseLevel = get(ids::noiseLevel);
     noiseHighPass = get(ids::noiseHighPass);
@@ -98,7 +99,8 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
                                               get(ids::modEnvelopeDecay[i]),
                                               get(ids::modEnvelopeSustain[i]),
                                               get(ids::modEnvelopeRelease[i]),
-                                              get(ids::modBypass[i])};
+                                              get(ids::modBypass[i]),
+                                              get(ids::modPerNote[i])};
     for (int i = 0; i < modulation::numRoutes; ++i)
         routes[static_cast<size_t>(i)] = {get(ids::routeSource[i]), get(ids::routeTarget[i]),
                                           get(ids::routeDepth[i]), get(ids::routeSmooth[i])};
@@ -221,6 +223,7 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) con
     s.subWave = asEnum<SubWave>(subWave);
     s.subOctaveIndex = asInt(subOctave);
     s.subLevel = asFloat(subLevel);
+    s.subThroughFilter = asFloat(subFilter) >= 0.5f;
     s.noiseType = asEnum<NoiseType>(noiseType);
     s.noiseLevel = asFloat(noiseLevel);
     s.noiseHighPassHz = asFloat(noiseHighPass);
@@ -263,6 +266,7 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) con
         m.sustain = asFloat(v.sustain);
         m.releaseMs = asFloat(v.release);
         m.bypass = asFloat(v.bypass) >= 0.5f;
+        m.perNote = asFloat(v.perNote) >= 0.5f;
     }
     for (size_t i = 0; i < routes.size(); ++i)
     {

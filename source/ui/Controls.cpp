@@ -303,12 +303,13 @@ void Knob::updateArcs(const Frame& frame)
         if (!reaches)
             continue;
         const auto& modulator = s.modulators[static_cast<size_t>(route.source - 1)];
-        const bool oneWay = modulator.type == modulation::Type::envelope || modulator.lfo.unipolar;
+        const bool oneWay = modulator.type != modulation::Type::lfo || modulator.lfo.unipolar;
         const float now = frame.modulatorNow[static_cast<size_t>(route.source - 1)] * route.depth;
         const float low = juce::jmin(0.0f, route.depth, oneWay ? 0.0f : -route.depth);
         const float high = juce::jmax(0.0f, route.depth, oneWay ? 0.0f : -route.depth);
-        const auto colour = modulator.type == modulation::Type::envelope ? colours::envelopes.darker(0.6f)
-                                                                         : colours::lfos.darker(0.6f);
+        const auto colour = modulator.type == modulation::Type::envelope   ? colours::envelopes.darker(0.6f)
+                            : modulator.type == modulation::Type::velocity ? colours::filter.darker(0.6f)
+                                                                           : colours::lfos.darker(0.6f);
         if (route.destination == modulation::destination::cutoff)
             newArcs.push_back({at + knob::offset(at, low, 1.0f, ceiling),
                                at + knob::offset(at, high, 1.0f, ceiling), colour,

@@ -81,6 +81,7 @@ private:
     std::array<Envelope, modulation::numModulators> envelopes; // one per slot, for the newest note
     int heldNotes = 0;                                         // for the envelopes' release
     double noteStartPpq = 0.0; // where the latest note started, for retriggered LFOs
+    float lastVelocity = 0.8f; // v1.6: the newest note's, for a Velocity modulator on a knob
     std::array<float, modulation::numModulators> modulatorValue{};
     std::array<std::vector<float>, modulation::numModulators> modSwing, modRaw; // per sample
     std::array<juce::NormalisableRange<float>, modulation::numDestinations> destinationRanges{};

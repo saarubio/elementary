@@ -64,6 +64,13 @@ void drawBypassButton(juce::Graphics& g, juce::Rectangle<float> area, bool bypas
                  juce::PathStrokeType(1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
+juce::Colour typeColour(modulation::Type type)
+{
+    return type == modulation::Type::envelope   ? colours::envelopes
+           : type == modulation::Type::velocity ? colours::filter
+                                                : colours::lfos;
+}
+
 juce::String depthText(float depth)
 {
     const int percent = juce::roundToInt(depth * 100.0f);
@@ -269,9 +276,13 @@ ModPanel::ModPanel(juce::AudioProcessorValueTreeState& parametersToUse)
         ledButton("UNI", ids::slotLfoUnipolar(i),
                   "Unipolar: swings one way, up from the knob. Off: both ways around it", slot.unipolar,
                   slot.unipolarAttachment);
+        ledButton("NOTE", ids::modPerNote[i],
+                  "NOTE: each note has its own envelope on Cutoff, Pitch, Osc mix, Width and Volume (a knob "
+                  "follows the newest note). Off: one envelope for all, restarted by every note",
+                  slot.perNote, slot.perNoteAttachment);
         const char* envelopeIds[] = {ids::modEnvelopeAttack[i], ids::modEnvelopeDecay[i],
                                      ids::modEnvelopeSustain[i], ids::modEnvelopeRelease[i]};
-        const char* envelopeNames[] = {"Attack", "Decay", "Sustain", "Release"};
+        const char* envelopeNames[] = {"Att", "Dec", "Sus", "Rel"}; // v1.6: short, beside NOTE
         for (size_t k = 0; k < slot.envelope.size(); ++k)
         {
             slot.envelope[k] =
@@ -284,19 +295,21 @@ ModPanel::ModPanel(juce::AudioProcessorValueTreeState& parametersToUse)
         addChildComponent(*slot.rate);
         addChildComponent(*slot.phase);
     }
-    addButton.setTooltip("Add an LFO or an envelope (up to four)");
+    addButton.setTooltip("Add an LFO, an envelope or velocity (up to four)");
     addButton.onClick = [this]
     {
         juce::PopupMenu menu;
         menu.addItem(1, "LFO");
         menu.addItem(2, "Envelope");
+        menu.addItem(3, "Velocity");
         juce::Component::SafePointer<ModPanel> safe(this);
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&addButton),
                            [safe](int result)
                            {
                                if (safe != nullptr && result > 0)
-                                   safe->addModulator(result == 1 ? modulation::Type::lfo
-                                                                  : modulation::Type::envelope);
+                                   safe->addModulator(result == 1   ? modulation::Type::lfo
+                                                      : result == 2 ? modulation::Type::envelope
+                                                                    : modulation::Type::velocity);
                            });
     };
     addChildComponent(addButton);
@@ -376,7 +389,7 @@ void ModPanel::addModulator(modulation::Type type)
             for (const char* id :
                  {ids::slotLfoShape(i), ids::slotLfoRate(i), ids::slotLfoRetrigger(i), ids::slotLfoPhase(i),
                   ids::slotLfoUnipolar(i), ids::modEnvelopeAttack[i], ids::modEnvelopeDecay[i],
-                  ids::modEnvelopeSustain[i], ids::modEnvelopeRelease[i]})
+                  ids::modEnvelopeSustain[i], ids::modEnvelopeRelease[i], ids::modPerNote[i]})
             {
                 auto& parameter = *parameters.getParameter(id);
                 setAsGesture(parameter, parameter.convertFrom0to1(parameter.getDefaultValue()));
@@ -414,7 +427,7 @@ void ModPanel::showDepth(int route)
     const int source = routeValue(ids::routeSource, route);
     if (source < 1)
         return;
-    const bool envelope = typeOf(source - 1) == modulation::Type::envelope;
+    const auto type = typeOf(source - 1);
     const auto& destination = modulation::destinationAt(routeValue(ids::routeTarget, route));
     juce::Rectangle<int> area = slots[static_cast<size_t>(source - 1)].more; // behind "+N" (v1.6)
     for (const auto& tag : tags)
@@ -422,9 +435,9 @@ void ModPanel::showDepth(int route)
             area = tag.bounds;
     auto& parent = calloutParent();
     juce::CallOutBox::launchAsynchronously(
-        std::make_unique<DepthEditor>(parameters, route, (envelope ? "ENV " : "LFO ") + juce::String(source),
-                                      destination.name, envelope ? colours::envelopes : colours::lfos,
-                                      routeColour(route),
+        std::make_unique<DepthEditor>(parameters, route,
+                                      juce::String(modulation::typeBadge(type)) + " " + juce::String(source),
+                                      destination.name, typeColour(type), routeColour(route),
                                       [safe = juce::Component::SafePointer<ModPanel>(this), route]
                                       { return safe != nullptr ? safe->rangeText(route) : juce::String(); }),
         parent.getLocalArea(this, area), &parent);
@@ -585,6 +598,7 @@ void ModPanel::layoutRows()
         auto& slot = slots[static_cast<size_t>(i)];
         const auto type = typeOf(i);
         const bool isLfo = type == modulation::Type::lfo, isEnvelope = type == modulation::Type::envelope;
+        const bool isVelocity = type == modulation::Type::velocity; // v1.6
         for (juce::Component* c :
              {static_cast<juce::Component*>(slot.shape.get()), static_cast<juce::Component*>(slot.rate.get()),
               static_cast<juce::Component*>(slot.phase.get()),
@@ -593,6 +607,8 @@ void ModPanel::layoutRows()
             c->setVisible(isLfo);
         for (auto& knob : slot.envelope)
             knob->setVisible(isEnvelope);
+        slot.perNote->setVisible(isEnvelope);
+        slot.perNote->setAlpha(isBypassed(i) ? 0.45f : 1.0f);
         const float alpha = isBypassed(i) ? 0.45f : 1.0f;
         for (juce::Component* c :
              {static_cast<juce::Component*>(slot.shape.get()), static_cast<juce::Component*>(slot.rate.get()),
@@ -602,9 +618,10 @@ void ModPanel::layoutRows()
             c->setAlpha(alpha);
         for (auto& knob : slot.envelope)
             knob->setAlpha(alpha);
-        if (!(isLfo || isEnvelope))
+        if (!(isLfo || isEnvelope || isVelocity))
         {
-            slot.bounds = slot.badge = slot.bypass = slot.tags = slot.add = slot.removeArea = slot.more = {};
+            slot.bounds = slot.badge = slot.bypass = slot.tags = slot.add = slot.removeArea = slot.more =
+                slot.controls = {};
             slot.hidden.clear();
             continue;
         }
@@ -619,6 +636,7 @@ void ModPanel::layoutRows()
         slot.removeArea = line.removeFromRight(tagHeight).withSizeKeepingCentre(tagHeight, tagHeight);
         line.removeFromRight(4);
         auto controls = line.removeFromLeft(controlsWidth);
+        slot.controls = controls;
         if (isLfo)
         {
             slot.shape->setBounds(controls.removeFromLeft(76));
@@ -631,11 +649,14 @@ void ModPanel::layoutRows()
             controls.removeFromLeft(2);
             slot.phase->setBounds(controls);
         }
-        else
+        else if (isEnvelope)
         {
+            slot.perNote->setBounds(controls.removeFromLeft(44).withSizeKeepingCentre(44, 26));
+            controls.removeFromLeft(2);
             const int each = controls.getWidth() / 4;
             for (auto& knob : slot.envelope)
-                knob->setBounds(controls.removeFromLeft(each));
+                knob->setBounds(controls.removeFromLeft(each).withSizeKeepingCentre(
+                    each, 27)); // v1.6: room for the value
         }
         line.removeFromLeft(8);
         slot.tags = line;
@@ -701,7 +722,7 @@ void ModPanel::paint(juce::Graphics& g)
             continue;
         g.setColour(colours::ink);
         g.fillRect(slot.bounds.getX(), slot.bounds.getY(), slot.bounds.getWidth(), sizes::rule);
-        const bool isEnvelope = typeOf(i) == modulation::Type::envelope;
+        const auto type = typeOf(i);
         const auto badge = slot.badge.withSizeKeepingCentre(slot.badge.getWidth(), 28).toFloat();
         g.fillRect(badge);
         if (i == focusedSlot) // the modulator the scope shows: a pointer to its left
@@ -712,10 +733,18 @@ void ModPanel::paint(juce::Graphics& g)
             g.fillPath(pointer);
         }
         const bool bypassed = isBypassed(i);
-        const auto colour = isEnvelope ? colours::envelopes : colours::lfos;
+        const auto colour = typeColour(type);
         g.setColour(bypassed ? colour.withAlpha(0.45f) : colour);
         g.setFont(font(12.5f, true));
-        g.drawText((isEnvelope ? "ENV " : "LFO ") + juce::String(i + 1), badge, juce::Justification::centred);
+        g.drawText(juce::String(modulation::typeBadge(type)) + " " + juce::String(i + 1), badge,
+                   juce::Justification::centred);
+        if (type == modulation::Type::velocity) // v1.6: no controls, a line saying what it is
+        {
+            g.setColour(colours::ink.withAlpha(bypassed ? 0.4f : 0.75f));
+            g.setFont(font(11.0f));
+            g.drawText("each note's velocity, soft to hard", slot.controls.withTrimmedLeft(4),
+                       juce::Justification::centredLeft, true);
+        }
         drawBypassButton(g, slot.bypass.toFloat(), bypassed, colour);
 
         // The + for a new target and the x that removes the modulator: the same square, the same

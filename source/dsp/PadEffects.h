@@ -159,16 +159,22 @@ private:
 
     float read(float delaySamples) const noexcept
     {
+        // v1.6 (Saar's loud white noise): the read position was worked out in float. Just behind
+        // the write point, writeIndex - delay + length rounded up to exactly length, and the read
+        // went one sample past the end of the buffer: whatever memory lay there (sometimes huge,
+        // sometimes not a number) went into the echo or the reverb and rang until it died away.
+        // Now the whole samples are counted in integers, and a delay that is not a number reads 1.
         const auto length = static_cast<int>(buffer.size());
-        float position =
-            static_cast<float>(writeIndex) - juce::jlimit(1.0f, static_cast<float>(length - 2), delaySamples);
-        if (position < 0.0f)
-            position += static_cast<float>(length);
-        const int i0 = static_cast<int>(position);
-        const int i1 = i0 + 1 == length ? 0 : i0 + 1;
-        const float fraction = position - static_cast<float>(i0);
-        return buffer[static_cast<size_t>(i0)] +
-               fraction * (buffer[static_cast<size_t>(i1)] - buffer[static_cast<size_t>(i0)]);
+        const float delay =
+            delaySamples >= 1.0f ? juce::jmin(delaySamples, static_cast<float>(length - 2)) : 1.0f;
+        const int whole = static_cast<int>(delay);
+        const float fraction = delay - static_cast<float>(whole);
+        int newer = writeIndex - whole; // the sample whole samples back
+        if (newer < 0)
+            newer += length;
+        const int older = newer == 0 ? length - 1 : newer - 1; // one further back
+        return buffer[static_cast<size_t>(newer)] +
+               fraction * (buffer[static_cast<size_t>(older)] - buffer[static_cast<size_t>(newer)]);
     }
 
     double sampleRate = 44100.0;

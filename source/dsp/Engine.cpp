@@ -124,6 +124,7 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
                               modVolume.data()};
         context.accentGain = accentGain.data();
         context.accentWeight = accentWeight.data();
+        context.cutoffCeiling = choices::cutoffKnob::sweepCeiling(settings.element);
 
         // Render voices between MIDI events, so every note starts on its exact sample.
         int position = 0;
@@ -145,6 +146,19 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
         applyEffects(length, transport.bpm, now);
         duck.process(left.data(), right.data(), length, ppqAtChunk, ppqPerSample, now.duckAmount,
                      now.duckOffsetMs);
+
+        // v1.6 safety net: should a value that is not a number ever get into the sound again (the
+        // delay line's read past its end did), silence this chunk and start every unit afresh
+        // instead of letting the echo and the reverb ring it out at full scale.
+        float sum = 0.0f;
+        for (int i = 0; i < length; ++i)
+            sum += std::abs(left[static_cast<size_t>(i)]) + std::abs(right[static_cast<size_t>(i)]);
+        if (!std::isfinite(sum))
+        {
+            reset();
+            std::fill(left.begin(), left.begin() + length, 0.0f);
+            std::fill(right.begin(), right.begin() + length, 0.0f);
+        }
 
         for (int i = 0; i < length; ++i)
         {
@@ -178,6 +192,7 @@ void Engine::computeModulation(int length, double ppqAtChunk, double ppqPerSampl
     {
         int position;
         bool on;
+        float velocity;
     };
     std::array<NoteEvent, 32> events{};
     int numEvents = 0, numNoteStarts = 0, lastStart = -1;
@@ -194,7 +209,7 @@ void Engine::computeModulation(int length, double ppqAtChunk, double ppqPerSampl
             continue;
         if (on && numNoteStarts >= 16) // as many note starts as before v1.1
             continue;
-        events[static_cast<size_t>(numEvents++)] = {position, on};
+        events[static_cast<size_t>(numEvents++)] = {position, on, on ? message.getFloatVelocity() : 0.0f};
         if (on)
         {
             ++numNoteStarts;
@@ -265,6 +280,20 @@ void Engine::computeModulation(int length, double ppqAtChunk, double ppqPerSampl
                 raw[static_cast<size_t>(i)] = 2.0f * value - 1.0f;
             }
         }
+        else if (modulator.type == modulation::Type::velocity)
+        {
+            // v1.6: the newest note's velocity (each voice uses its own on the per-sample targets).
+            int next = 0;
+            float velocity = lastVelocity;
+            for (int i = 0; i < length; ++i)
+            {
+                for (; next < numEvents && events[static_cast<size_t>(next)].position <= i; ++next)
+                    if (events[static_cast<size_t>(next)].on)
+                        velocity = events[static_cast<size_t>(next)].velocity;
+                swing[static_cast<size_t>(i)] = velocity;
+                raw[static_cast<size_t>(i)] = 2.0f * velocity - 1.0f;
+            }
+        }
         else
         {
             std::fill(swing.begin(), swing.begin() + length, 0.0f);
@@ -274,7 +303,11 @@ void Engine::computeModulation(int length, double ppqAtChunk, double ppqPerSampl
         modulatorValue[m] = swing[static_cast<size_t>(length - 1)];
     }
 
-    // Held notes, for the envelopes (counted once, whichever slots are envelopes).
+    // Held notes, for the envelopes (counted once, whichever slots are envelopes), and the newest
+    // velocity.
+    for (int e = 0; e < numEvents; ++e)
+        if (events[static_cast<size_t>(e)].on)
+            lastVelocity = events[static_cast<size_t>(e)].velocity;
     for (int e = 0; e < numEvents; ++e)
         heldNotes = events[static_cast<size_t>(e)].on ? heldNotes + 1 : juce::jmax(0, heldNotes - 1);
 
@@ -289,8 +322,8 @@ void Engine::computeModulation(int length, double ppqAtChunk, double ppqPerSampl
             routeKey[r] = -1;
             continue;
         }
-        if (route.destination > modulation::destination::volume)
-            continue;
+        if (route.destination > modulation::destination::volume || playsPerNote(settings, route))
+            continue; // a knob route, or one the voices play note by note (v1.6)
         const auto& swing = modSwing[static_cast<size_t>(route.source - 1)];
         const auto& raw = modRaw[static_cast<size_t>(route.source - 1)];
         const bool volume = route.destination == modulation::destination::volume;

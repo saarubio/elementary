@@ -2,6 +2,42 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.6.0-rc.2 (a loud-noise fix, per-note modulation, Velocity, the sub's FILTER switch)
+
+- **Fixed: the sudden loud white noise** (Saar: switching Acid to Lead, once after an upgrade).
+  The delay line under the echo, the reverb and the Ensemble worked out where to read in float.
+  Just behind the write point the position rounded up to exactly the buffer's length, and the
+  read went one sample past the end of the buffer: whatever memory lay there (sometimes huge,
+  sometimes not a number) went into the echo or the reverb and rang until it died away. Rare,
+  and it depended on what the computer had in memory, which is why it came and went.
+  - Found with a stress run: notes, element switches applied over several blocks, and buffers
+    split at random sizes the way Cubase splits them at automation. About 4% of runs blew up;
+    the address checker named the line. After the fix: 600 runs under the checker, clean; none
+    blow up.
+  - The read now counts whole samples in integers, and a delay that is not a number reads 1.
+  - A safety net: if a value that is not a number ever reaches the output again, that moment
+    goes silent and every unit starts afresh, instead of ringing at full scale.
+- **Per-note envelopes.** An envelope row has a NOTE switch, on for new envelopes. On Cutoff,
+  Pitch, Osc mix, Width and Volume each note now has its own envelope: a new note no longer
+  restarts the sweep of one still ringing. On a knob (Resonance, Delay mix, ...) it follows the
+  newest note, since a knob is shared. NOTE off: one envelope for all, restarted by every note,
+  as before.
+  - Measured, two overlapping notes: played together they equal each played alone and added
+    (-94 dB difference) with NOTE on; -8 dB with NOTE off (the second note reopened the first).
+- **Velocity as a modulator.** + ADD MODULATOR > Velocity adds a VEL row: soft to hard, left to
+  right on the scope, with a dot at the last note. Each note uses its own velocity on the five
+  per-note targets; a knob follows the newest note. It takes one of the four modulator slots.
+  - VEL on Volume 100%: velocity 127 against 40 is 15 dB apart (5 dB without it).
+  - VEL on Cutoff 80%: a hard note is 8 dB brighter than a soft one.
+- **Sub FILTER switch** (Saar). On (default): the sub goes through the filter, as before. Off:
+  it joins after the filter, so the lows stay solid while the filter sweeps the oscillators.
+  Below the filter's saturation the switch keeps the level (0.2 dB); at full sub level the sub
+  after the filter is about 1.8 dB louder, because it skips the ladder's saturation.
+- CPU, Pad 8-note chord: 13.0% with a NOTE envelope on Cutoff and Pitch and Velocity on Volume,
+  12.7% without.
+- Every element still renders identically at any buffer size, with per-note routes too.
+- Parameters: mod1-4.perNote, sub.filter (v1.6 hint).
+
 ## v1.6.0-rc.1 (fixes: quick ones)
 
 The first part of the v1.6 fixes, as specified (Saar, 2026-12-14). v1.5.2 was tested first.
