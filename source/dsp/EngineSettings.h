@@ -41,6 +41,7 @@ struct ModulatorSettings
 {
     modulation::Type type = modulation::Type::off;
     bool bypass = false; // v1.4.1: its routes play nothing
+    bool perNote = true; // v1.6, an envelope: each note its own on the per-sample targets
     LfoSettings lfo;
     float attackMs = 5.0f, decayMs = 300.0f, sustain = 0.0f, releaseMs = 200.0f; // envelope
 };
@@ -97,6 +98,7 @@ struct EngineSettings
     choices::SubWave subWave = choices::SubWave::sine;
     int subOctaveIndex = 0; // 0 = -1 octave, 1 = -2 octaves
     float subLevel = 0.0f;
+    bool subThroughFilter = true; // v1.6: off = the sub joins after the filter
     choices::NoiseType noiseType = choices::NoiseType::white;
     float noiseLevel = 0.0f;
     float noiseHighPassHz = 20.0f;
@@ -160,6 +162,17 @@ struct EngineSettings
     float padSweep = 0.0f;     // v1.5.0-rc.2: Pad's Movement, a looping sweep (0 = off)
     double padSweepBars = 4.0; // its cycle
 };
+
+// v1.6: a route the voices play, each by its own note: a velocity, or an envelope with NOTE on,
+// on one of the five per-sample targets. The engine leaves these to the voices.
+inline bool playsPerNote(const EngineSettings& s, const RouteSettings& route) noexcept
+{
+    if (!route.isActive() || route.destination > modulation::destination::volume)
+        return false;
+    const auto& modulator = s.modulators[static_cast<size_t>(route.source - 1)];
+    return modulator.type == modulation::Type::velocity ||
+           (modulator.type == modulation::Type::envelope && modulator.perNote);
+}
 
 // Where we are in musical time at the start of a block.
 struct Transport

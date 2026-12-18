@@ -13,7 +13,7 @@ namespace elementary::ui
 // The modulation section (v1.1), on the Synth page where the three LFOs were. Up to four
 // modulators, each an LFO or an envelope, one line each: its controls, then a tag for every
 // knob it moves. Click a tag for its depth, its x to remove it, + to add a target (a menu of
-// every knob a route can reach). "+ ADD" makes a new LFO or envelope; a modulator's x removes
+// every knob a route can reach). "+ ADD" makes a new LFO, envelope or velocity; a modulator's x removes
 // it with its targets. Eight connections in all, shared by the modulators.
 class ModPanel final : public juce::Component, public juce::TooltipClient
 {
@@ -44,10 +44,11 @@ private:
     {
         std::unique_ptr<Menu> shape, rate;
         std::unique_ptr<Knob> phase;
-        std::unique_ptr<juce::TextButton> retrigger, unipolar;
+        std::unique_ptr<juce::TextButton> retrigger, unipolar, perNote; // perNote: an envelope's NOTE (v1.6)
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> retriggerAttachment,
-            unipolarAttachment;
-        std::array<std::unique_ptr<Knob>, 4> envelope;                     // attack, decay, sustain, release
+            unipolarAttachment, perNoteAttachment;
+        juce::Rectangle<int> controls;                 // v1.6: where a velocity row says what it is
+        std::array<std::unique_ptr<Knob>, 4> envelope; // attack, decay, sustain, release
         juce::Rectangle<int> bounds, badge, bypass, tags, add, removeArea; // bypass: v1.4.1
         juce::Rectangle<int> more; // v1.6: the "+N" chip when there are more than three targets
         std::vector<int> hidden;   // the routes behind it
@@ -71,7 +72,7 @@ private:
 
     juce::AudioProcessorValueTreeState& parameters;
     std::array<Slot, modulation::numModulators> slots;
-    juce::TextButton addButton{"+ ADD LFO / ENV"};
+    juce::TextButton addButton{"+ ADD MODULATOR"};
     std::vector<Tag> tags;
     juce::String shownSignature;
     ModScope scope;

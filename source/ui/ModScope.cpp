@@ -251,6 +251,12 @@ void ModScope::sampleAt(float x, float& swing, float& raw) const
         swing = modulator.lfo.unipolar ? 0.5f + 0.5f * raw : raw;
         return;
     }
+    if (modulator.type == modulation::Type::velocity) // v1.6: soft to hard, left to right
+    {
+        swing = juce::jlimit(0.0f, 1.0f, x);
+        raw = 2.0f * swing - 1.0f;
+        return;
+    }
     // Envelope: attack, decay to sustain, held, release.
     const float fall = dsp::Envelope::fallRatioFor(0.0f);
     float level = 0.0f;
@@ -297,15 +303,18 @@ void ModScope::paint(juce::Graphics& g)
     {
         g.setColour(colours::lcdInk.withAlpha(0.6f));
         g.setFont(font(12.0f));
-        g.drawText("Add an LFO or an envelope, then a target: its line shows here", bounds,
+        g.drawText("Add an LFO, an envelope or velocity, then a target: its line shows here", bounds,
                    juce::Justification::centred);
         return;
     }
     const bool isLfo = modulator.type == modulation::Type::lfo;
+    const bool isEnvelope = modulator.type == modulation::Type::envelope;
+    const bool isVelocity = modulator.type == modulation::Type::velocity; // v1.6
     auto area = bounds.reduced(12.0f, 8.0f);
 
     // Header: what the modulator is, and its speed in time and in Hz at the tempo now.
-    juce::String header = juce::String(isLfo ? "LFO " : "ENV ") + juce::String(slot + 1) + separator();
+    juce::String header =
+        juce::String(modulation::typeBadge(modulator.type)) + " " + juce::String(slot + 1) + separator();
     if (isLfo)
     {
         const auto rateName = parameters.getParameter(ids::slotLfoRate(slot))->getCurrentValueAsText();
@@ -314,6 +323,16 @@ void ModScope::paint(juce::Graphics& g)
                << " = " << timeText(ms) << separator() << hertzText(1000.0 / ms) << " at "
                << juce::String(juce::roundToInt(frame->bpm)) << " BPM" << separator()
                << (modulator.lfo.unipolar ? "one way from the knob" : "both ways around the knob");
+    }
+    else if (isVelocity)
+    {
+        header << "soft (left) to hard (right)" << separator()
+               << "each note its own on Cutoff, Pitch, Osc mix, Width, Volume; the newest note on a knob";
+    }
+    else if (modulator.perNote)
+    {
+        header << "NOTE: each note its own on Cutoff, Pitch, Osc mix, Width, Volume" << separator()
+               << "the newest note on a knob";
     }
     else
     {
@@ -348,7 +367,7 @@ void ModScope::paint(juce::Graphics& g)
         g.setColour(colours::lcdInk.withAlpha(0.28f));
         g.strokePath(shape, juce::PathStrokeType(1.4f));
     }
-    if (!isLfo)
+    if (isEnvelope)
     {
         paintEnvelopeStages(g, plot);
         // The handles to drag (v1.1.1): filled while hovered or dragged, the value on top.
@@ -381,7 +400,10 @@ void ModScope::paint(juce::Graphics& g)
     }
 
     // Where the playhead is: an LFO's place in its cycle (an envelope has no fixed place).
-    const float playX = isLfo ? frame->modulatorPhaseNow[static_cast<size_t>(slot)] : -1.0f;
+    // A velocity's place is the newest note's velocity (v1.6).
+    const float playX = isLfo        ? frame->modulatorPhaseNow[static_cast<size_t>(slot)]
+                        : isVelocity ? frame->modulatorNow[static_cast<size_t>(slot)]
+                                     : -1.0f;
 
     // Every target of this modulator: the focused one bold in its colour, the others thin.
     std::vector<int> routes;

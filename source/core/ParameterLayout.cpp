@@ -315,6 +315,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
             return juce::String("LFO");
         case modulation::Type::envelope:
             return juce::String("Envelope");
+        case modulation::Type::velocity:
+            return juce::String("Velocity");
         case modulation::Type::off:
             break;
         }
@@ -421,6 +423,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
                formatMilliseconds);
     for (int i = 0; i < ids::numGateSteps; ++i)
         b.addBool(ids::gateTie[i], "Gate Tie " + juce::String(i + 1), false);
+
+    // ---- v1.6: per-note envelopes, the sub's way around the filter ----
+    b.setVersion(ids::introducedIn_1_6);
+    for (int i = 0; i < modulation::numModulators; ++i)
+        b.addBool(ids::modPerNote[i], "Mod " + juce::String(i + 1) + " Per Note", true);
+    b.addBool(ids::subFilter, "Sub Through Filter", true);
 
     return b.take();
 }

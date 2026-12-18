@@ -22,9 +22,18 @@ enum class Type
 {
     off,
     lfo,
-    envelope
+    envelope,
+    velocity // v1.6: each note's velocity, 0 (soft) to 1 (hard)
 };
 inline constexpr int maxType = 15; // parameter range; room for more modulator types
+
+// v1.6: per-note sources. On the five per-sample targets (Cutoff, Pitch, Osc mix, Width, Volume)
+// a velocity, or an envelope with NOTE on, moves each voice by its own note; on a knob it follows
+// the newest note (a knob is shared by all the notes).
+inline const char* typeBadge(Type type) noexcept
+{
+    return type == Type::envelope ? "ENV" : type == Type::velocity ? "VEL" : "LFO";
+}
 
 // Route sources: 0 = none, 1..numModulators = modulator 1..4. Room for more.
 inline constexpr int maxSource = 31;

@@ -37,7 +37,7 @@ private:
     };
     struct ModulatorValues
     {
-        Value type, shape, rate, retrigger, phase, unipolar, attack, decay, sustain, release, bypass;
+        Value type, shape, rate, retrigger, phase, unipolar, attack, decay, sustain, release, bypass, perNote;
     };
     struct RouteValues
     {
@@ -47,7 +47,7 @@ private:
     Value gain;
     Value cutoff, resonance, envAmount, attack, decay, sustain, release;
     OscillatorValues osc1, osc2;
-    Value subWave, subOctave, subLevel, noiseType, noiseLevel, noiseHighPass;
+    Value subWave, subOctave, subLevel, subFilter, noiseType, noiseLevel, noiseHighPass;
     Value filterType, filterDrive, keyTrack, accent, filterAttack, filterDecay, filterSustain, filterRelease;
     Value modAttack, modDecay, modAmount, modTarget;
     Value voiceMode, glide, polyphony, bendRange;

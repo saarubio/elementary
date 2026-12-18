@@ -27,6 +27,7 @@ inline constexpr int introducedIn_1_3_2 = 104; // hints only need to rise
 inline constexpr int introducedIn_1_4 = 105;
 inline constexpr int introducedIn_1_4_1 = 106;
 inline constexpr int introducedIn_1_5 = 107;
+inline constexpr int introducedIn_1_6 = 108;
 
 // Master (v0.1)
 inline constexpr const char* masterGain = "master.gain";
@@ -283,5 +284,12 @@ inline const char* slotLfoUnipolar(int slot)
 {
     return slot < numLfos ? lfoUnipolar[slot] : lfo4Unipolar;
 }
+
+// v1.6: an envelope's NOTE switch (on: each note has its own envelope on the per-sample
+// targets), and whether the sub goes through the filter (off: it joins after it, solid lows
+// while the filter sweeps the oscillators).
+inline constexpr const char* modPerNote[numModSlots] = {"mod1.perNote", "mod2.perNote", "mod3.perNote",
+                                                        "mod4.perNote"};
+inline constexpr const char* subFilter = "sub.filter";
 
 } // namespace elementary::ids
