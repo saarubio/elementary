@@ -13,8 +13,7 @@ constexpr int keysHeight = 150;
 constexpr int keysPanelWidth = 300;
 constexpr int keysCaptionHeight = 34;
 constexpr int rule = ui::sizes::rule;
-constexpr const char* viewProperty = "ui.view";           // saved with the project, like the parameters
-constexpr const char* synthOpenProperty = "ui.synthOpen"; // v1.3.1, saved with the project
+constexpr const char* viewProperty = "ui.view"; // saved with the project, like the parameters
 constexpr const char* scrollProperty = "ui.scroll";
 
 struct ElementTab
@@ -69,23 +68,13 @@ FrontPanel::FrontPanel(PluginProcessor& processorToEdit)
     genre.setTooltip("Genre voices the Factors: the same Punch sounds different in Goa and in techno");
     addAndMakeVisible(genre);
 
-    for (auto* button : {&performButton, &synthButton})
-    {
-        ui::giveLed(*button);
-        addAndMakeVisible(*button);
-    }
-    performButton.onClick = [this]
-    {
-        showView(View::page);
-        pageScroller.setViewPosition(0, 0);
-    };
-    synthButton.onClick = [this]
-    {
-        showView(View::page);
-        setSynthOpen(true, true);
-    };
-    performButton.setTooltip("The Perform view, at the top of the page");
-    synthButton.setTooltip("Opens the Synth section under Perform and scrolls to it");
+    // v1.6 (Saar): one page, Perform on top and the Synth always open under it; the switch is
+    // Synth | Lab (the stable build has no Lab, so no switch).
+    ui::giveLed(synthButton);
+    synthButton.onClick = [this] { showView(View::page); };
+    synthButton.setTooltip("The synth: Perform on top, the whole Synth under it");
+    if (PluginProcessor::isDevBuild)
+        addAndMakeVisible(synthButton);
 #if ELEMENTARY_IS_DEV
     ui::giveLed(labButton);
     labButton.setTooltip("The Lab: measurements and visuals (dev build only)");
@@ -94,9 +83,8 @@ FrontPanel::FrontPanel(PluginProcessor& processorToEdit)
     addChildComponent(labView);
 #endif
 
-    performView.onOpenSynth = [this] { setSynthOpen(!synthOpen, !synthOpen); };
     page.addAndMakeVisible(performView);
-    page.addChildComponent(synthView);
+    page.addAndMakeVisible(synthView);
     pageScroller.setViewedComponent(&page, false);
     pageScroller.setScrollBarsShown(true, false);
     pageScroller.setScrollBarThickness(8);
@@ -126,11 +114,9 @@ FrontPanel::FrontPanel(PluginProcessor& processorToEdit)
         if (child != &keyboard)
             ui::neverTakeFocusDeep(*child);
 
-    // Closed unless the project says otherwise; a project saved on the old Synth page opens on it.
     const auto& state = processor.getParameters().state;
     const auto saved = state.getProperty(viewProperty).toString();
-    synthOpen = saved == "synth" || static_cast<bool>(state.getProperty(synthOpenProperty, false));
-    savedScroll = saved == "synth" ? -2 : static_cast<int>(state.getProperty(scrollProperty, 0));
+    savedScroll = static_cast<int>(state.getProperty(scrollProperty, 0));
     setSize(designWidth, designHeight);
     showView(saved == "lab" && PluginProcessor::isDevBuild ? View::lab : View::page);
     timerCallback();
@@ -152,39 +138,21 @@ void FrontPanel::showView(View newView)
     labView.setVisible(view == View::lab);
 #endif
     processor.getParameters().state.setProperty(viewProperty, view == View::lab ? "lab" : "perform", nullptr);
+    synthButton.setToggleState(view == View::page, juce::dontSendNotification);
     if (view == View::page)
     {
         performView.refresh(frame, false);
-        if (synthOpen)
-            synthView.refresh(frame, false);
+        synthView.refresh(frame, false);
     }
     presetBar.setPageLabel(view == View::lab ? "Lab" : "");
-}
-
-int FrontPanel::synthTop() const
-{
-    // Scrolled to the Synth section, the Advanced row stays in sight above it.
-    return juce::jmax(0, performView.getBottom() - ui::PerformView::advancedRowHeight);
-}
-
-void FrontPanel::setSynthOpen(bool open, bool scrollToIt)
-{
-    synthOpen = open;
-    processor.getParameters().state.setProperty(synthOpenProperty, open, nullptr);
-    performView.setAdvancedOpen(open);
-    synthView.setVisible(open);
-    if (open)
-        synthView.refresh(frame, false);
-    layoutPage();
-    if (scrollToIt)
-        pageScroller.setViewPosition(0, synthTop());
 }
 
 void FrontPanel::layoutPage()
 {
     const int width = contentArea.getWidth();
-    const int performHeight = contentArea.getHeight();
-    const int height = performHeight + (synthOpen ? rule + synthView.heightNeeded() : 0);
+    // The Perform section leaves the trance gate's title in sight below it: there is more to scroll to.
+    const int performHeight = contentArea.getHeight() - 46;
+    const int height = performHeight + rule + synthView.heightNeeded();
     const int inner = width - (height > contentArea.getHeight() ? pageScroller.getScrollBarThickness() : 0);
     performView.setBounds(0, 0, inner, performHeight);
     synthView.setBounds(0, performHeight + rule, inner, synthView.heightNeeded());
@@ -264,20 +232,11 @@ void FrontPanel::timerCallback()
     if (view == View::page)
     {
         performView.refresh(frame, true);
-        if (synthOpen)
-            synthView.refresh(frame, true);
-        // Where the page stands: saved with the project, and the view switch follows it.
+        synthView.refresh(frame, true);
+        // Where the page stands: saved with the project.
         const int y = pageScroller.getViewPositionY();
-        const bool inSynth = synthOpen && y >= synthTop() - contentArea.getHeight() / 3;
-        performButton.setToggleState(!inSynth, juce::dontSendNotification);
-        synthButton.setToggleState(inSynth, juce::dontSendNotification);
         if (y != static_cast<int>(processor.getParameters().state.getProperty(scrollProperty, 0)))
             processor.getParameters().state.setProperty(scrollProperty, y, nullptr);
-    }
-    else
-    {
-        performButton.setToggleState(false, juce::dontSendNotification);
-        synthButton.setToggleState(false, juce::dontSendNotification);
     }
 #if ELEMENTARY_IS_DEV
     labView.refresh(frame);
@@ -358,8 +317,9 @@ void FrontPanel::paint(juce::Graphics& g)
     // Preset row: the sound's name on a display, the view switch on the right.
     auto preset = presetArea.reduced(24, 0);
     drawPanelLabel(g, "Preset", preset.removeFromLeft(100), juce::Justification::centredLeft, 11.5f);
-    drawPanelLabel(g, "View", performButton.getBounds().withX(performButton.getX() - 72).withWidth(60),
-                   juce::Justification::centredRight, 11.5f);
+    if (PluginProcessor::isDevBuild)
+        drawPanelLabel(g, "View", synthButton.getBounds().withX(synthButton.getX() - 72).withWidth(60),
+                       juce::Justification::centredRight, 11.5f);
 
     // Keys caption.
     drawPanelLabel(g, "Keys", keysCaption.withWidth(60), juce::Justification::centredLeft, 11.5f);
@@ -440,16 +400,16 @@ void FrontPanel::resized()
     genre.setBounds(header.removeFromRight(158).withSizeKeepingCentre(158, 34).translated(0, 9));
 
     auto preset = presetArea.reduced(24, 0);
-    const int toggleWidth = PluginProcessor::isDevBuild ? 330 : 260;
+    const int toggleWidth = PluginProcessor::isDevBuild ? 260 : 0;
     auto toggle = preset.removeFromRight(toggleWidth).withSizeKeepingCentre(toggleWidth, 42);
-    const int each = PluginProcessor::isDevBuild ? 110 : 130;
-    performButton.setBounds(toggle.removeFromLeft(each));
-    synthButton.setBounds(toggle.removeFromLeft(each).translated(-rule, 0).withWidth(each + rule));
+    const int each = 130;
+    synthButton.setBounds(toggle.removeFromLeft(each));
 #if ELEMENTARY_IS_DEV
-    labButton.setBounds(toggle.translated(-2 * rule, 0).withWidth(each + 2 * rule));
+    labButton.setBounds(toggle.translated(-rule, 0).withWidth(each + rule));
 #endif
     preset.removeFromLeft(100);
-    preset.removeFromRight(96); // the "View" label
+    if (PluginProcessor::isDevBuild)
+        preset.removeFromRight(96); // the "View" label
     presetDisplay = preset.withSizeKeepingCentre(preset.getWidth(), 42);
     presetBar.setBounds(presetDisplay);
 
@@ -458,12 +418,10 @@ void FrontPanel::resized()
 #if ELEMENTARY_IS_DEV
     labView.setBounds(contentArea);
 #endif
-    performView.setAdvancedOpen(synthOpen);
-    synthView.setVisible(synthOpen);
     layoutPage();
     if (savedScroll != -1) // first layout: where the project left the page
     {
-        pageScroller.setViewPosition(0, savedScroll == -2 ? synthTop() : savedScroll);
+        pageScroller.setViewPosition(0, savedScroll);
         savedScroll = -1;
     }
 }

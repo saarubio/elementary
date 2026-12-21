@@ -12,7 +12,7 @@ constexpr int headerHeight = 46;
 constexpr int rowHeight = 40;
 constexpr int scopeGap = 8;
 constexpr int badgeWidth = 46;
-constexpr int controlsWidth = 298;
+constexpr int controlsWidth = 286; // v1.6: 12 px to the tags (the row is narrower, aligned to the columns)
 constexpr int tagHeight = 26;
 constexpr int closeWidth = 16;
 
@@ -642,9 +642,9 @@ void ModPanel::layoutRows()
         slot.controls = controls;
         if (isLfo)
         {
-            slot.shape->setBounds(controls.removeFromLeft(76));
+            slot.shape->setBounds(controls.removeFromLeft(70));
             controls.removeFromLeft(3);
-            slot.rate->setBounds(controls.removeFromLeft(62));
+            slot.rate->setBounds(controls.removeFromLeft(56));
             controls.removeFromLeft(3);
             slot.unipolar->setBounds(controls.removeFromLeft(40).withSizeKeepingCentre(40, 26));
             controls.removeFromLeft(2);
@@ -659,7 +659,7 @@ void ModPanel::layoutRows()
             const int each = controls.getWidth() / 4;
             for (auto& knob : slot.envelope)
                 knob->setBounds(controls.removeFromLeft(each).withSizeKeepingCentre(
-                    each, 27)); // v1.6: room for the value
+                    each, 23)); // v1.6: room for the value
         }
         line.removeFromLeft(8);
         slot.tags = line;

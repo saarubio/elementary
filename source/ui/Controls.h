@@ -217,4 +217,14 @@ private:
     juce::AudioProcessorValueTreeState::SliderAttachment attachment;
 };
 
+// v1.6 (Saar): an on/off switch, its name above a sliding pill (Latch on the play strip).
+class ToggleSwitch final : public juce::Button
+{
+public:
+    explicit ToggleSwitch(const juce::String& name);
+
+protected:
+    void paintButton(juce::Graphics& g, bool highlighted, bool down) override;
+};
+
 } // namespace elementary::ui

@@ -2,6 +2,22 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.6.0-rc.4 (cosmetics, Saar)
+
+Layout and look only; nothing plays differently.
+
+- **One page, Synth always open.** The Advanced row and its Open/Close synth are gone: Perform on
+  top, the trance gate, the modulators and the four synth columns always under it. The Perform
+  section leaves the trance gate's title in sight, so the page shows there is more below.
+- **View: SYNTH | LAB.** The Perform button is gone (the stable build, which has no Lab, has no
+  view switch at all). A project's saved scroll position still comes back.
+- **The trance gate's title is its on/off.** The separate ON button is gone; TRANCE GATE lights
+  (dark, LED on) when the gate is on.
+- **Latch is a switch** on the play strip, its name above a sliding pill; same parameter.
+- **The trance gate and the modulators line up with the columns below:** their border is the
+  Filter | Envelopes border. The modulator rows gave the tags 12 px (Shape and Rate menus a little
+  narrower), so tag names stay readable.
+
 ## v1.6.0-rc.3 (Length as a modulation target)
 
 The last part of the v1.6 fixes.
