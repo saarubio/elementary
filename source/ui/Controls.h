@@ -205,9 +205,12 @@ public:
     void paint(juce::Graphics& g) override;
     void resized() override;
     void refresh(); // repaints the value when it changed
+    // v1.6: the travel a modulator sweeps (0..1 of the slider), drawn under it; low > high: none.
+    void setModulation(float low, float high);
 
 private:
     juce::String name, shownText;
+    float modLow = 1.0f, modHigh = 0.0f;
     juce::RangedAudioParameter& parameter;
     bool parameterText = false;
     juce::Slider slider{juce::Slider::LinearHorizontal, juce::Slider::NoTextBox};

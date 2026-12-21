@@ -586,6 +586,16 @@ void LabelledSlider::refresh()
     }
 }
 
+void LabelledSlider::setModulation(float low, float high)
+{
+    if (std::abs(low - modLow) > 1.0e-4f || std::abs(high - modHigh) > 1.0e-4f)
+    {
+        modLow = low;
+        modHigh = high;
+        repaint();
+    }
+}
+
 void LabelledSlider::paint(juce::Graphics& g)
 {
     auto top = getLocalBounds().removeFromTop(16);
@@ -593,6 +603,15 @@ void LabelledSlider::paint(juce::Graphics& g)
     g.setColour(colours::ink);
     g.setFont(font(11.0f, true));
     g.drawText(shownText, top, juce::Justification::centredRight);
+    if (modLow <= modHigh)
+    {
+        // v1.6: where the modulators take it, a bar under the track (the knobs' arcs, flattened).
+        const auto track = slider.getBounds().toFloat().reduced(8.0f, 0.0f);
+        const float x0 = track.getX() + track.getWidth() * modLow;
+        const float x1 = track.getX() + track.getWidth() * modHigh;
+        g.setColour(colours::lfos.darker(0.6f));
+        g.fillRoundedRectangle(x0, track.getBottom() - 2.0f, juce::jmax(3.0f, x1 - x0), 3.0f, 1.5f);
+    }
 }
 
 void LabelledSlider::resized()

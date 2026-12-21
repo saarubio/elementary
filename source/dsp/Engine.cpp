@@ -540,6 +540,8 @@ float* Engine::fieldFor(EngineSettings& s, int destination) noexcept
         return &s.osc1.phaseRandom;
     case 50:
         return &s.osc2.phaseRandom;
+    case 51:
+        return &s.play.length; // v1.6: read by the SEQ/ARP at each step, not moved here
     default:
         return nullptr;
     }

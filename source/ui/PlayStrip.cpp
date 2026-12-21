@@ -98,6 +98,29 @@ void PlayStrip::refresh(const Frame& frame)
     }
     for (auto& slider : sliders)
         slider->refresh();
+
+    // v1.6: the routes on Length, as a range under its slider (read at each step).
+    const auto& s = frame.effective;
+    const float base = (juce::jlimit(0.05f, 1.0f, s.play.length) - 0.05f) / 0.95f;
+    float low = 0.0f, high = 0.0f;
+    bool modulated = false;
+    for (const auto& route : s.routes)
+    {
+        if (!route.isActive() || route.destination != modulation::destination::playLength)
+            continue;
+        const auto& modulator = s.modulators[static_cast<size_t>(route.source - 1)];
+        if (modulator.type == modulation::Type::envelope)
+            continue;
+        const bool oneWay = modulator.type != modulation::Type::lfo || modulator.lfo.unipolar;
+        low += juce::jmin(0.0f, route.depth, oneWay ? 0.0f : -route.depth);
+        high += juce::jmax(0.0f, route.depth, oneWay ? 0.0f : -route.depth);
+        modulated = true;
+    }
+    if (modulated)
+        sliders[0]->setModulation(juce::jlimit(0.0f, 1.0f, base + low),
+                                  juce::jlimit(0.0f, 1.0f, base + high));
+    else
+        sliders[0]->setModulation(1.0f, 0.0f);
 }
 
 juce::String PlayStrip::patternName(choices::PlayPattern p, bool withDescription) const
