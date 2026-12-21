@@ -596,9 +596,6 @@ void SynthView::resized()
 
     auto area = getLocalBounds();
     auto mod = area.removeFromTop(modRowHeight);
-    gatePanel.setBounds(mod.removeFromLeft(mod.getWidth() * 52 / 100));
-    mod.removeFromLeft(sizes::rule);
-    modPanel.setBounds(mod);
     area.removeFromTop(sizes::rule);
 
     // Natural widths, with any extra width shared out evenly.
@@ -614,6 +611,12 @@ void SynthView::resized()
     }
     if (!columns.empty()) // the last column takes any rounding remainder
         columns.back()->bounds.setRight(getWidth());
+
+    // v1.6 (Saar): the trance gate over Oscillators and Filter, the modulators over Envelopes and
+    // Effects, their border on the columns' own.
+    const int split = columns.size() > 2 ? columns[1]->bounds.getRight() : mod.getWidth() * 52 / 100;
+    gatePanel.setBounds(mod.withRight(split));
+    modPanel.setBounds(mod.withLeft(split + sizes::rule));
 }
 
 } // namespace elementary::ui

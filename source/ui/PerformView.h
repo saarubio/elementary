@@ -75,13 +75,9 @@ public:
     explicit PerformView(juce::AudioProcessorValueTreeState& parameters);
 
     void refresh(const Frame& frame, bool animate);
-    static constexpr int advancedRowHeight = 42; // the row that opens the Synth section
-    std::function<void()> onOpenSynth;           // v1.3.1: opens or closes the Synth section below
-    void setAdvancedOpen(bool open);
 
     void paint(juce::Graphics& g) override;
     void resized() override;
-    void mouseUp(const juce::MouseEvent& e) override;
 
 private:
     std::vector<std::unique_ptr<FactorFader>> faders;
@@ -92,8 +88,7 @@ private:
     juce::TextButton polyButton{"POLY"}, monoButton{"MONO"};
     void setVoiceMode(choices::VoiceMode mode);
     juce::AudioProcessorValueTreeState& parameters;
-    juce::Rectangle<int> factorArea, graphArea, shapeArea, advancedArea;
-    bool advancedOpen = false;
+    juce::Rectangle<int> factorArea, graphArea, shapeArea;
 };
 
 } // namespace elementary::ui

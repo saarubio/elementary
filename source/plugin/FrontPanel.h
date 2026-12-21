@@ -47,7 +47,7 @@ public:
 private:
     void timerCallback() override;
     // v1.3.1 (Saar: going to the Synth page was friction): one page that scrolls, the Perform
-    // view on top and the Synth section under its Advanced row, open or closed. The play strip and
+    // view on top and the Synth section under it (v1.6: always open). The play strip and
     // the keys stay put below it. The Lab (dev build) is still its own view.
     enum class View
     {
@@ -55,9 +55,7 @@ private:
         lab // Elementary Dev only
     };
     void showView(View view);
-    void setSynthOpen(bool open, bool scrollToIt);
     void layoutPage();
-    int synthTop() const;
     void keepKeyboardFocus();
     void leaveKeysToHost();
     int focusCheckCountdown = 0;
@@ -69,13 +67,12 @@ private:
 
     juce::ComboBox genre;
     juce::AudioProcessorValueTreeState::ComboBoxAttachment genreAttachment;
-    juce::TextButton performButton{"PERFORM"}, synthButton{"SYNTH"}, labButton{"LAB"};
+    juce::TextButton synthButton{"SYNTH"}, labButton{"LAB"};
 
     ui::PerformView performView;
     ui::SynthView synthView;
-    juce::Component page; // the Perform view, then the Synth section when open
+    juce::Component page; // the Perform view, then the Synth section
     juce::Viewport pageScroller;
-    bool synthOpen = false;
     int savedScroll = -1;
     ui::PlayStrip playStrip;
     ui::SeqEditor seqEditor;

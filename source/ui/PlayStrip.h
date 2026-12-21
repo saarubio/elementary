@@ -40,7 +40,7 @@ private:
     int bankRevision = -1;
     juce::RangedAudioParameter& octavesParameter;
     std::array<juce::TextButton, 3> octaves;
-    juce::TextButton latch{"LATCH"};
+    ToggleSwitch latch{"Latch"}; // v1.6 (Saar): a switch instead of a button
     juce::AudioProcessorValueTreeState::ButtonAttachment latchAttachment;
     std::array<std::unique_ptr<LabelledSlider>, 4> sliders;
 

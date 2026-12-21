@@ -32,7 +32,7 @@ private:
     std::array<juce::RangedAudioParameter*, 64> stepParameters{};
     std::array<juce::RangedAudioParameter*, 64> tieParameters{}; // v1.5.0-rc.2
     juce::RangedAudioParameter& stepsParameter;
-    juce::TextButton onButton{"ON"};
+    juce::TextButton onButton{"TRANCE GATE"}; // v1.6 (Saar): the title is the on/off switch
     juce::AudioProcessorValueTreeState::ButtonAttachment onAttachment;
     std::array<juce::TextButton, 5> presets;
     std::array<juce::TextButton, 3> stepChoice;

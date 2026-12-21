@@ -503,7 +503,6 @@ void PerformView::paint(juce::Graphics& g)
     g.fillRect(factorArea.getRight(), factorArea.getY(), sizes::rule * 2,
                factorArea.getHeight()); // bays | graphs
     g.fillRect(0, shapeArea.getY() - sizes::rule, getWidth(), sizes::rule);
-    g.fillRect(0, advancedArea.getY() - sizes::rule, getWidth(), sizes::rule);
 
     // Shape header and the rule between the VCF and VCA knobs.
     auto header = shapeArea.reduced(28, 0).withTrimmedTop(16).removeFromTop(26);
@@ -519,30 +518,11 @@ void PerformView::paint(juce::Graphics& g)
         const int x = (shapeKnobs[2]->getRight() + shapeKnobs[3]->getX()) / 2;
         g.fillRect(x - 1, shapeKnobs[2]->getY() - 4, sizes::rule, shapeKnobs[2]->getHeight());
     }
-
-    auto advanced = advancedArea.reduced(28, 0);
-    drawPanelLabel(g, "Advanced", advanced.removeFromLeft(110), juce::Justification::centredLeft, 11.5f);
-    g.setColour(colours::ink);
-    g.setFont(font(11.5f));
-    g.drawText("trance gate" + separator() + "oscillators" + separator() + "filter" + separator() +
-                   "envelopes" + separator() + "LFOs" + separator() + "effects",
-               advanced.withTrimmedRight(320), juce::Justification::centredLeft);
-    drawPanelLabel(g, advancedOpen ? "Close synth " + triangleDown() : "Open synth " + triangleRight(),
-                   advanced.removeFromRight(130), juce::Justification::centredRight, 11.5f);
-    auto strip = advanced.removeFromRight(140).withSizeKeepingCentre(120, 14);
-    for (const auto colour :
-         {colours::lfos, colours::oscillators, colours::filter, colours::envelopes, colours::effects})
-    {
-        g.setColour(colour);
-        g.fillRect(strip.removeFromLeft(24));
-    }
 }
 
 void PerformView::resized()
 {
     auto area = getLocalBounds();
-    advancedArea = area.removeFromBottom(advancedRowHeight);
-    area.removeFromBottom(sizes::rule);
     shapeArea = area.removeFromBottom(shapeRowHeight);
     area.removeFromBottom(sizes::rule);
 
@@ -568,21 +548,6 @@ void PerformView::resized()
     const int knobWidth = shape.getWidth() / count;
     for (auto& knob : shapeKnobs)
         knob->setBounds(shape.removeFromLeft(knobWidth));
-}
-
-void PerformView::setAdvancedOpen(bool open)
-{
-    if (open != advancedOpen)
-    {
-        advancedOpen = open;
-        repaint(advancedArea);
-    }
-}
-
-void PerformView::mouseUp(const juce::MouseEvent& e)
-{
-    if (advancedArea.contains(e.getPosition()) && onOpenSynth)
-        onOpenSynth();
 }
 
 } // namespace elementary::ui

@@ -56,10 +56,6 @@ PlayStrip::PlayStrip(juce::AudioProcessorValueTreeState& parameters, const patte
         addAndMakeVisible(button);
     }
 
-    latch.setClickingTogglesState(true);
-    latch.setColour(juce::TextButton::buttonOnColourId, colours::paper);
-    latch.setColour(juce::TextButton::textColourOnId, colours::ink);
-    giveLed(latch);
     latch.setTooltip(
         "Keep playing after you let go of the keys. The next key you press starts a new pattern");
     addAndMakeVisible(latch);

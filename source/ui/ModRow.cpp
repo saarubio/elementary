@@ -44,8 +44,9 @@ TranceGatePanel::TranceGatePanel(juce::AudioProcessorValueTreeState& parameters)
     }
 
     onButton.setClickingTogglesState(true);
-    styleSegment(onButton, colours::paper, colours::ink);
+    styleSegment(onButton, colours::ink, colours::panel); // on: the dark title tag, its LED lit
     giveLed(onButton);
+    onButton.setTooltip("Trance gate on or off");
     addAndMakeVisible(onButton);
 
     for (size_t i = 0; i < presets.size(); ++i)
@@ -156,8 +157,6 @@ juce::Rectangle<int> TranceGatePanel::stepBounds(int step) const
 void TranceGatePanel::paint(juce::Graphics& g)
 {
     g.fillAll(colours::panel);
-    auto header = getLocalBounds().reduced(padding, 0).removeFromTop(headerHeight);
-    drawTag(g, header.removeFromLeft(140).withSizeKeepingCentre(140, 28).toFloat(), "TRANCE GATE", 11.5f);
 
     for (int step = 0; step < stepCount; ++step)
     {
@@ -206,8 +205,7 @@ void TranceGatePanel::resized()
 {
     auto area = getLocalBounds().reduced(padding, 0);
     auto header = area.removeFromTop(headerHeight);
-    header.removeFromLeft(140 + 12);
-    onButton.setBounds(header.removeFromLeft(62).withSizeKeepingCentre(62, 30));
+    onButton.setBounds(header.removeFromLeft(150).withSizeKeepingCentre(150, 30));
     header.removeFromLeft(18);
     for (auto& button : presets)
         button.setBounds(header.removeFromLeft(74).withSizeKeepingCentre(76, 30));

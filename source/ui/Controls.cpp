@@ -621,4 +621,34 @@ void LabelledSlider::resized()
     slider.setBounds(area.withSizeKeepingCentre(area.getWidth() + 8, 22));
 }
 
+// ---------------------------------------------------------------------------------------------
+// ToggleSwitch
+
+ToggleSwitch::ToggleSwitch(const juce::String& name)
+    : juce::Button(name)
+{
+    setClickingTogglesState(true);
+    setMouseCursor(juce::MouseCursor::PointingHandCursor);
+}
+
+void ToggleSwitch::paintButton(juce::Graphics& g, bool highlighted, bool)
+{
+    auto area = getLocalBounds().toFloat();
+    drawPanelLabel(g, getButtonText(), area.removeFromTop(16.0f).toNearestInt(), juce::Justification::centred,
+                   10.5f);
+    const bool on = getToggleState();
+    const auto track = area.withSizeKeepingCentre(44.0f, 22.0f);
+    g.setColour(on ? colours::ink : colours::paper);
+    g.fillRoundedRectangle(track, 11.0f);
+    g.setColour(colours::ink);
+    g.drawRoundedRectangle(track.reduced(0.75f), 11.0f, 1.5f);
+    const auto thumb =
+        juce::Rectangle<float>(16.0f, 16.0f)
+            .withCentre({on ? track.getRight() - 11.0f : track.getX() + 11.0f, track.getCentreY()});
+    g.setColour(on ? colours::ledOn : (highlighted ? colours::ledOff.darker(0.1f) : colours::ledOff));
+    g.fillEllipse(thumb);
+    g.setColour(colours::ink);
+    g.drawEllipse(thumb, 1.3f);
+}
+
 } // namespace elementary::ui
