@@ -253,6 +253,35 @@ void PatternPlayer::advanceTo(Block& block, int endSample) noexcept
     block.position = juce::jmax(block.position, endSample);
 }
 
+// v1.6: the note length for a step starting at beats: the Length knob, moved by the routes on
+// Length. An LFO is read where the song is (a retriggered one restarts on this very step, so it
+// gives its start value); Velocity is the step's own. Route smoothing does not apply: one value
+// per step. Like a knob route, a depth is a share of the knob's travel.
+double PatternPlayer::lengthAt(const EngineSettings& s, double beats, float velocity) noexcept
+{
+    constexpr float low = 0.05f, high = 1.0f; // the Length knob's travel
+    float moved = (juce::jlimit(low, high, s.play.length) - low) / (high - low);
+    for (const auto& route : s.routes)
+    {
+        if (!route.isActive() || route.destination != modulation::destination::playLength)
+            continue;
+        const auto& modulator = s.modulators[static_cast<size_t>(route.source - 1)];
+        float swing = 0.0f;
+        if (modulator.type == modulation::Type::lfo)
+        {
+            const auto& lfo = modulator.lfo;
+            const float raw = Lfo::rawAt(lfo.retrigger ? 0.0 : beats, lfo.beats, lfo.shape, lfo.phase);
+            swing = lfo.unipolar ? 0.5f + 0.5f * raw : raw;
+        }
+        else if (modulator.type == modulation::Type::velocity)
+            swing = velocity;
+        else
+            continue; // an envelope restarts with the step: nothing to read
+        moved += swing * route.depth;
+    }
+    return static_cast<double>(low + (high - low) * juce::jlimit(0.0f, 1.0f, moved));
+}
+
 void PatternPlayer::triggerStep(Block& block, std::int64_t index, int sample) noexcept
 {
     const auto& s = *block.settings;
@@ -317,11 +346,11 @@ void PatternPlayer::triggerStep(Block& block, std::int64_t index, int sample) no
             sound.note = -1;
         }
 
-    block.out->addEvent(juce::MidiMessage::noteOn(channel, note, velocityFor(velocity, accent, s.element)),
-                        sample);
+    const auto noteVelocity = velocityFor(velocity, accent, s.element);
+    block.out->addEvent(juce::MidiMessage::noteOn(channel, note, noteVelocity), sample);
 
     const double length = slide ? stepLength * (1.0 + slideOverlap)
-                                : stepLength * static_cast<double>(juce::jlimit(0.05f, 1.0f, s.play.length));
+                                : stepLength * lengthAt(s, start, static_cast<float>(noteVelocity) / 127.0f);
     auto* slot = std::find_if(sounding.begin(), sounding.end(), [](const Sounding& x) { return x.note < 0; });
     if (slot == sounding.end()) // all busy: end the oldest-ending note now
     {
@@ -342,8 +371,9 @@ void PatternPlayer::triggerChord(Block& block, std::int64_t index, int sample, c
     const auto& s = *block.settings;
     const auto g = grid(s);
     const double start = anchor + g.startOf(index);
+    const auto v = static_cast<int>(velocityFor(velocity, step.accent, s.element));
     double end = start + (g.startOf(index + 1) - g.startOf(index)) *
-                             static_cast<double>(juce::jlimit(0.05f, 1.0f, s.play.length));
+                             lengthAt(s, start, static_cast<float>(v) / 127.0f);
     if (step.slide)
     {
         int gap = 1;
@@ -362,7 +392,6 @@ void PatternPlayer::triggerChord(Block& block, std::int64_t index, int sample, c
         // Just past the next step, so that step comes first: another tie carries the chord on.
         end = anchor + g.startOf(index + gap) + 1.0e-6;
     }
-    const auto v = static_cast<int>(velocityFor(velocity, step.accent, s.element));
     // rc.2 (Saar: a re-trigger effect): a tie that follows a tie holds the chord through, as one
     // long note. Before, "Held" struck the chord again each bar, restarting its envelopes.
     const bool carry = step.slide && tieEnd >= start - 1.0e-6;

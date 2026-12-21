@@ -477,8 +477,11 @@ void ModPanel::showTargetMenu(int slot)
               modulation::Group::modulation, modulation::Group::effects, modulation::Group::play})
         {
             juce::PopupMenu sub;
+            // v1.6: Length is read at each step; an envelope restarts there, so it is not offered.
+            const bool envelope = typeOf(slot) == modulation::Type::envelope;
             for (int d = 1; d < modulation::numDestinations; ++d)
-                if (modulation::destinationAt(d).group == group)
+                if (modulation::destinationAt(d).group == group &&
+                    !(envelope && modulation::destinationAt(d).speed == modulation::Speed::perStep))
                     sub.addItem(d, modulation::destinationAt(d).name, !taken[static_cast<size_t>(d)],
                                 taken[static_cast<size_t>(d)]);
             menu.addSubMenu(groupName(group), sub);

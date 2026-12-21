@@ -41,7 +41,8 @@ inline constexpr int maxSource = 31;
 enum class Speed
 {
     perSample, // applied inside the voices, every sample (the five original LFO targets)
-    perChunk   // applied to the knob's value every 32 samples (0.7 ms at 48 kHz; v1.6, was 256)
+    perChunk,  // applied to the knob's value every 32 samples (0.7 ms at 48 kHz; v1.6, was 256)
+    perStep    // v1.6: read by the SEQ/ARP at each step it plays (Length)
 };
 
 enum class Group
@@ -65,7 +66,7 @@ struct Destination
 };
 
 // Indices are stored in projects: never reorder, never remove, only append.
-inline constexpr std::array<Destination, 51> destinations{{
+inline constexpr std::array<Destination, 52> destinations{{
     {"None", nullptr, Speed::perSample, Group::none, "None"},
     // 1-5: the targets each LFO had until v1.0, applied exactly as they were.
     {"Cutoff", ids::shapeCutoff, Speed::perSample, Group::filter, "Cutoff"},
@@ -119,6 +120,9 @@ inline constexpr std::array<Destination, 51> destinations{{
     {"Gate mix", ids::gateMix, Speed::perChunk, Group::play, "Gate mx"},
     {"Osc 1 phase rnd", ids::osc1PhaseRandom, Speed::perChunk, Group::oscillators, "O1 rnd"},
     {"Osc 2 phase rnd", ids::osc2PhaseRandom, Speed::perChunk, Group::oscillators, "O2 rnd"},
+    // v1.6: the SEQ/ARP note length, read at each step (an LFO where the song is, or the step's
+    // velocity). An envelope restarts with every step, so it is not offered.
+    {"Length", ids::playLength, Speed::perStep, Group::play, "Length"},
 }};
 inline constexpr int numDestinations = static_cast<int>(destinations.size());
 inline constexpr int maxDestination = 255; // parameter range; room to append
@@ -126,7 +130,8 @@ inline constexpr int maxDestination = 255; // parameter range; room to append
 namespace destination
 {
 inline constexpr int none = 0, cutoff = 1, pitch = 2, oscMix = 3, width = 4, volume = 5;
-}
+inline constexpr int playLength = 51; // v1.6
+} // namespace destination
 
 inline const Destination& destinationAt(int index) noexcept
 {

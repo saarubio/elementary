@@ -24,34 +24,7 @@ public:
     // Returns -1..1.
     float valueAt(double ppq, double beats, choices::LfoShape shape, double phase) noexcept
     {
-        const double cycles = ppq / beats + phase;
-        const double whole = std::floor(cycles);
-        const auto position = static_cast<float>(cycles - whole);
-        lastPosition = position;
-
-        float raw = 0.0f;
-        switch (shape)
-        {
-        case choices::LfoShape::sine:
-            raw = std::sin(juce::MathConstants<float>::twoPi * position);
-            break;
-        case choices::LfoShape::triangle:
-            raw = 1.0f - 4.0f * std::abs(position - 0.5f);
-            break;
-        case choices::LfoShape::sawUp:
-            raw = 2.0f * position - 1.0f;
-            break;
-        case choices::LfoShape::sawDown:
-            raw = 1.0f - 2.0f * position;
-            break;
-        case choices::LfoShape::square:
-            raw = position < 0.5f ? 1.0f : -1.0f;
-            break;
-        case choices::LfoShape::sampleAndHold:
-            raw = 2.0f * hash(static_cast<juce::int64>(whole)) - 1.0f;
-            break;
-        }
-
+        const float raw = rawAt(ppq, beats, shape, phase, &lastPosition);
         if (snap)
             smoothed = raw;
         snap = false;
@@ -62,6 +35,34 @@ public:
     // The next value starts the cycle cleanly instead of gliding from the old one (a retrigger
     // happens at a note start, where the new note's own attack hides the step).
     void restart() noexcept { snap = true; }
+
+    // The LFO's value at a song position, before the de-click smoothing (v1.6: the SEQ reads
+    // Length with it at each step, exactly where the running LFO is).
+    static float rawAt(double ppq, double beats, choices::LfoShape shape, double phase,
+                       float* position = nullptr) noexcept
+    {
+        const double cycles = ppq / beats + phase;
+        const double whole = std::floor(cycles);
+        const auto at = static_cast<float>(cycles - whole);
+        if (position != nullptr)
+            *position = at;
+        switch (shape)
+        {
+        case choices::LfoShape::sine:
+            return std::sin(juce::MathConstants<float>::twoPi * at);
+        case choices::LfoShape::triangle:
+            return 1.0f - 4.0f * std::abs(at - 0.5f);
+        case choices::LfoShape::sawUp:
+            return 2.0f * at - 1.0f;
+        case choices::LfoShape::sawDown:
+            return 1.0f - 2.0f * at;
+        case choices::LfoShape::square:
+            return at < 0.5f ? 1.0f : -1.0f;
+        case choices::LfoShape::sampleAndHold:
+            return 2.0f * hash(static_cast<juce::int64>(whole)) - 1.0f;
+        }
+        return 0.0f;
+    }
 
     // Where in its cycle the LFO was at the last value (0..1), for the UI's scope (v1.1.1).
     float position() const noexcept { return lastPosition; }

@@ -4,6 +4,7 @@
 #include "core/Patterns.h"
 #include "dsp/EngineSettings.h"
 #include "dsp/Groove.h"
+#include "dsp/Lfo.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
@@ -71,6 +72,7 @@ private:
 
     void advanceTo(Block& block, int endSample) noexcept;
     void triggerStep(Block& block, std::int64_t index, int sample) noexcept;
+    static double lengthAt(const EngineSettings& s, double beats, float velocity) noexcept; // v1.6
     void triggerChord(Block& block, std::int64_t index, int sample, const patterns::SeqStep& step,
                       int velocity) noexcept;
     void startSounding(Block& block, int note, int velocity, int sample, double offBeats) noexcept;

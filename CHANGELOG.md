@@ -2,6 +2,24 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.6.0-rc.3 (Length as a modulation target)
+
+The last part of the v1.6 fixes.
+
+- **SEQ/ARP Length as a target.** Any LFO or Velocity row's + menu, under Play: Length. It is read
+  at each step the SEQ or ARP plays, so the notes breathe from staccato to legato with the song.
+  - An LFO is read exactly where the song is at that step (a retriggered LFO restarts on the step
+    itself, so it gives its start value). Velocity is the step's own: accents play longer (or
+    shorter, with a negative depth).
+  - An envelope is not offered: it restarts with every step, so it has nothing to say.
+  - One value per step, so a route's Smooth does not apply here.
+  - Works on every element, the Pad's chords included; a tie ("~") still holds to the next step.
+  - The Length slider shows the range its modulators sweep as a bar under it.
+- Measured (2 bars at 145 BPM, Length 50%):
+  - square LFO, 1 bar, depth 40%: first half of each bar 0.88 of a step, second half 0.12;
+  - Velocity at 60% on Acid's SEQ A (Length 30%): accents 0.87 of a step, plain steps 0.59;
+  - the same notes at buffer sizes 512, 333 and 64 (difference 0).
+
 ## v1.6.0-rc.2 (a loud-noise fix, per-note modulation, Velocity, the sub's FILTER switch)
 
 - **Fixed: the sudden loud white noise** (Saar: switching Acid to Lead, once after an upgrade).
