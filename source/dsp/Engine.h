@@ -35,8 +35,11 @@ public:
     void reset() noexcept;
 
     // Renders into buffer (mono or stereo), consuming the MIDI in it.
+    // v1.7: kicks start where the pattern put them; kickOutput (output 2, when the host has it
+    // on) takes them, else they play on the main output with the rest.
     void process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi,
-                 const EngineSettings& settings, const Transport& transport) noexcept;
+                 const EngineSettings& settings, const Transport& transport, const KickTriggers& kicks = {},
+                 juce::AudioBuffer<float>* kickOutput = nullptr) noexcept;
 
     // How long the sound can keep ringing after the last note (for the host).
     double tailSeconds(const EngineSettings& settings) const noexcept;
@@ -102,6 +105,8 @@ private:
     }
     TranceGate gate;
     Duck duck;
+    KickVoice kick; // v1.7
+    std::vector<float> kickBuffer;
 
     Drive drive;
     Mobile mobile;

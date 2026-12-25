@@ -36,6 +36,8 @@ public:
 
     // The project's SEQ patterns (edited or factory). Without one the factory ones play.
     void setBank(const patterns::PatternBank* newBank) noexcept { bank = newBank; }
+    // v1.7: where this block's kicks start (every 4th step while a pattern plays).
+    const KickTriggers& kickTriggers() const noexcept { return kicks; }
 
     // Any thread: ends a latched pattern at the next block (the standalone app's space bar).
     void requestLatchRelease() noexcept { latchReleaseRequested.store(true); }
@@ -91,6 +93,7 @@ private:
         return block.ppqStart + sample * block.ppqPerSample;
     }
 
+    KickTriggers kicks;
     static constexpr int maxHeld = 16;
     static constexpr int maxSounding = 16; // v1.5: a Pad chord plays every held note at once
 

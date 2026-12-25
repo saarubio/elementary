@@ -265,4 +265,12 @@ juce::StringArray namesOf(const std::array<TempoDivision, N>& divisions)
     return names;
 }
 
+// v1.7: the Kick's key, the note its tail lands on (the usable psy range, E1 to E2).
+inline const juce::StringArray kickNoteNames{"E1", "F1", "F#1", "G1", "G#1", "A1", "A#1",
+                                             "B1", "C2", "C#2", "D2", "D#2", "E2"};
+inline float kickNoteHz(int index) noexcept
+{
+    return 41.203445f * std::exp2(static_cast<float>(index) / 12.0f);
+}
+
 } // namespace elementary::choices

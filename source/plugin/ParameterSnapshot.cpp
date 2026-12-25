@@ -62,6 +62,13 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     subOctave = get(ids::subOctave);
     subLevel = get(ids::subLevel);
     subFilter = get(ids::subFilter);
+    kickOn = get(ids::kickOn);
+    kickTune = get(ids::kickTune);
+    kickLevel = get(ids::kickLevel);
+    kickPunch = get(ids::kickPunch);
+    kickBoom = get(ids::kickBoom);
+    kickLength = get(ids::kickLength);
+    kickDrive = get(ids::kickDrive);
     noiseType = get(ids::noiseType);
     noiseLevel = get(ids::noiseLevel);
     noiseHighPass = get(ids::noiseHighPass);
@@ -315,6 +322,11 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) con
 
     s.element = asEnum<Element>(element);
     s.genre = asEnum<Genre>(genre);
+    // v1.7: the Kick plays with the basslines only.
+    const bool kickElement = s.element == Element::bassline || s.element == Element::acid;
+    s.kick = dsp::makeKick(kickElement && asFloat(kickOn) >= 0.5f, asInt(kickTune), asFloat(kickLevel),
+                           asFloat(kickPunch) / 100.0f, asFloat(kickBoom) / 100.0f,
+                           asFloat(kickLength) / 100.0f, asFloat(kickDrive) / 100.0f, bpm);
     s.play.pattern = asEnum<PlayPattern>(playPattern);
     s.play.latch = asFloat(playLatch) >= 0.5f;
     s.play.length = asFloat(playLength);

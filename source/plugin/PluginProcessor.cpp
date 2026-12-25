@@ -136,9 +136,16 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 #if ELEMENTARY_IS_DEV
     const double renderStart = juce::Time::getMillisecondCounterHiRes();
 #endif
-    // Everything plays on the main output; the Kick output stays silent until the Kick element.
+    // Everything plays on the main output. v1.7: the kick plays on output 2 when the host has it
+    // on, else on the main output with the rest.
     auto main = getBusBuffer(buffer, false, 0);
-    engine.process(main, patternMidi, settings, transport);
+    if (auto* kickBus = getBus(false, 1); kickBus != nullptr && kickBus->isEnabled())
+    {
+        auto kickOutput = getBusBuffer(buffer, false, 1);
+        engine.process(main, patternMidi, settings, transport, patternPlayer.kickTriggers(), &kickOutput);
+    }
+    else
+        engine.process(main, patternMidi, settings, transport, patternPlayer.kickTriggers(), nullptr);
 #if ELEMENTARY_IS_DEV
     labTap.push(main, patternMidi, sampleRate,
                 (juce::Time::getMillisecondCounterHiRes() - renderStart) / 1000.0);

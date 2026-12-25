@@ -246,6 +246,10 @@ void FrontPanel::timerCallback()
     if (static_cast<int>(frame.inputs.element) != shownElement) // a tab, a preset, automation
     {
         shownElement = static_cast<int>(frame.inputs.element);
+        // v1.7: the Kick row comes and goes with the element.
+        if (synthView.setKickShown(frame.inputs.element == choices::Element::bassline ||
+                                   frame.inputs.element == choices::Element::acid))
+            layoutPage();
         repaint(headerArea);
     }
     presetBar.refresh();

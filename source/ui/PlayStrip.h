@@ -42,6 +42,9 @@ private:
     std::array<juce::TextButton, 3> octaves;
     ToggleSwitch latch{"Latch"}; // v1.6 (Saar): a switch instead of a button
     juce::AudioProcessorValueTreeState::ButtonAttachment latchAttachment;
+    ToggleSwitch kickSwitch{"Kick"}; // v1.7: the kick's mute, on Bassline and Acid
+    juce::AudioProcessorValueTreeState::ButtonAttachment kickAttachment;
+    bool kickShown = false;
     std::array<std::unique_ptr<LabelledSlider>, 4> sliders;
 
     choices::PlayPattern current = choices::PlayPattern::off;

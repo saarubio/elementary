@@ -36,6 +36,8 @@ void Engine::prepare(double newSampleRate)
     gate.prepare(sampleRate);
     duck.prepare(sampleRate);
     masterGain.reset(sampleRate, 0.05);
+    kick.prepare(sampleRate);
+    kickBuffer.assign(chunkSize, 0.0f);
     accentCoefficient = static_cast<float>(1.0 - std::exp(-1.0 / (0.002 * sampleRate)));
 
     for (auto* v : {&left, &right, &dryLeft, &dryRight, &wetLeft, &wetRight, &accentGain, &accentWeight,
@@ -72,11 +74,16 @@ void Engine::reset() noexcept
     ensemble.reset();
     gate.reset();
     duck.reset();
+    kick.reset();
 }
 
 void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi,
-                     const EngineSettings& settings, const Transport& transport) noexcept
+                     const EngineSettings& settings, const Transport& transport, const KickTriggers& kicks,
+                     juce::AudioBuffer<float>* kickOutput) noexcept
 {
+    if (!settings.kick.on)
+        kick.reset(); // switched off (or another element): it stops at once
+    int nextKick = 0;
     const int numSamples = buffer.getNumSamples();
     const int numChannels = buffer.getNumChannels();
     const double ppqPerSample = transport.bpm / 60.0 / sampleRate;
@@ -160,9 +167,38 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
             std::fill(right.begin(), right.begin() + length, 0.0f);
         }
 
+        // v1.7: the kick, dry, after the effects (no gate, delay or reverb on it), each hit on its
+        // exact sample.
+        std::fill(kickBuffer.begin(), kickBuffer.begin() + length, 0.0f);
+        if (settings.kick.on)
+        {
+            int at = 0;
+            for (; nextKick < kicks.count &&
+                   kicks.positions[static_cast<size_t>(nextKick)] < chunkStart + length;
+                 ++nextKick)
+            {
+                const int hit =
+                    juce::jlimit(0, length, kicks.positions[static_cast<size_t>(nextKick)] - chunkStart);
+                kick.render(kickBuffer.data() + at, hit - at, settings.kick);
+                kick.trigger();
+                at = hit;
+            }
+            kick.render(kickBuffer.data() + at, length - at, settings.kick);
+        }
+        const bool kickApart = kickOutput != nullptr && kickOutput->getNumChannels() > 0;
+
         for (int i = 0; i < length; ++i)
         {
             const float gain = masterGain.getNextValue();
+            const float kickNow = kickBuffer[static_cast<size_t>(i)] * gain;
+            if (kickApart)
+                for (int c = 0; c < kickOutput->getNumChannels(); ++c)
+                    kickOutput->setSample(c, chunkStart + i, kickNow);
+            else
+            {
+                left[static_cast<size_t>(i)] += kickBuffer[static_cast<size_t>(i)];
+                right[static_cast<size_t>(i)] += kickBuffer[static_cast<size_t>(i)];
+            }
             if (numChannels >= 2)
             {
                 buffer.setSample(0, chunkStart + i, left[static_cast<size_t>(i)] * gain);

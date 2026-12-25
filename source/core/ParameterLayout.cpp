@@ -48,6 +48,11 @@ juce::String formatDecibels(float db, int)
     return juce::String(db, 1) + " dB";
 }
 
+juce::String formatPlain(float value, int) // v1.7: the Kick Factors, 0..100
+{
+    return juce::String(juce::roundToInt(value));
+}
+
 juce::String formatCents(float cents, int)
 {
     return juce::String(juce::roundToInt(cents)) + " ct";
@@ -429,6 +434,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     for (int i = 0; i < modulation::numModulators; ++i)
         b.addBool(ids::modPerNote[i], "Mod " + juce::String(i + 1) + " Per Note", true);
     b.addBool(ids::subFilter, "Sub Through Filter", true);
+
+    // ---- v1.7: the Kick ----
+    b.setVersion(ids::introducedIn_1_7);
+    b.addBool(ids::kickOn, "Kick", true);
+    b.addChoice(ids::kickTune, "Kick Tune", kickNoteNames, 1); // F1
+    b.addFloat(ids::kickLevel, "Kick Level", Range(-24.0f, 6.0f, 0.1f), 0.0f, formatDecibels);
+    b.addFloat(ids::kickPunch, "Kick Punch", Range(0.0f, 100.0f, 1.0f), 55.0f, formatPlain);
+    b.addFloat(ids::kickBoom, "Kick Boom", Range(0.0f, 100.0f, 1.0f), 50.0f, formatPlain);
+    b.addFloat(ids::kickLength, "Kick Length", Range(0.0f, 100.0f, 1.0f), 45.0f, formatPlain);
+    b.addFloat(ids::kickDrive, "Kick Drive", Range(0.0f, 100.0f, 1.0f), 25.0f, formatPlain);
 
     return b.take();
 }

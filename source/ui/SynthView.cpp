@@ -258,7 +258,8 @@ struct SynthView::Column
 };
 
 SynthView::SynthView(juce::AudioProcessorValueTreeState& parameters)
-    : gatePanel(parameters)
+    : kickPanel(parameters)
+    , gatePanel(parameters)
     , modPanel(parameters)
 {
     neverTakeFocus(*this);
@@ -368,6 +369,7 @@ SynthView::SynthView(juce::AudioProcessorValueTreeState& parameters)
         return column;
     };
 
+    addChildComponent(kickPanel);
     addAndMakeVisible(gatePanel);
     addAndMakeVisible(modPanel);
     const auto table = columnTable();
@@ -405,6 +407,8 @@ void SynthView::refresh(const Frame& frame, bool animate)
                 }
             }
     };
+    if (kickShown)
+        kickPanel.refresh(frame, animate);
     gatePanel.refresh(frame, animate);
     modPanel.refresh(frame, animate);
     for (auto& column : columns)
@@ -523,7 +527,16 @@ int SynthView::heightNeeded() const
         }
         tallest = juce::jmax(tallest, height - groupGap);
     }
-    return modRowHeight + sizes::rule + tallest;
+    return (kickShown ? KickPanel::preferredHeight + sizes::rule : 0) + modRowHeight + sizes::rule + tallest;
+}
+
+bool SynthView::setKickShown(bool shown)
+{
+    if (shown == kickShown)
+        return false;
+    kickShown = shown;
+    kickPanel.setVisible(shown);
+    return true;
 }
 
 void SynthView::resized()
@@ -595,6 +608,11 @@ void SynthView::resized()
     };
 
     auto area = getLocalBounds();
+    if (kickShown)
+    {
+        kickPanel.setBounds(area.removeFromTop(KickPanel::preferredHeight));
+        area.removeFromTop(sizes::rule);
+    }
     auto mod = area.removeFromTop(modRowHeight);
     area.removeFromTop(sizes::rule);
 
