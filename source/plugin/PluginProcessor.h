@@ -72,6 +72,7 @@ public:
     void setScreenModWheel(float value) noexcept { screenMod.store(value); }
     float getPitchWheel() const noexcept { return pitchWheelShown.load(); }
     float getModWheel() const noexcept { return modWheelShown.load(); }
+    const dsp::KickScope& getKickScope() const noexcept { return engine.kickScope(); } // v1.7.0-rc.2
     double getRunningSampleRate() const noexcept { return sampleRate; }
 
     // SEQ patterns as this project plays them (v0.12). The UI edits steps in the bank, then

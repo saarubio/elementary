@@ -28,6 +28,7 @@ struct Frame
     std::array<float, 4> modulatorNow{};      // each modulator's value now, before depth (v1.1)
     std::array<float, 4> modulatorPhaseNow{}; // each LFO's place in its cycle, 0..1 (v1.1.1)
     double bpm = 120.0;                       // the tempo the engine plays at (v1.1.1)
+    const dsp::KickScope* kickScope = nullptr; // v1.7.0-rc.2: the last beat, kick and bass
 };
 
 // Sets a parameter as one complete user gesture (for buttons and step clicks).
