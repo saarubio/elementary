@@ -222,6 +222,7 @@ void FrontPanel::timerCallback()
         frame.modulatorPhaseNow[static_cast<size_t>(i)] = processor.getModulatorPhaseNow(i);
     }
     frame.bpm = bpm;
+    frame.kickScope = &processor.getKickScope();
     playStrip.refresh(frame);
     if (seqEditor.isVisible())
         seqEditor.refresh(frame);

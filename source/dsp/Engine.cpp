@@ -38,6 +38,9 @@ void Engine::prepare(double newSampleRate)
     masterGain.reset(sampleRate, 0.05);
     kick.prepare(sampleRate);
     kickBuffer.assign(chunkSize, 0.0f);
+    lowsCoefficient =
+        static_cast<float>(1.0 - std::exp(-juce::MathConstants<double>::twoPi * 150.0 / sampleRate));
+    averageCoefficient = static_cast<float>(1.0 - std::exp(-1.0 / (0.012 * sampleRate))); // about 12 ms
     accentCoefficient = static_cast<float>(1.0 - std::exp(-1.0 / (0.002 * sampleRate)));
 
     for (auto* v : {&left, &right, &dryLeft, &dryRight, &wetLeft, &wetRight, &accentGain, &accentWeight,
@@ -82,7 +85,11 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
                      juce::AudioBuffer<float>* kickOutput) noexcept
 {
     if (!settings.kick.on)
+    {
         kick.reset(); // switched off (or another element): it stops at once
+        scope.position.store(-1.0f, std::memory_order_relaxed);
+        sinceKick = -1;
+    }
     int nextKick = 0;
     const int numSamples = buffer.getNumSamples();
     const int numChannels = buffer.getNumChannels();
@@ -170,6 +177,8 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
         // v1.7: the kick, dry, after the effects (no gate, delay or reverb on it), each hit on its
         // exact sample.
         std::fill(kickBuffer.begin(), kickBuffer.begin() + length, 0.0f);
+        std::array<int, 16> kickStarts{};
+        int numStarts = 0;
         if (settings.kick.on)
         {
             int at = 0;
@@ -181,16 +190,31 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
                     juce::jlimit(0, length, kicks.positions[static_cast<size_t>(nextKick)] - chunkStart);
                 kick.render(kickBuffer.data() + at, hit - at, settings.kick);
                 kick.trigger();
+                if (numStarts < static_cast<int>(kickStarts.size()))
+                    kickStarts[static_cast<size_t>(numStarts++)] = hit;
                 at = hit;
             }
             kick.render(kickBuffer.data() + at, length - at, settings.kick);
         }
         const bool kickApart = kickOutput != nullptr && kickOutput->getNumChannels() > 0;
+        const double beatSamples = 60.0 / juce::jmax(20.0, transport.bpm) * sampleRate;
+        int startIndex = 0;
 
         for (int i = 0; i < length; ++i)
         {
             const float gain = masterGain.getNextValue();
             const float kickNow = kickBuffer[static_cast<size_t>(i)] * gain;
+            // rc.2: the panel's picture of the beat (before the kick is mixed in).
+            if (startIndex < numStarts && kickStarts[static_cast<size_t>(startIndex)] == i)
+            {
+                ++startIndex;
+                sinceKick = 0;
+                scopeColumn = -1;
+            }
+            if (settings.kick.on && sinceKick >= 0)
+                captureScope(kickNow,
+                             0.5f * (left[static_cast<size_t>(i)] + right[static_cast<size_t>(i)]) * gain,
+                             beatSamples);
             if (kickApart)
                 for (int c = 0; c < kickOutput->getNumChannels(); ++c)
                     kickOutput->setSample(c, chunkStart + i, kickNow);
@@ -216,6 +240,53 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
     // Any MIDI left (positioned past the block end) is still applied, never dropped.
     for (; event != midi.cend(); ++event)
         voices.handle((*event).getMessage());
+}
+
+void Engine::captureScope(float kickSample, float bassSample, double beatSamples) noexcept
+{
+    // Past two beats without a new kick (the pattern stopped), the picture holds and the
+    // playhead goes away.
+    if (static_cast<double>(sinceKick) > 2.0 * beatSamples)
+    {
+        scope.position.store(-1.0f, std::memory_order_relaxed);
+        sinceKick = -1;
+        return;
+    }
+    const double where = static_cast<double>(sinceKick++) / beatSamples;
+    scope.position.store(static_cast<float>(juce::jmin(1.0, where)), std::memory_order_relaxed);
+    if (where >= 1.0)
+        return;
+    const int column = static_cast<int>(where * KickScope::columns);
+    if (column != scopeColumn)
+    {
+        if (scopeColumn >= 0)
+        {
+            const auto c = static_cast<size_t>(scopeColumn);
+            scope.kickLow[c].store(columnKickLow, std::memory_order_relaxed);
+            scope.kickHigh[c].store(columnKickHigh, std::memory_order_relaxed);
+            scope.bassLow[c].store(columnBassLow, std::memory_order_relaxed);
+            scope.bassHigh[c].store(columnBassHigh, std::memory_order_relaxed);
+            // +1: the two push the same way; -1: they cancel. 0 when either is (nearly) silent.
+            const double both = std::sqrt(averageKick * averageBass);
+            // Only where both carry weight (within 20 dB of each other).
+            const bool weighty =
+                both > 1.0e-8 && averageBass > 0.01 * averageKick && averageKick > 0.01 * averageBass;
+            scope.agreement[c].store(weighty ? static_cast<float>(averageProduct / both) : 0.0f,
+                                     std::memory_order_relaxed);
+        }
+        scopeColumn = column;
+        columnKickLow = columnKickHigh = kickSample;
+        columnBassLow = columnBassHigh = bassSample;
+    }
+    columnKickLow = juce::jmin(columnKickLow, kickSample);
+    columnKickHigh = juce::jmax(columnKickHigh, kickSample);
+    columnBassLow = juce::jmin(columnBassLow, bassSample);
+    columnBassHigh = juce::jmax(columnBassHigh, bassSample);
+    bassLows1 += lowsCoefficient * (bassSample - bassLows1);
+    bassLows2 += lowsCoefficient * (bassLows1 - bassLows2);
+    averageProduct += averageCoefficient * (static_cast<double>(kickSample) * bassLows2 - averageProduct);
+    averageKick += averageCoefficient * (static_cast<double>(kickSample) * kickSample - averageKick);
+    averageBass += averageCoefficient * (static_cast<double>(bassLows2) * bassLows2 - averageBass);
 }
 
 void Engine::computeModulation(int length, double ppqAtChunk, double ppqPerSample,

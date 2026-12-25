@@ -31,6 +31,8 @@ const juce::Colour filter{0xffa9ccef};
 const juce::Colour envelopes{0xffafe28c};
 const juce::Colour lfos{0xffc9b6f2};
 const juce::Colour effects{0xfff5b07d};
+const juce::Colour kick{0xffef6f5e};     // v1.7: the Kick's red
+const juce::Colour kickDeep{0xffb3261e}; // its waveform and its accents
 
 // The five Factor colours, in slot order. The same colour always means the same slot.
 const juce::Colour factors[5] = {oscillators, filter, envelopes, lfos, effects};

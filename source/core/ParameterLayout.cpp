@@ -437,7 +437,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 
     // ---- v1.7: the Kick ----
     b.setVersion(ids::introducedIn_1_7);
-    b.addBool(ids::kickOn, "Kick", true);
+    b.addBool(ids::kickOn, "Kick", false);                     // rc.2 (Saar): off until you want it
     b.addChoice(ids::kickTune, "Kick Tune", kickNoteNames, 1); // F1
     b.addFloat(ids::kickLevel, "Kick Level", Range(-24.0f, 6.0f, 0.1f), 0.0f, formatDecibels);
     b.addFloat(ids::kickPunch, "Kick Punch", Range(0.0f, 100.0f, 1.0f), 55.0f, formatPlain);

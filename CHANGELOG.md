@@ -2,6 +2,34 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.7.0-rc.2 (the Kick, part 2: Saar's notes on rc.1)
+
+- **Laser kicks.** Punch now reaches a laser zap: the snap starts up to 84 semitones above the key
+  (about 6 kHz at F1) and falls in 1.2 ms; Length goes down to a quarter of a 16th. Boom 0 is a
+  shorter, tighter drop.
+- **Smoother, cleaner** (Saar: "dirty at the end"). The click is now the pitched snap itself; the
+  noise is only a breath of air, band-passed to 2-9 kHz and 20 dB quieter (it was full-band hiss
+  up to -6 dB at Punch 100). The drive is a soft clip with unity gain for quiet signals: it
+  squeezes the loud start and leaves the tail clean (before, the level-matching lifted the tail
+  by up to 18 dB). A soft safety knee keeps the kick under 0 dBFS before the master gain.
+- **Balance.** Measured across each Factor (RMS over an 8th at 145 BPM): Drive's loss is made up,
+  Length is made up by 60% (a laser kick still sounds smaller). The level now moves at most
+  2.4 dB across any one Factor and 2.5 dB at any corner (Drive alone moved it 7.5 dB, Length
+  8 dB). The default is 3.4 dB quieter than rc.1's, so it never reaches the safety knee; Level
+  has the room.
+- **Kick presets** in the Kick section: Full-on (the default), Laser, Tight click, Zap, Prog boom,
+  Goa 909, Driven, Soft round. They set Punch, Boom, Length and Drive; Tune and Level stay. The
+  menu shows the preset the knobs match, else Custom.
+- **Red.** The Kick section is red; its waveform deep red; the KICK title lights red.
+- **Live picture.** While the kick plays, the beat is drawn as the engine plays it, sweeping
+  left to right with a playhead. **BASS** adds the bass over it (blue), and shades red where the
+  two cancel each other (the bass's lows against the kick, over about one cycle of the tail, where
+  both carry weight). When nothing plays, the hit as the settings make it, with its pitch.
+- **Off by default** (Saar). Switch it on with KICK.
+- Studied Sonic Academy KICK 3 (Saar's kick synth) from its product page and reviews: its
+  distortion envelope (here: the clip acts on the loud start), its "Monitor your bass" and phase
+  conflicts in red (here: BASS), its presets and phase lock (rc.3: Align).
+
 ## v1.7.0-rc.1 (the Kick, part 1: the sound)
 
 The Kick arrives on Bassline and Acid: one instance plays the bass and its kick, so the kick follows

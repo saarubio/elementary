@@ -69,6 +69,7 @@ public:
             destinationRanges[static_cast<size_t>(destination)] = range;
     }
     float pitchBend() const noexcept { return voices.pitchBendNormalised(); }
+    const KickScope& kickScope() const noexcept { return scope; } // rc.2, for the UI
 
 private:
     void computeModulation(int length, double ppqAtChunk, double ppqPerSample, const EngineSettings& settings,
@@ -107,6 +108,16 @@ private:
     Duck duck;
     KickVoice kick; // v1.7
     std::vector<float> kickBuffer;
+    // rc.2: the beat since the last kick, for the panel.
+    KickScope scope;
+    juce::int64 sinceKick = -1; // samples since the last kick, -1 = none yet
+    int scopeColumn = -1;
+    float columnKickLow = 0.0f, columnKickHigh = 0.0f, columnBassLow = 0.0f, columnBassHigh = 0.0f;
+    // How kick and bass line up, over about one cycle of the kick's tail, on the bass's lows (only
+    // they can cancel the kick): a 2-pole low-pass at 150 Hz, then running averages.
+    float bassLows1 = 0.0f, bassLows2 = 0.0f, lowsCoefficient = 0.02f, averageCoefficient = 0.002f;
+    double averageProduct = 0.0, averageKick = 0.0, averageBass = 0.0;
+    void captureScope(float kickSample, float bassSample, double beatSamples) noexcept;
 
     Drive drive;
     Mobile mobile;
