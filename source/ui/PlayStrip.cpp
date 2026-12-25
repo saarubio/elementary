@@ -43,6 +43,7 @@ PlayStrip::PlayStrip(juce::AudioProcessorValueTreeState& parameters, const patte
     , bank(patternBank)
     , octavesParameter(*parameters.getParameter(ids::arpOctaves))
     , latchAttachment(parameters, ids::playLatch, latch)
+    , kickAttachment(parameters, ids::kickOn, kickSwitch)
 {
     neverTakeFocus(*this);
 
@@ -59,6 +60,8 @@ PlayStrip::PlayStrip(juce::AudioProcessorValueTreeState& parameters, const patte
     latch.setTooltip(
         "Keep playing after you let go of the keys. The next key you press starts a new pattern");
     addAndMakeVisible(latch);
+    kickSwitch.setTooltip("The kick: on every beat while a pattern plays");
+    addChildComponent(kickSwitch);
 
     const char* sliderIds[] = {ids::playLength, ids::playSwing, ids::duckAmount, ids::duckOffset};
     const char* sliderNames[] = {"Length", "Swing", "Duck", "Nudge"};
@@ -94,6 +97,13 @@ void PlayStrip::refresh(const Frame& frame)
     }
     for (auto& slider : sliders)
         slider->refresh();
+    const bool kickNow = element == choices::Element::bassline || element == choices::Element::acid;
+    if (kickNow != kickShown)
+    {
+        kickShown = kickNow;
+        kickSwitch.setVisible(kickShown);
+        resized();
+    }
 
     // v1.6: the routes on Length, as a range under its slider (read at each step).
     const auto& s = frame.effective;
@@ -276,6 +286,11 @@ void PlayStrip::resized()
     }
 
     auto groove = grooveBay.reduced(14, 0);
+    if (kickShown)
+    {
+        kickSwitch.setBounds(groove.removeFromLeft(62).withSizeKeepingCentre(62, 46));
+        groove.removeFromLeft(6);
+    }
     const int each = groove.getWidth() / static_cast<int>(sliders.size());
     for (auto& slider : sliders)
         slider->setBounds(groove.removeFromLeft(each).withSizeKeepingCentre(each - 12, 40));

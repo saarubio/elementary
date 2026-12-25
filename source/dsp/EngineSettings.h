@@ -2,6 +2,7 @@
 
 #include "core/Choices.h"
 #include "core/ModRouting.h"
+#include "dsp/Kick.h"
 
 #include <array>
 #include <cmath>
@@ -159,6 +160,7 @@ struct EngineSettings
     float accentSweep = 0.0f;  // v1.2: Acid's accent sweep, chained accents ramp up (0 = off)
     float evolveCutoff = 0.0f; // v1.2: Acid's Evolve on the cutoff and the filter decay (0 = off)
     float evolveDecay = 0.0f;
+    KickSettings kick;         // v1.7 (Bassline and Acid)
     float padSweep = 0.0f;     // v1.5.0-rc.2: Pad's Movement, a looping sweep (0 = off)
     double padSweepBars = 4.0; // its cycle
 };

@@ -2,6 +2,7 @@
 
 #include "ui/Controls.h"
 #include "ui/EnvelopeEditor.h"
+#include "ui/KickPanel.h"
 #include "ui/LevelBar.h"
 #include "ui/ModPanel.h"
 #include "ui/ModRow.h"
@@ -29,6 +30,8 @@ public:
 
     // The height that shows everything without scrolling.
     int heightNeeded() const;
+    // v1.7: the Kick row on top, for Bassline and Acid. Returns true when it changed.
+    bool setKickShown(bool shown);
 
 private:
     struct Cell;
@@ -36,6 +39,8 @@ private:
     struct Column;
 
     std::vector<std::unique_ptr<Column>> columns;
+    KickPanel kickPanel;
+    bool kickShown = false;
     TranceGatePanel gatePanel;
     ModPanel modPanel;
     Knob* osc1Unison = nullptr;

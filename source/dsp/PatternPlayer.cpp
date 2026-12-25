@@ -83,6 +83,7 @@ void PatternPlayer::process(const juce::MidiBuffer& in, juce::MidiBuffer& out, i
                             const Transport& transport, const EngineSettings& settings) noexcept
 {
     out.clear();
+    kicks.count = 0;
     Block block;
     block.out = &out;
     block.settings = &settings;
@@ -291,6 +292,9 @@ void PatternPlayer::triggerStep(Block& block, std::int64_t index, int sample) no
     const double start = anchor + g.startOf(index);
     const double stepLength = g.startOf(index + 1) - g.startOf(index);
     lastPlayedStep = step;
+    // v1.7: the kick on every beat of the pattern (steps 1, 5, 9, 13), whatever the step plays.
+    if (s.kick.on && index - StepGrid::floorDiv(index, 4) * 4 == 0)
+        kicks.add(sample);
 
     int note = -1;
     bool accent = false;

@@ -28,6 +28,7 @@ inline constexpr int introducedIn_1_4 = 105;
 inline constexpr int introducedIn_1_4_1 = 106;
 inline constexpr int introducedIn_1_5 = 107;
 inline constexpr int introducedIn_1_6 = 108;
+inline constexpr int introducedIn_1_7 = 109;
 
 // Master (v0.1)
 inline constexpr const char* masterGain = "master.gain";
@@ -291,5 +292,15 @@ inline const char* slotLfoUnipolar(int slot)
 inline constexpr const char* modPerNote[numModSlots] = {"mod1.perNote", "mod2.perNote", "mod3.perNote",
                                                         "mod4.perNote"};
 inline constexpr const char* subFilter = "sub.filter";
+
+// v1.7: the Kick (Bassline and Acid). It plays on every beat while a pattern plays, on output 2
+// when that output is on in the host, else mixed into output 1.
+inline constexpr const char* kickOn = "kick.on";
+inline constexpr const char* kickTune = "kick.tune";   // E1..E2: the note its tail lands on
+inline constexpr const char* kickLevel = "kick.level"; // dB
+inline constexpr const char* kickPunch = "kick.punch"; // the Kick Factors, 0..100
+inline constexpr const char* kickBoom = "kick.boom";
+inline constexpr const char* kickLength = "kick.length";
+inline constexpr const char* kickDrive = "kick.drive";
 
 } // namespace elementary::ids

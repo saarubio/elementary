@@ -2,6 +2,34 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.7.0-rc.1 (the Kick, part 1: the sound)
+
+The Kick arrives on Bassline and Acid: one instance plays the bass and its kick, so the kick follows
+every bass change. Built from the research report "Psytrance kick and bass design" (2026-12-25).
+
+- **A synthesised kick.** A sine whose pitch falls in three exponential stages onto the tuned note
+  (a snap of 24-48 semitones over 2-5 ms, the body's drop of 12-28 semitones over 25-85 ms, a last
+  bend of 2-6 semitones), a high-passed noise click, a soft-clip drive, at twice the host rate.
+  A 0.2 ms ramp, a sag over 30 ms, a fall to -40 dB, then a fade to exact zero. Every hit is
+  identical.
+- **Tune**: the note its tail lands on, E1 to E2 (default F1, 43.65 Hz).
+- **Kick Factors**: Punch (soft thump to a snappy, clicky attack), Boom (short, tight drop to a
+  long, deep body), Length (the body rings 0.6 to 1.8 sixteenths of the tempo; the kick always
+  ends within an 8th note, at any BPM), Drive (0 to 18 dB into the soft clip). And Level.
+- **It plays on every beat while a pattern plays**: on Cubase's beat, or from the key on the
+  pattern's own clock when Cubase is stopped. KICK on the panel's title and on the play strip
+  switches it on or off (on by default; Lead and Pad have no kick).
+- **Output 2.** Switch on Elementary's second output ("Kick") in Cubase and the kick moves to its
+  own channel; otherwise it plays on output 1 with the bass. It is dry: no gate, delay or reverb.
+- **The Kick panel** (top of the Synth section): one beat drawn, the hit's waveform, its pitch
+  falling onto the key (dashed), the four 16ths, and where the body and the kick end in ms and
+  sixteenths.
+- Measured at 145 BPM: kicks exactly a beat apart; the tail at 43.9 Hz for F1 (43.65), 49.3 for
+  G1, 55.3 for A1; at Length 100 it ends at 193 ms (an 8th is 207 ms), 216 ms at 128 BPM (234);
+  output 2 carries it and output 1 is then unchanged; the same at buffer sizes 512, 333 and 64.
+- Next, rc.2: the pair. Generate kick, the bass ducking under the kick's own envelope, Align and
+  Gap, and the Kick + Bass scope.
+
 ## v1.6.0-rc.4 (cosmetics, Saar)
 
 Layout and look only; nothing plays differently.
