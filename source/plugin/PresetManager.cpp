@@ -77,9 +77,29 @@ juce::String PresetManager::currentName() const
     return file == juce::File() ? juce::String() : presets::PresetLibrary::nameOf(file);
 }
 
-bool PresetManager::skipped(const juce::String& parameterId) const
+bool PresetManager::skipped(const juce::String& parameterId, bool withKick) const
 {
-    return parameterId == ids::internalTempo; // the standalone app's clock is not part of a sound
+    // The standalone app's clock is not part of a sound; the kick only when it was saved with it.
+    return parameterId == ids::internalTempo || (!withKick && parameterId.startsWith("kick."));
+}
+
+namespace
+{
+bool hasKick(const juce::ValueTree& parameters)
+{
+    return parameters.getChildWithProperty(idProperty, ids::kickOn).isValid();
+}
+} // namespace
+
+bool PresetManager::kickIsOn() const
+{
+    return processor.getParameters().getRawParameterValue(ids::kickOn)->load() >= 0.5f;
+}
+
+bool PresetManager::kickElement() const
+{
+    const auto element = currentElement();
+    return element == choices::Element::bassline || element == choices::Element::acid;
 }
 
 juce::String PresetManager::fingerprintNow() const
@@ -87,17 +107,18 @@ juce::String PresetManager::fingerprintNow() const
     juce::String text;
     for (auto* parameter : processor.getParameters().processor.getParameters())
         if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter);
-            withId != nullptr && !skipped(withId->getParameterID()))
+            withId != nullptr && !skipped(withId->getParameterID(), baselineWithKick))
             text << quantised(withId->getValue()) << ",";
     return text + patternsText(processor.getPatternBank());
 }
 
 juce::String PresetManager::fingerprintOf(const juce::ValueTree& parameters) const
 {
+    const bool withKick = hasKick(parameters);
     juce::String text;
     for (auto* parameter : processor.getParameters().processor.getParameters())
         if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(parameter);
-            ranged != nullptr && !skipped(ranged->getParameterID()))
+            ranged != nullptr && !skipped(ranged->getParameterID(), withKick))
         {
             const auto saved = parameters.getChildWithProperty(idProperty, ranged->getParameterID());
             const float normalised =
@@ -118,10 +139,12 @@ bool PresetManager::isChanged() const
 void PresetManager::apply(const juce::ValueTree& parameters, bool withPatterns)
 {
     // Each parameter as one gesture: the host hears it like a knob turned by hand. A parameter
-    // the preset predates gets its default, which is what that older version played.
+    // the preset predates gets its default, which is what that older version played; but the
+    // kick, when the preset has none, stays as it is (rc.6).
+    const bool withKick = hasKick(parameters);
     for (auto* parameter : processor.getParameters().processor.getParameters())
         if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(parameter);
-            ranged != nullptr && !skipped(ranged->getParameterID()))
+            ranged != nullptr && !skipped(ranged->getParameterID(), withKick))
         {
             const auto saved = parameters.getChildWithProperty(idProperty, ranged->getParameterID());
             const float normalised =
@@ -141,8 +164,9 @@ void PresetManager::apply(const juce::ValueTree& parameters, bool withPatterns)
     }
 }
 
-void PresetManager::setCurrent(const juce::File& file, const juce::String& fingerprint)
+void PresetManager::setCurrent(const juce::File& file, const juce::String& fingerprint, bool withKick)
 {
+    baselineWithKick = withKick;
     processor.getParameters().state.setProperty(
         presetFileProperty, file == juce::File() ? juce::String() : file.getFullPathName(), nullptr);
     baseline = fingerprint;
@@ -157,7 +181,7 @@ bool PresetManager::load(const juce::File& file)
     if (!parameters)
         return false;
     apply(*parameters);
-    setCurrent(file, fingerprintOf(*parameters));
+    setCurrent(file, fingerprintOf(*parameters), hasKick(*parameters));
     return true;
 }
 
@@ -281,7 +305,7 @@ choices::Element PresetManager::currentElement() const
     return static_cast<choices::Element>(juce::roundToInt(choice->convertFrom0to1(choice->getValue())));
 }
 
-juce::ValueTree PresetManager::captureSound() const
+juce::ValueTree PresetManager::captureSound(bool withKick) const
 {
     // The sound as a preset holds it, without the patterns (they are kept per element anyway),
     // the window's settings, the preset link, the memory of the other elements and the tempo.
@@ -295,6 +319,10 @@ juce::ValueTree PresetManager::captureSound() const
             parameters.removeChild(child, nullptr);
     if (auto tempo = parameters.getChildWithProperty(idProperty, ids::internalTempo); tempo.isValid())
         parameters.removeChild(tempo, nullptr);
+    if (!withKick)
+        for (int i = parameters.getNumChildren(); --i >= 0;)
+            if (parameters.getChild(i).getProperty(idProperty).toString().startsWith("kick."))
+                parameters.removeChild(i, nullptr);
     return parameters;
 }
 
@@ -307,7 +335,7 @@ void PresetManager::switchElement(choices::Element element)
     auto memory = state.getOrCreateChildWithName(memoryType, nullptr);
 
     // Keep where this element was, with its preset link.
-    auto leaving = captureSound();
+    auto leaving = captureSound(false); // the kick is not the element's: it stays as it is
     leaving.setProperty(elementProperty, static_cast<int>(from), nullptr);
     leaving.setProperty(presetFileProperty, current().getFullPathName(), nullptr);
     if (auto old = memory.getChildWithProperty(elementProperty, static_cast<int>(from)); old.isValid())
@@ -331,13 +359,13 @@ void PresetManager::switchElement(choices::Element element)
     const auto parameters =
         saved ? state::unwrap(*saved, PluginProcessor::parametersType) : std::optional<juce::ValueTree>();
     setCurrent(parameters ? presetFile : juce::File(),
-               parameters ? fingerprintOf(*parameters) : juce::String());
+               parameters ? fingerprintOf(*parameters) : juce::String(), parameters && hasKick(*parameters));
 }
 
 void PresetManager::loadInit()
 {
     apply(initialSound());
-    setCurrent({}, {});
+    setCurrent({}, {}, false);
 }
 
 bool PresetManager::step(int direction)
@@ -351,24 +379,24 @@ bool PresetManager::step(int direction)
     return load(files[next]);
 }
 
-bool PresetManager::save()
+bool PresetManager::save(bool withKick)
 {
     const auto file = current();
-    return file != juce::File() && saveAs(presets::PresetLibrary::nameOf(file));
+    return file != juce::File() && saveAs(presets::PresetLibrary::nameOf(file), withKick);
 }
 
-bool PresetManager::saveAs(const juce::String& name)
+bool PresetManager::saveAs(const juce::String& name, bool withKick)
 {
     if (presets::PresetLibrary::cleanName(name).isEmpty())
         return false;
     // The sound with the patterns; not the window, the preset link, the other elements, the tempo.
-    auto parameters = captureSound();
+    auto parameters = captureSound(withKick && kickElement());
     processor.getPatternBank().writeTo(parameters);
 
     const auto file = fileFor(name);
     if (!library.save(file, state::wrap(parameters)))
         return false;
-    setCurrent(file, fingerprintOf(parameters));
+    setCurrent(file, fingerprintOf(parameters), hasKick(parameters));
     return true;
 }
 
@@ -376,7 +404,7 @@ bool PresetManager::removeCurrent()
 {
     if (!presets::PresetLibrary::remove(current()))
         return false;
-    setCurrent({}, {});
+    setCurrent({}, {}, false);
     return true;
 }
 

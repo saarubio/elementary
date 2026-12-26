@@ -9,6 +9,9 @@
 // Loading sets each parameter as one user gesture, so Cubase sees (and can record) the
 // change and marks the project as changed. The project remembers which preset it came from;
 // the name is marked when the sound no longer matches the file.
+// v1.7.0-rc.6 (Saar): the kick is saved with a preset or not, his choice when saving. A preset
+// with the kick sets it when loaded; one without (the factory sounds, anything older, one saved
+// without it) leaves the kick as it is. Switching elements and Init leave the kick alone too.
 // Message thread only.
 
 namespace elementary
@@ -37,23 +40,27 @@ public:
     void switchElement(choices::Element element);
     choices::Element currentElement() const;
     bool step(int direction); // the arrows: next or previous preset, wrapping around
-    bool save();              // over the loaded preset
-    bool saveAs(const juce::String& name);
+    bool save(bool withKick); // over the loaded preset
+    bool saveAs(const juce::String& name, bool withKick);
+    bool kickElement() const; // Bassline or Acid: the elements with a kick
+    bool currentHasKick() const { return baselineWithKick; }
+    bool kickIsOn() const;
     bool removeCurrent();
 
 private:
     juce::ValueTree initialSound() const;
     juce::ValueTree initialSound(choices::Element element) const;
-    juce::ValueTree captureSound() const;
+    juce::ValueTree captureSound(bool withKick) const;
     juce::String fingerprintNow() const;
     juce::String fingerprintOf(const juce::ValueTree& parameters) const;
     void apply(const juce::ValueTree& parameters, bool withPatterns = true);
-    void setCurrent(const juce::File& file, const juce::String& fingerprint);
-    bool skipped(const juce::String& parameterId) const;
+    void setCurrent(const juce::File& file, const juce::String& fingerprint, bool withKick);
+    bool skipped(const juce::String& parameterId, bool withKick = true) const;
 
     PluginProcessor& processor;
     presets::PresetLibrary library;
-    juce::String baseline; // the fingerprint of the loaded preset
+    juce::String baseline;        // the fingerprint of the loaded preset
+    bool baselineWithKick = true; // the loaded preset has the kick (else the kick is not compared)
 };
 
 } // namespace elementary
