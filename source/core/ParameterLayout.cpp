@@ -461,6 +461,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.addFloat(ids::kickSub, "Kick Sub", Range(-12.0f, 9.0f, 0.1f), 4.8f, formatDecibels);
     b.addFloat(ids::kickWarmth, "Kick Warmth", Range(0.0f, 100.0f, 1.0f), 5.0f, formatPlain);
     b.addFloat(ids::kickDrive, "Kick Drive", Range(0.0f, 100.0f, 1.0f), 0.0f, formatPlain);
+    // rc.4: the bass's lows dip under the kick, on its shape (crossover about 160 Hz: the research).
+    b.addFloat(ids::kickDuck, "Kick Duck", Range(0.0f, 100.0f, 1.0f), 80.0f, formatPlain);
+    b.addFloat(ids::kickSplit, "Kick Duck Split", skewedRange(60.0f, 400.0f, 160.0f), 160.0f, formatHertz);
+    b.addFloat(ids::kickGap, "Kick Gap", Range(0.0f, 200.0f, 1.0f), 10.0f, formatMilliseconds);
 
     return b.take();
 }

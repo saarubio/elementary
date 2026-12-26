@@ -13,14 +13,14 @@ constexpr const char* showBassProperty = "ui.kickShowBass";
 
 bool same(const dsp::KickSettings& a, const dsp::KickSettings& b)
 {
-    const float x[] = {a.fundamentalHz, a.levelGain, a.snapSemitones, a.snapMs,  a.sweepSemitones,
-                       a.sweepMs,       a.curve,     a.holdMs,        a.fadeMs,  a.fadeShape,
-                       a.subGain,       a.warmth,    a.clickGain,     a.clickHz, a.clickMs,
-                       a.driveGain,     a.outputGain};
-    const float y[] = {b.fundamentalHz, b.levelGain, b.snapSemitones, b.snapMs,  b.sweepSemitones,
-                       b.sweepMs,       b.curve,     b.holdMs,        b.fadeMs,  b.fadeShape,
-                       b.subGain,       b.warmth,    b.clickGain,     b.clickHz, b.clickMs,
-                       b.driveGain,     b.outputGain};
+    const float x[] = {a.fundamentalHz, a.levelGain,  a.snapSemitones, a.snapMs,  a.sweepSemitones,
+                       a.sweepMs,       a.curve,      a.holdMs,        a.fadeMs,  a.fadeShape,
+                       a.subGain,       a.warmth,     a.clickGain,     a.clickHz, a.clickMs,
+                       a.driveGain,     a.outputGain, a.duckDepth,     a.splitHz, a.gapMs};
+    const float y[] = {b.fundamentalHz, b.levelGain,  b.snapSemitones, b.snapMs,  b.sweepSemitones,
+                       b.sweepMs,       b.curve,      b.holdMs,        b.fadeMs,  b.fadeShape,
+                       b.subGain,       b.warmth,     b.clickGain,     b.clickHz, b.clickMs,
+                       b.driveGain,     b.outputGain, b.duckDepth,     b.splitHz, b.gapMs};
     for (size_t i = 0; i < std::size(x); ++i)
         if (std::abs(x[i] - y[i]) > 1.0e-6f)
             return false;
@@ -104,6 +104,23 @@ KickPanel::KickPanel(juce::AudioProcessorValueTreeState& parametersToUse)
     tune = std::make_unique<Menu>(parameters, ids::kickTune, "Tune");
     addAndMakeVisible(*tune);
 
+    // rc.4: KEY tunes the kick to the note the pattern plays from (the held key): the kick and the
+    // bass on the same note, the first thing that keeps the lows from fighting.
+    keyButton.setTooltip("Tune the kick to the note the bass plays from (play a pattern first)");
+    keyButton.setColour(juce::TextButton::buttonOnColourId, colours::paper);
+    keyButton.setColour(juce::TextButton::textColourOnId, colours::ink);
+    giveLed(keyButton); // lit when the kick already sits on the bass's note
+    keyButton.onClick = [this]
+    {
+        if (playedRoot < 0)
+            return;
+        // E1..E2: the kick's tail sits in the bass's lowest octave, whatever octave you hold.
+        const int index = ((playedRoot - 28) % 12 + 12) % 12;
+        auto* parameter = parameters.getParameter(ids::kickTune);
+        setAsGesture(*parameter, static_cast<float>(index));
+    };
+    addAndMakeVisible(keyButton);
+
     // Three rows: the pitch, the amp and the tone, the click and the output.
     struct Spec
     {
@@ -131,6 +148,11 @@ KickPanel::KickPanel(juce::AudioProcessorValueTreeState& parametersToUse)
         {ids::kickDrive, "Drive",
          "Drive: 0 = clean (your kicks are clean); up = a soft clip on the loud start"},
         {ids::kickLevel, "Level", "The kick's level"},
+        {ids::kickDuck, "Duck",
+         "Duck: how far the bass's lows dip under each kick, on the kick's own shape (its top plays "
+         "on)"},
+        {ids::kickSplit, "Split", "Split: below this the bass dips (about 160 Hz keeps the squelch)"},
+        {ids::kickGap, "Gap", "Gap: how much later than the kick's end the bass's lows are fully back (ms)"},
     };
     for (const auto& spec : specs)
     {
@@ -172,6 +194,16 @@ int KickPanel::matchingPreset() const
 void KickPanel::refresh(const Frame& frame, bool animate)
 {
     tune->refresh(frame);
+    playedRoot = frame.playedRoot;
+    keyButton.setEnabled(playedRoot >= 0);
+    if (playedRoot >= 0)
+    {
+        const int index = ((playedRoot - 28) % 12 + 12) % 12;
+        const bool matched =
+            juce::roundToInt(parameters.getRawParameterValue(ids::kickTune)->load()) == index ||
+            (index == 0 && juce::roundToInt(parameters.getRawParameterValue(ids::kickTune)->load()) == 12);
+        keyButton.setToggleState(matched, juce::dontSendNotification);
+    }
     for (auto& knob : knobs)
         knob->refresh(frame, animate);
     const int preset = matchingPreset();
@@ -230,7 +262,7 @@ void KickPanel::renderPicture()
 void KickPanel::paint(juce::Graphics& g)
 {
     g.fillAll(colours::kick);
-    const char* names[] = {"Pitch", "Amp \u00b7 tone", "Click \u00b7 out"};
+    const char* names[] = {"Pitch", "Amp \u00b7 tone", "Click \u00b7 out", "Bass"};
     for (size_t row = 0; row < rowLabels.size(); ++row)
         drawPanelLabel(g, juce::CharPointer_UTF8(names[row]), rowLabels[row],
                        juce::Justification::centredLeft, 10.5f);
@@ -415,6 +447,26 @@ void KickPanel::paintHit(juce::Graphics& g, juce::Rectangle<float> plot) const
     }
     g.setColour(colours::kickDeep);
     g.strokePath(amp, juce::PathStrokeType(1.6f));
+
+    // rc.4: the bass's lows under it: down while the kick holds, back after the Gap.
+    if (s.duckDepth > 0.0f)
+    {
+        juce::Path bass;
+        for (int c = 0; c < columns; ++c)
+        {
+            const float ms =
+                static_cast<float>(static_cast<double>(c) / columns * count / pictureRate * 1000.0);
+            const float y = bottom - (bottom - top) * (1.0f - dsp::KickDucker::dipAt(s, ms));
+            if (c == 0)
+                bass.startNewSubPath(plot.getX(), y);
+            else
+                bass.lineTo(plot.getX() + static_cast<float>(c), y);
+        }
+        g.setColour(colours::accent);
+        g.strokePath(bass, juce::PathStrokeType(1.4f));
+        g.drawText("bass lows", juce::Rectangle<float>(plot.getRight() - 120.0f, top - 14.0f, 118.0f, 12.0f),
+                   juce::Justification::centredRight);
+    }
     g.drawText("amp", juce::Rectangle<float>(plot.getX() + 6.0f, top - 14.0f, 60.0f, 12.0f),
                juce::Justification::centredLeft);
 }
@@ -427,9 +479,9 @@ void KickPanel::resized()
     header.removeFromLeft(12);
     presets.setBounds(header.removeFromLeft(160).withSizeKeepingCentre(160, 28));
     area.removeFromBottom(12);
-    // Three rows: [label][Tune or nothing][five knobs].
+    // Four rows: [label][Tune, KEY or nothing][five knobs].
     auto controls = area.removeFromLeft(500);
-    const int rowHeight = controls.getHeight() / 3;
+    const int rowHeight = controls.getHeight() / static_cast<int>(rowLabels.size());
     size_t next = 0;
     for (size_t row = 0; row < rowLabels.size(); ++row)
     {
@@ -439,6 +491,8 @@ void KickPanel::resized()
         auto first = line.removeFromLeft(100);
         if (row == 0)
             tune->setBounds(first.withTrimmedRight(8));
+        if (row == 3)
+            keyButton.setBounds(first.withTrimmedRight(16).withSizeKeepingCentre(first.getWidth() - 16, 28));
         for (int k = 0; k < 5 && next < knobs.size(); ++k)
             knobs[next++]->setBounds(line.removeFromLeft(64));
     }

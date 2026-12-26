@@ -314,5 +314,9 @@ inline constexpr const char* kickClickLength = "kick.clickLength"; // ms
 inline constexpr const char* kickSub = "kick.sub";                 // dB
 inline constexpr const char* kickWarmth = "kick.warmth";           // %
 inline constexpr const char* kickDrive = "kick.drive";             // %
+// rc.4, the pair: the bass's lows dip under the kick.
+inline constexpr const char* kickDuck = "kick.duck";   // %
+inline constexpr const char* kickSplit = "kick.split"; // Hz: below it the bass dips
+inline constexpr const char* kickGap = "kick.gap";     // ms: the bass's lows back this long after the kick
 
 } // namespace elementary::ids

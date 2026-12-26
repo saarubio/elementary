@@ -106,7 +106,8 @@ private:
     }
     TranceGate gate;
     Duck duck;
-    KickVoice kick; // v1.7
+    KickVoice kick;        // v1.7
+    KickDucker kickDucker; // rc.4
     std::vector<float> kickBuffer;
     // rc.2: the beat since the last kick, for the panel.
     KickScope scope;

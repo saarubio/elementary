@@ -37,6 +37,7 @@ void Engine::prepare(double newSampleRate)
     duck.prepare(sampleRate);
     masterGain.reset(sampleRate, 0.05);
     kick.prepare(sampleRate);
+    kickDucker.prepare(sampleRate);
     kickBuffer.assign(chunkSize, 0.0f);
     lowsCoefficient =
         static_cast<float>(1.0 - std::exp(-juce::MathConstants<double>::twoPi * 150.0 / sampleRate));
@@ -78,6 +79,7 @@ void Engine::reset() noexcept
     gate.reset();
     duck.reset();
     kick.reset();
+    kickDucker.reset();
 }
 
 void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi,
@@ -87,6 +89,7 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
     if (!settings.kick.on)
     {
         kick.reset(); // switched off (or another element): it stops at once
+        kickDucker.reset();
         scope.position.store(-1.0f, std::memory_order_relaxed);
         sinceKick = -1;
     }
@@ -195,6 +198,17 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
                 at = hit;
             }
             kick.render(kickBuffer.data() + at, length - at, settings.kick);
+
+            // rc.4: the bass's lows dip under each kick, from its exact sample.
+            at = 0;
+            for (int k = 0; k < numStarts; ++k)
+            {
+                const int hit = kickStarts[static_cast<size_t>(k)];
+                kickDucker.process(left.data() + at, right.data() + at, hit - at, settings.kick);
+                kickDucker.trigger();
+                at = hit;
+            }
+            kickDucker.process(left.data() + at, right.data() + at, length - at, settings.kick);
         }
         const bool kickApart = kickOutput != nullptr && kickOutput->getNumChannels() > 0;
         const double beatSamples = 60.0 / juce::jmax(20.0, transport.bpm) * sampleRate;

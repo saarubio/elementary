@@ -44,6 +44,9 @@ public:
 
     // The pattern step that last played (0..15), or -1 when idle. For the UI.
     int currentStep() const noexcept { return running ? lastPlayedStep : -1; }
+    // rc.4: the root note the pattern last played from (the held key), -1 before any; the Kick's
+    // KEY button tunes the kick to it.
+    int playedRoot() const noexcept { return lastRoot; }
 
 private:
     struct Held
@@ -107,6 +110,7 @@ private:
     double anchor = 0.0; // grid origin in beats: 0 with the host, the first key when free-running
     std::int64_t lastStep = -1;
     int lastPlayedStep = -1;
+    int lastRoot = -1;
     int arpCounter = 0;
     std::uint32_t pressCounter = 0;
     double tieEnd = -1.0; // v1.5, Pad: where the tied chord sounding now ends (beats), -1 = none

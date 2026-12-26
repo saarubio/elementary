@@ -57,6 +57,7 @@ public:
     juce::MidiKeyboardState& getKeyboardState() noexcept { return keyboardState; }
     double getCurrentBpm() const noexcept { return currentBpm.load(); }
     bool isTempoFromHost() const noexcept { return tempoFromHost.load(); }
+    int getPlayedRoot() const noexcept { return playedRoot.load(); }                 // rc.4, -1 before any
     int getPlayStep() const noexcept { return playStep.load(); }                     // -1 when idle
     int getGateStep() const noexcept { return gateStep.load(); }                     // -1 when off
     float getFilterEnvelopeNow() const noexcept { return filterEnvelopeNow.load(); } // -1: nothing sounds
@@ -103,7 +104,7 @@ private:
     juce::int64 freeSamples = 0;
     std::atomic<double> currentBpm{fallbackBpm};
     std::atomic<bool> tempoFromHost{false};
-    std::atomic<int> playStep{-1}, gateStep{-1};
+    std::atomic<int> playStep{-1}, gateStep{-1}, playedRoot{-1};
     std::atomic<float> filterEnvelopeNow{-1.0f};
     std::array<std::atomic<float>, modulation::numModulators> modulatorNow{}, modulatorPhaseNow{};
     std::atomic<double> currentPpq{0.0};

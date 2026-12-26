@@ -2,6 +2,28 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.7.0-rc.4 (the pair: the bass makes room for the kick)
+
+- **Duck**: under each kick the bass's lows dip, on the kick's own shape: down at the kick's
+  start, held while it holds, back as it fades. Only below the **Split** (160 Hz by default, the
+  research's crossover): the bass's top (squelch, pluck, acid) plays on untouched. No look-ahead
+  and no host sidechain: the synth knows each kick's exact sample, so the dip starts with it.
+  Duck 80% by default; 0 leaves the bass exactly as it was.
+- **Gap**: how much later than the kick's end the bass's lows are fully back (0-200 ms).
+- **KEY**: tunes the kick to the note the pattern plays from (the key you hold), in the kick's
+  octave (E1-D#2). Its light shows when the two already agree.
+- The Kick section's fourth row, Bass: KEY, Duck, Split, Gap. The picture draws the bass's lows
+  (blue) under the kick's pitch and amp.
+- Measured (bass alone on output 1, kick on output 2): with Duck 80, the bass under 100 Hz while
+  the kick holds -11.7 dB (Bassline), -11.6 dB (Acid); above 2 kHz within 0.2 dB; after the kick
+  and the Gap the lows back within 0.02 dB; Gap 120 keeps them down (-15.8 dB) where Gap 0 has
+  them back; any host block size gives the same output.
+- A first try took the lows out by subtraction (bass minus a low-passed copy): the low-pass's
+  own phase left most of them in (-2.5 dB for a -14 dB dip). The split is a Linkwitz-Riley
+  crossover now (24 dB per octave, the bands add back up flat).
+- Align (the bass's start in phase with the kick's tail) moves to rc.5: it needs its own
+  measurement first.
+
 ## v1.7.0-rc.3 (the Kick, rebuilt from Saar's kicks)
 
 Saar: rc.2 "still far from the kicks I use today"; the kick sounded like the 909 series. He sent
