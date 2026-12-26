@@ -8,7 +8,124 @@ namespace
 constexpr int arrowWidth = 42;
 constexpr int gap = 6;
 
+// rc.6: "Save the kick with this preset?", over the whole window, the rest dimmed and blocked.
+class KickQuestion final : public juce::Component
+{
+public:
+    KickQuestion(bool kickIsOn, bool suggestWithKick, std::function<void(int)> onAnswer)
+        : answer(std::move(onAnswer))
+        , kickOn(kickIsOn)
+    {
+        int index = 0;
+        for (auto* button : {&withButton, &withoutButton, &cancelButton})
+        {
+            const bool primary = (index == 0 && suggestWithKick) || (index == 1 && !suggestWithKick);
+            button->setColour(juce::TextButton::buttonColourId, primary ? colours::ink : colours::paper);
+            button->setColour(juce::TextButton::textColourOffId, primary ? colours::kick : colours::ink);
+            const int choice = index++;
+            button->onClick = [this, choice]
+            {
+                if (answer)
+                    answer(choice);
+            };
+            addAndMakeVisible(*button);
+            neverTakeFocus(*button);
+        }
+        withButton.setTooltip("Loading this preset will set the kick: on or off, and every kick knob");
+        withoutButton.setTooltip("Loading this preset will leave your kick as it is");
+        setInterceptsMouseClicks(true, true);
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        g.fillAll(colours::ink.withAlpha(0.45f));
+        const auto box = card().toFloat();
+        g.setColour(colours::kick);
+        g.fillRoundedRectangle(box, 8.0f);
+        g.setColour(colours::ink);
+        g.drawRoundedRectangle(box.reduced(0.75f), 8.0f, 1.5f);
+        auto inside = card().reduced(24, 18);
+        g.setFont(font(17.0f, true));
+        g.drawText("Save the kick with this preset?", inside.removeFromTop(26),
+                   juce::Justification::centredLeft);
+        inside.removeFromTop(8);
+        g.setFont(font(12.5f));
+        g.drawFittedText("With the kick: loading the preset sets the kick too (on or off, and every kick "
+                         "knob). Without: loading it leaves your kick as it is.",
+                         inside.removeFromTop(40), juce::Justification::topLeft, 3);
+        g.setFont(font(12.0f, true));
+        g.drawText(juce::String("The kick is ") + (kickOn ? "on" : "off") + " now.", inside.removeFromTop(18),
+                   juce::Justification::centredLeft);
+    }
+
+    void resized() override
+    {
+        auto row = card().reduced(24, 18).removeFromBottom(28);
+        withButton.setBounds(row.removeFromLeft(150));
+        row.removeFromLeft(10);
+        withoutButton.setBounds(row.removeFromLeft(150));
+        cancelButton.setBounds(row.removeFromRight(100));
+    }
+
+    void mouseDown(const juce::MouseEvent& e) override
+    {
+        if (!card().contains(e.getPosition()) && answer)
+            answer(2); // a click outside: cancel
+    }
+
+private:
+    juce::Rectangle<int> card() const { return getLocalBounds().withSizeKeepingCentre(480, 196); }
+
+    std::function<void(int)> answer;
+    bool kickOn = false;
+    juce::TextButton withButton{"WITH KICK"}, withoutButton{"WITHOUT KICK"}, cancelButton{"CANCEL"};
+};
+
 } // namespace
+
+PresetBar::~PresetBar() = default;
+
+void PresetBar::askKickThen(std::function<bool(bool withKick)> save)
+{
+    if (!presets.kickElement())
+    {
+        message = save(false) ? juce::String() : juce::String("Could not save the preset");
+        changed();
+        return;
+    }
+    auto* window = getTopLevelComponent();
+    const bool kickOn = presets.kickIsOn();
+    // Suggest what the preset already does; a new one with the kick if it is on.
+    const bool suggest = presets.current() != juce::File() ? presets.currentHasKick() : kickOn;
+    juce::Component::SafePointer<PresetBar> safe(this);
+    auto question = std::make_unique<KickQuestion>(
+        kickOn, suggest,
+        [safe, save](int choice)
+        {
+            // Closed after this click has finished.
+            juce::MessageManager::callAsync(
+                [safe, save, choice]
+                {
+                    if (safe == nullptr)
+                        return;
+                    auto& bar = *safe;
+                    bar.closeKickQuestion();
+                    if (choice < 2)
+                        bar.message =
+                            save(choice == 0) ? juce::String() : juce::String("Could not save the preset");
+                    bar.changed();
+                });
+        });
+    question->setBounds(window->getLocalBounds());
+    window->addAndMakeVisible(*question);
+    question->toFront(false);
+    kickQuestion = std::move(question);
+}
+
+void PresetBar::closeKickQuestion()
+{
+    kickQuestion.reset();
+}
 
 PresetBar::PresetBar(PresetManager& presetsToUse)
     : presets(presetsToUse)
@@ -224,8 +341,8 @@ void PresetBar::showMenu()
             }
             else if (result == saveItem)
             {
-                if (!bar.presets.save())
-                    bar.message = "Could not save the preset";
+                bar.askKickThen([&presets = bar.presets](bool withKick) { return presets.save(withKick); });
+                return;
             }
             else if (result == saveAsItem)
                 bar.openNaming();
@@ -289,9 +406,9 @@ void PresetBar::confirm()
     {
         if (presets::PresetLibrary::cleanName(nameEditor.getText()).isEmpty())
             return;
-        const bool saved = presets.saveAs(nameEditor.getText());
+        const auto name = nameEditor.getText();
         close();
-        message = saved ? juce::String() : juce::String("Could not save the preset");
+        askKickThen([this, name](bool withKick) { return presets.saveAs(name, withKick); });
     }
     else if (mode == Mode::deleting)
     {

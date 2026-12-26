@@ -2,6 +2,18 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.7.0-rc.6 (presets with or without the kick)
+
+- **Saving asks** (Bassline and Acid): "Save the kick with this preset?", in a modal over the
+  window, WITH KICK / WITHOUT KICK / CANCEL. The suggested answer is what the preset already does
+  (or, for a new one, with the kick when it is on). Lead and Pad presets never hold the kick.
+- **Loading**: a preset with the kick sets it (on or off, every kick knob). One without it (the
+  factory sounds, anything saved before, one saved without) leaves your kick as it is, and turning
+  the kick does not mark it changed.
+- **Init and switching elements** leave the kick as it is.
+- Checked (private harness): saved with and without, loaded both ways, the changed mark, Init,
+  element switches, a Lead preset.
+
 ## v1.7.0-rc.5 (Kick Level down to Off; Align measured, not built)
 
 - **Level** is the kick's main gain and now goes down to Off (Saar: "when I take the level all
