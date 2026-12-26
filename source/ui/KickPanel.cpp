@@ -147,7 +147,7 @@ KickPanel::KickPanel(juce::AudioProcessorValueTreeState& parametersToUse)
         {ids::kickClickLength, "Click t", "Click length (ms)"},
         {ids::kickDrive, "Drive",
          "Drive: 0 = clean (your kicks are clean); up = a soft clip on the loud start"},
-        {ids::kickLevel, "Level", "The kick's level"},
+        {ids::kickLevel, "Level", "The kick's main gain, down to Off (outputs 1 and 2)"},
         {ids::kickDuck, "Duck",
          "Duck: how far the bass's lows dip under each kick, on the kick's own shape (its top plays "
          "on)"},
@@ -262,6 +262,15 @@ void KickPanel::renderPicture()
 void KickPanel::paint(juce::Graphics& g)
 {
     g.fillAll(colours::kick);
+    // rc.5: Level is the kick's main gain: it stands out, on a card of its own.
+    if (!knobs.empty())
+    {
+        const auto card = knobs[14]->getBounds().toFloat().expanded(5.0f, 4.0f);
+        g.setColour(colours::paper);
+        g.fillRoundedRectangle(card, 5.0f);
+        g.setColour(colours::kickDeep);
+        g.drawRoundedRectangle(card, 5.0f, 1.5f);
+    }
     const char* names[] = {"Pitch", "Amp \u00b7 tone", "Click \u00b7 out", "Bass"};
     for (size_t row = 0; row < rowLabels.size(); ++row)
         drawPanelLabel(g, juce::CharPointer_UTF8(names[row]), rowLabels[row],

@@ -2,6 +2,19 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.7.0-rc.5 (Kick Level down to Off; Align measured, not built)
+
+- **Level** is the kick's main gain and now goes down to Off (Saar: "when I take the level all
+  the way down I can still hear the kick"; the bottom was -24 dB). Range Off (-60) to +6 dB,
+  -12 dB at the knob's centre. It stands out on a card of its own, in the same place.
+- **Align, measured first.** The kick (Rolling) with the Bassline and Acid starting each note at
+  every phase from 0 to 330 degrees, and the bass and kick lows summed against apart, over the
+  stretch where the first bass note meets the kick's tail:
+  - Duck 0: the start phase moves the sum by 0.9 dB at most (Bassline), 0.6 dB (Acid);
+  - Duck 80 (the default): 0.1 dB and 0.2 dB.
+  The bass plays an octave above the kick's tail and the Duck already takes its lows out where
+  the two meet, so there is next to nothing to align. Align is not built.
+
 ## v1.7.0-rc.4 (the pair: the bass makes room for the kick)
 
 - **Duck**: under each kick the bass's lows dip, on the kick's own shape: down at the kick's

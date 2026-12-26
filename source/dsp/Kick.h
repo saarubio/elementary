@@ -58,7 +58,7 @@ inline KickSettings makeKick(bool on, int tuneIndex, float levelDb, float snapSe
     KickSettings s;
     s.on = on;
     s.fundamentalHz = choices::kickNoteHz(juce::jlimit(0, 12, tuneIndex));
-    s.levelGain = juce::Decibels::decibelsToGain(levelDb);
+    s.levelGain = levelDb <= -59.5f ? 0.0f : juce::Decibels::decibelsToGain(levelDb); // Off: silent
     s.snapSemitones = juce::jmax(0.0f, snapSemitones);
     s.snapMs = juce::jmax(0.1f, snapMs);
     s.sweepSemitones = juce::jmax(0.0f, sweepSemitones);
