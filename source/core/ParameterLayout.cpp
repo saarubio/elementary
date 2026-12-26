@@ -439,7 +439,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.setVersion(ids::introducedIn_1_7);
     b.addBool(ids::kickOn, "Kick", false);                     // rc.2 (Saar): off until you want it
     b.addChoice(ids::kickTune, "Kick Tune", kickNoteNames, 1); // F1
-    b.addFloat(ids::kickLevel, "Kick Level", Range(-24.0f, 6.0f, 0.1f), 0.0f, formatDecibels);
+    // rc.5 (Saar: "all the way down I can still hear the kick"): down to Off; -12 dB at the centre.
+    auto kickLevelRange = skewedRange(-60.0f, 6.0f, -12.0f);
+    kickLevelRange.interval = 0.1f;
+    b.addFloat(ids::kickLevel, "Kick Level", kickLevelRange, 0.0f, [](float db, int)
+               { return db <= -59.5f ? juce::String("Off") : juce::String(db, 1) + " dB"; });
     // rc.3: the defaults are Saar's k1, fitted.
     const auto semitones = [](float v, int) { return juce::String(v, 1) + " st"; };
     b.addFloat(ids::kickSnap, "Kick Snap", Range(0.0f, 72.0f, 0.1f), 23.5f, semitones);
