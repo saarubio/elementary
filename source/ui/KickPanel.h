@@ -23,7 +23,7 @@ public:
     void paint(juce::Graphics& g) override;
     void resized() override;
 
-    static constexpr int preferredHeight = 176;
+    static constexpr int preferredHeight = 272; // rc.3: three rows of controls
 
 private:
     void renderPicture();
@@ -46,6 +46,7 @@ private:
     bool on = false;
     std::vector<float> wave, pitch;
     juce::Rectangle<int> scopeArea;
+    std::array<juce::Rectangle<int>, 3> rowLabels; // PITCH, AMP, CLICK
 
     // The live beat, copied from the engine each frame.
     using Column = std::array<float, dsp::KickScope::columns>;

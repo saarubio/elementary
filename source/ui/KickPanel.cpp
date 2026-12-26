@@ -13,33 +13,49 @@ constexpr const char* showBassProperty = "ui.kickShowBass";
 
 bool same(const dsp::KickSettings& a, const dsp::KickSettings& b)
 {
-    const float x[] = {a.fundamentalHz, a.levelGain,       a.biteSemitones, a.biteMs,    a.punchSemitones,
-                       a.punchMs,       a.settleSemitones, a.settleMs,      a.sag,       a.bodyMs,
-                       a.endMs,         a.clickGain,       a.clickMs,       a.driveGain, a.balanceGain};
-    const float y[] = {b.fundamentalHz, b.levelGain,       b.biteSemitones, b.biteMs,    b.punchSemitones,
-                       b.punchMs,       b.settleSemitones, b.settleMs,      b.sag,       b.bodyMs,
-                       b.endMs,         b.clickGain,       b.clickMs,       b.driveGain, b.balanceGain};
+    const float x[] = {a.fundamentalHz, a.levelGain, a.snapSemitones, a.snapMs,  a.sweepSemitones,
+                       a.sweepMs,       a.curve,     a.holdMs,        a.fadeMs,  a.fadeShape,
+                       a.subGain,       a.warmth,    a.clickGain,     a.clickHz, a.clickMs,
+                       a.driveGain,     a.outputGain};
+    const float y[] = {b.fundamentalHz, b.levelGain, b.snapSemitones, b.snapMs,  b.sweepSemitones,
+                       b.sweepMs,       b.curve,     b.holdMs,        b.fadeMs,  b.fadeShape,
+                       b.subGain,       b.warmth,    b.clickGain,     b.clickHz, b.clickMs,
+                       b.driveGain,     b.outputGain};
     for (size_t i = 0; i < std::size(x); ++i)
         if (std::abs(x[i] - y[i]) > 1.0e-6f)
             return false;
     return true;
 }
 
-// rc.2 (Saar): factory kicks, as Punch, Boom, Length, Drive. Tune and Level stay yours.
+// rc.3: factory kicks. The first three are Saar's own kicks, fitted (analysis by synthesis); one
+// is the starting point of Sonic Academy Kick 3 as Saar showed it (a pitch line from the top
+// down to the note, an amp held, then dropped). Tune and Level stay yours.
+constexpr const char* presetIds[] = {
+    ids::kickSnap,        ids::kickSnapTime, ids::kickSweep,     ids::kickSweepTime, ids::kickCurve,
+    ids::kickHold,        ids::kickFade,     ids::kickFadeShape, ids::kickClick,     ids::kickClickTone,
+    ids::kickClickLength, ids::kickSub,      ids::kickWarmth,    ids::kickDrive};
 struct KickPreset
 {
     const char* name;
-    float punch, boom, length, drive;
+    float values[14]; // in the order of presetIds
 };
 constexpr KickPreset kickPresets[] = {
-    {"Full-on", 55, 50, 45, 25},     // the default: a tight psy kick
-    {"Laser", 100, 8, 6, 35},        // small, sharp, a zap and gone
-    {"Tight click", 85, 25, 22, 30}, // clicky, short, for busy rolling bass
-    {"Zap", 95, 45, 32, 55},         // the laser with a body
-    {"Prog boom", 35, 80, 70, 20},   // rounder, longer, for one-note progressive bass
-    {"Goa 909", 30, 65, 58, 15},     // the 90s: a slower, lower drop
-    {"Driven", 65, 55, 48, 85},      // saturated, dense
-    {"Soft round", 12, 60, 55, 5},   // a thump, no click
+    {"Rolling (Saar k1)",
+     {23.5f, 5.1f, 48.9f, 101.0f, 0.0f, 123.0f, 100.0f, 1.45f, -36.6f, 3000.0f, 3.1f, 4.8f, 5.0f, 0.0f}},
+    {"Deep (Saar k2)",
+     {13.2f, 5.2f, 64.6f, 77.0f, 0.0f, 51.0f, 97.0f, 3.3f, -34.4f, 1340.0f, 3.2f, 5.8f, 7.0f, 0.0f}},
+    {"Laser (Saar)",
+     {10.2f, 2.4f, 54.9f, 70.5f, 0.0f, 89.0f, 46.0f, 3.2f, -27.5f, 2060.0f, 0.5f, -0.1f, 7.0f, 0.0f}},
+    {"Tight roll",
+     {25.0f, 4.0f, 46.0f, 75.0f, 0.0f, 60.0f, 60.0f, 2.0f, -32.0f, 3000.0f, 2.0f, 3.0f, 5.0f, 0.0f}},
+    {"Prog long",
+     {18.0f, 6.0f, 42.0f, 120.0f, 0.0f, 160.0f, 140.0f, 2.0f, -40.0f, 2500.0f, 3.0f, 3.0f, 5.0f, 0.0f}},
+    {"Kick 3 start",
+     {63.0f, 0.3f, 37.0f, 186.0f, 100.0f, 300.0f, 120.0f, 1.0f, -60.0f, 3000.0f, 3.0f, 0.0f, 0.0f, 0.0f}},
+    {"Goa 909",
+     {30.0f, 3.0f, 20.0f, 45.0f, 0.0f, 2.0f, 180.0f, 0.5f, -24.0f, 4000.0f, 3.0f, 0.0f, 10.0f, 25.0f}},
+    {"Driven",
+     {23.5f, 5.1f, 48.9f, 101.0f, 0.0f, 123.0f, 100.0f, 1.45f, -36.6f, 3000.0f, 3.1f, 4.8f, 5.0f, 55.0f}},
 };
 } // namespace
 
@@ -62,7 +78,8 @@ KickPanel::KickPanel(juce::AudioProcessorValueTreeState& parametersToUse)
     for (size_t i = 0; i < std::size(kickPresets); ++i)
         presets.addItem(kickPresets[i].name, static_cast<int>(i) + 1);
     presets.setTextWhenNothingSelected("Custom");
-    presets.setTooltip("Factory kicks: they set Punch, Boom, Length and Drive (Tune and Level stay)");
+    presets.setTooltip(
+        "Factory kicks: your own three fitted, Kick 3's starting point and more (Tune and Level stay)");
     presets.onChange = [this]
     {
         if (const int id = presets.getSelectedId(); id > 0)
@@ -87,22 +104,38 @@ KickPanel::KickPanel(juce::AudioProcessorValueTreeState& parametersToUse)
     tune = std::make_unique<Menu>(parameters, ids::kickTune, "Tune");
     addAndMakeVisible(*tune);
 
-    const std::pair<const char*, const char*> specs[] = {{ids::kickPunch, "Punch"},
-                                                         {ids::kickBoom, "Boom"},
-                                                         {ids::kickLength, "Length"},
-                                                         {ids::kickDrive, "Drive"},
-                                                         {ids::kickLevel, "Level"}};
-    const char* tips[] = {"Punch: from a soft thump to a laser-sharp, clicky attack",
-                          "Boom: from a short, tight drop to a long, deep body",
-                          "Length: how long the body rings, from a quarter of a 16th to nearly an 8th "
-                          "(never past it), at any tempo",
-                          "Drive: from clean to saturated (a soft clip on the loud start; the tail stays "
-                          "clean)",
-                          "The kick's level (the Factors keep it steady on their own)"};
-    for (size_t i = 0; i < std::size(specs); ++i)
+    // Three rows: the pitch, the amp and the tone, the click and the output.
+    struct Spec
     {
-        knobs.push_back(std::make_unique<Knob>(parameters, specs[i].first, specs[i].second));
-        knobs.back()->setTooltip(tips[i]);
+        const char* id;
+        const char* name;
+        const char* tip;
+    };
+    const Spec specs[] = {
+        {ids::kickSnap, "Snap", "Snap: how far above the sweep the attack starts (semitones): the zap"},
+        {ids::kickSnapTime, "Snap t", "Snap time: how fast the snap falls (ms)"},
+        {ids::kickSweep, "Sweep", "Sweep: how far above the note the body's drop starts (semitones)"},
+        {ids::kickSweepTime, "Sweep t", "Sweep time: how long the body takes to land on the note (ms)"},
+        {ids::kickCurve, "Curve",
+         "Curve: 0 = the drop bends early (your kicks), 100 = a straight line (Kick 3's "
+         "start)"},
+        {ids::kickHold, "Hold", "Hold: how long the body stays at full level (ms)"},
+        {ids::kickFade, "Fade",
+         "Fade: how long it then takes to fall silent (ms); with Hold never past an 8th"},
+        {ids::kickFadeShape, "Shape", "Fade shape: low = falls away early, high = stays up, then drops late"},
+        {ids::kickSub, "Sub", "Sub: the lows under about 90 Hz, lifted or lowered"},
+        {ids::kickWarmth, "Warmth", "Warmth: a touch of 2nd harmonic (clean, no clipping)"},
+        {ids::kickClick, "Click", "Click: the click layer's level (Off at the bottom)"},
+        {ids::kickClickTone, "Tone", "Click tone: where the click sits (kept under 6 kHz)"},
+        {ids::kickClickLength, "Click t", "Click length (ms)"},
+        {ids::kickDrive, "Drive",
+         "Drive: 0 = clean (your kicks are clean); up = a soft clip on the loud start"},
+        {ids::kickLevel, "Level", "The kick's level"},
+    };
+    for (const auto& spec : specs)
+    {
+        knobs.push_back(std::make_unique<Knob>(parameters, spec.id, spec.name));
+        knobs.back()->setTooltip(spec.tip);
         addAndMakeVisible(*knobs.back());
     }
     neverTakeFocusDeep(*this);
@@ -112,24 +145,25 @@ void KickPanel::applyPreset(int index)
 {
     const auto& p = kickPresets[static_cast<size_t>(
         juce::jlimit(0, static_cast<int>(std::size(kickPresets)) - 1, index))];
-    const std::pair<const char*, float> values[] = {{ids::kickPunch, p.punch},
-                                                    {ids::kickBoom, p.boom},
-                                                    {ids::kickLength, p.length},
-                                                    {ids::kickDrive, p.drive}};
-    for (const auto& [id, value] : values)
-        setAsGesture(*parameters.getParameter(id), value);
+    for (size_t k = 0; k < std::size(presetIds); ++k)
+        setAsGesture(*parameters.getParameter(presetIds[k]), p.values[k]);
 }
 
 int KickPanel::matchingPreset() const
 {
-    const auto value = [this](const char* id) { return parameters.getRawParameterValue(id)->load(); };
     for (size_t i = 0; i < std::size(kickPresets); ++i)
     {
-        const auto& p = kickPresets[i];
-        if (std::abs(value(ids::kickPunch) - p.punch) < 0.5f &&
-            std::abs(value(ids::kickBoom) - p.boom) < 0.5f &&
-            std::abs(value(ids::kickLength) - p.length) < 0.5f &&
-            std::abs(value(ids::kickDrive) - p.drive) < 0.5f)
+        bool same = true;
+        for (size_t k = 0; k < std::size(presetIds) && same; ++k)
+        {
+            const auto* parameter = parameters.getParameter(presetIds[k]);
+            const float now = parameters.getRawParameterValue(presetIds[k])->load();
+            // Within the parameter's own rounding (a step of its travel).
+            const float travel =
+                parameter->getNormalisableRange().end - parameter->getNormalisableRange().start;
+            same = std::abs(now - kickPresets[i].values[k]) <= 0.002f * travel + 0.05f;
+        }
+        if (same)
             return static_cast<int>(i);
     }
     return -1;
@@ -196,6 +230,10 @@ void KickPanel::renderPicture()
 void KickPanel::paint(juce::Graphics& g)
 {
     g.fillAll(colours::kick);
+    const char* names[] = {"Pitch", "Amp \u00b7 tone", "Click \u00b7 out"};
+    for (size_t row = 0; row < rowLabels.size(); ++row)
+        drawPanelLabel(g, juce::CharPointer_UTF8(names[row]), rowLabels[row],
+                       juce::Justification::centredLeft, 10.5f);
     paintScope(g, scopeArea.toFloat());
 }
 
@@ -211,11 +249,13 @@ void KickPanel::paintScope(juce::Graphics& g, juce::Rectangle<float> area) const
     header.removeFromRight(70.0f); // BASS
     g.setColour(colours::lcdInk);
     g.setFont(font(11.0f, true));
-    g.drawText((live && position >= 0.0f ? "Live" : "One beat") + separator() + "tail " +
-                   juce::String(s.fundamentalHz, 1) + " Hz" + separator() + "body to -40 dB " +
-                   juce::String(juce::roundToInt(s.bodyMs)) + " ms" + separator() + "ends " +
-                   juce::String(juce::roundToInt(s.endMs)) + " ms (" +
-                   juce::String(static_cast<double>(s.endMs) / sixteenthMs, 2) + " sixteenths)" +
+    const float endMs = dsp::KickVoice::endMs(s);
+    g.drawText((live && position >= 0.0f ? "Live" : "One beat") + separator() + "note " +
+                   juce::String(s.fundamentalHz, 1) + " Hz, reached at " +
+                   juce::String(juce::roundToInt(s.sweepMs)) + " ms" + separator() + "holds " +
+                   juce::String(juce::roundToInt(s.holdMs)) + " ms, ends " +
+                   juce::String(juce::roundToInt(endMs)) + " ms (" +
+                   juce::String(static_cast<double>(endMs) / sixteenthMs, 2) + " sixteenths)" +
                    (on ? juce::String() : separator() + "off"),
                header, juce::Justification::centredLeft, true);
     inner.removeFromTop(4.0f);
@@ -338,8 +378,8 @@ void KickPanel::paintHit(juce::Graphics& g, juce::Rectangle<float> plot) const
         const float t = std::log2(juce::jlimit(30.0f, 6000.0f, hz) / 30.0f) / std::log2(6000.0f / 30.0f);
         return plot.getBottom() - 16.0f - t * (plot.getHeight() - 22.0f);
     };
-    const auto endSample =
-        juce::jmin(count, static_cast<int>(static_cast<double>(s.endMs) * 0.001 * pictureRate));
+    const auto endSample = juce::jmin(
+        count, static_cast<int>(static_cast<double>(dsp::KickVoice::endMs(s)) * 0.001 * pictureRate));
     for (int c = 0; c < columns; ++c)
     {
         const int i = c * count / columns;
@@ -360,6 +400,23 @@ void KickPanel::paintHit(juce::Graphics& g, juce::Rectangle<float> plot) const
     g.drawText("pitch onto the key",
                juce::Rectangle<float>(plot.getRight() - 140.0f, keyY - 13.0f, 138.0f, 12.0f),
                juce::Justification::centredRight);
+
+    // rc.3 (Saar: "you have the pitch and the amp"): the amp, held then faded, over the top half.
+    juce::Path amp;
+    const float top = plot.getY() + 18.0f, bottom = plot.getCentreY() - 6.0f;
+    for (int c = 0; c < columns; ++c)
+    {
+        const float ms = static_cast<float>(static_cast<double>(c) / columns * count / pictureRate * 1000.0);
+        const float y = bottom - (bottom - top) * dsp::KickVoice::amplitudeAt(s, ms);
+        if (c == 0)
+            amp.startNewSubPath(plot.getX(), y);
+        else
+            amp.lineTo(plot.getX() + static_cast<float>(c), y);
+    }
+    g.setColour(colours::kickDeep);
+    g.strokePath(amp, juce::PathStrokeType(1.6f));
+    g.drawText("amp", juce::Rectangle<float>(plot.getX() + 6.0f, top - 14.0f, 60.0f, 12.0f),
+               juce::Justification::centredLeft);
 }
 
 void KickPanel::resized()
@@ -370,12 +427,21 @@ void KickPanel::resized()
     header.removeFromLeft(12);
     presets.setBounds(header.removeFromLeft(160).withSizeKeepingCentre(160, 28));
     area.removeFromBottom(12);
-    auto controls = area.removeFromLeft(470);
-    controls = controls.withSizeKeepingCentre(controls.getWidth(), Knob::synthHeight);
-    tune->setBounds(controls.removeFromLeft(96));
-    controls.removeFromLeft(16);
-    for (auto& knob : knobs)
-        knob->setBounds(controls.removeFromLeft(70));
+    // Three rows: [label][Tune or nothing][five knobs].
+    auto controls = area.removeFromLeft(500);
+    const int rowHeight = controls.getHeight() / 3;
+    size_t next = 0;
+    for (size_t row = 0; row < rowLabels.size(); ++row)
+    {
+        auto line =
+            controls.removeFromTop(rowHeight).withSizeKeepingCentre(controls.getWidth(), Knob::synthHeight);
+        rowLabels[row] = line.removeFromLeft(70);
+        auto first = line.removeFromLeft(100);
+        if (row == 0)
+            tune->setBounds(first.withTrimmedRight(8));
+        for (int k = 0; k < 5 && next < knobs.size(); ++k)
+            knobs[next++]->setBounds(line.removeFromLeft(64));
+    }
     area.removeFromLeft(16);
     scopeArea = area.withTrimmedTop(-headerHeight + 10);
     bassButton.setBounds(scopeArea.getRight() - 12 - 64, scopeArea.getY() + 6, 64, 22);

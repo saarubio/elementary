@@ -13,82 +13,69 @@
 namespace elementary::dsp
 {
 
-// v1.7: the Kick's settings, from its parameters and its Factors (Punch, Boom, Length, Drive) at
-// the tempo now. Tune is the note the tail lands on; the sweep is in semitones above it, so the
-// kick keeps its character in any key. (Research: docs, "Psytrance kick and bass design", 2026-12.)
+// v1.7.0-rc.3: the Kick, rebuilt from Saar's own kicks. Each was fitted by analysis by synthesis
+// (a model kick adjusting itself until its level in 14 bands, every 2 ms, matched; then its
+// harmonics and its top end matched too). What modern psy kicks turned out to be: clean (no
+// clipping), a long pitch sweep that lands on the note after 70 to 100 ms, a body that holds at
+// full level and then fades on a curve, a slightly lifted sub, a breath of 2nd harmonic, and a
+// quiet click below 6 kHz. Sonic Academy Kick 3's default agrees (Saar's screenshots): a pitch
+// line from about 450 Hz down to the note over nearly an 8th, an amp that holds near full, then
+// drops. The rc.1/rc.2 kick was a 909: a fast drop and a decay from the start.
 struct KickSettings
 {
     bool on = false;
-    float fundamentalHz = 43.65f; // F1
+    float fundamentalHz = 43.65f; // F1: the tail's note
     float levelGain = 1.0f;
-    // Pitch: three exponential stages in semitones above the fundamental, added up; each time is
-    // the stage's length (to 5% of its bend).
-    float biteSemitones = 40.0f, biteMs = 3.0f;     // the attack's snap (a few ms, kHz)
-    float punchSemitones = 20.0f, punchMs = 45.0f;  // the body's drop
-    float settleSemitones = 4.0f, settleMs = 70.0f; // the last bend onto the key
-    // Amplitude: a 0.2 ms ramp, a sag over 30 ms, then a fall to -40 dB at bodyMs and a fade
-    // to exact zero at endMs (never past an 8th note).
-    float sag = 0.2f;
-    float bodyMs = 110.0f, endMs = 160.0f;
-    // Air: band-passed noise (2 to 9 kHz), a few ms, under the pitched snap (rc.2: the snap
-    // is now the click; the noise only adds air, so a high Punch stays clean).
-    float clickGain = 0.03f, clickMs = 3.0f;
-    // Drive: a soft clip with unity gain for quiet signals, so the tail is never pushed up
-    // (rc.2, Saar: "dirty at the end"); its makeup is part of the balance.
-    float driveGain = 1.6f;
-    float balanceGain = 1.0f; // rc.2: keeps the kick's loudness steady across the Factors
+    // Pitch, in semitones above the note: the snap (fast) plus the sweep (slow), added up. Each
+    // time is how long the stage takes (to 5% of its bend). curve: the sweep's shape, 0 =
+    // exponential (bends fast, then slowly: the fitted kicks), 1 = a straight line in semitones
+    // (Kick 3's default sweep).
+    float snapSemitones = 23.5f, snapMs = 5.1f;
+    float sweepSemitones = 48.9f, sweepMs = 101.0f, curve = 0.0f;
+    // Amplitude: a 0.2 ms ramp, a hold at full level, then a fade of fadeMs whose shape bends it
+    // (1 = even, higher = stays up longer and drops late). Never past an 8th note.
+    float holdMs = 123.0f, fadeMs = 100.0f, fadeShape = 1.45f;
+    // Tone: the sub (below about 90 Hz) lifted or lowered; warmth adds a pure 2nd harmonic.
+    float subGain = 1.74f, warmth = 0.015f;
+    // Click: noise band-passed around clickHz and kept under 6 kHz, falling over clickMs.
+    float clickGain = 0.015f, clickHz = 3000.0f, clickMs = 3.1f;
+    // Drive: 0 = clean (the default: Saar's kicks are clean); else a soft clip on the loud start.
+    float driveGain = 1.0f, driveMakeUp = 1.0f;
+    float outputGain = 0.43f; // peak about 0.75 (-2.5 dB) before Level and the master gain
 };
 
-// From the parameters to the sound. punch, boom, length, drive: the Kick Factors, 0..1. Times
-// that must fit the groove follow the tempo: the body falls to -40 dB in 0.25 to 1.8 sixteenths
-// and the kick always ends within an 8th note (research: no longer than an 8th; done by the
-// first bass 16th for a tight roll). rc.2 (Saar: laser-small, sharp, clickier kicks): the snap
-// reaches about 6 kHz, the body can be a quarter of a 16th.
-// rc.2: the loudness each Factor would add or take away, measured (harness kickbalance: RMS over an
-// 8th note at 145 BPM, each Factor across its range), taken back out so the Factors change the
-// character and the level stays where Level has it.
-inline float balanceFor(float punch, float boom, float length, float drive) noexcept
-{
-    juce::ignoreUnused(punch, boom);
-    // Drive squeezes the loud start (the tail keeps unity gain): measured -8.6 dB x drive^1.6 at
-    // full drive, all of it made up. Length: a shorter body carries less energy (measured
-    // 9.5 dB per decade of body length); 60% of that is made up, so a laser kick still sounds
-    // smaller, but not quieter than the groove can take. Unity at the defaults.
-    const auto made = [](float d) { return 8.6f * std::pow(juce::jlimit(0.0f, 1.0f, d), 1.6f); };
-    const float driveDb = made(drive) - made(0.25f);
-    const float body = (0.25f + 1.55f * juce::jlimit(0.0f, 1.0f, length)) / (0.25f + 1.55f * 0.45f);
-    const float lengthDb = -0.6f * 9.5f * std::log10(body);
-    // +2.5 dB: the default's peak just under the safety knee (0.8), so a default hit never
-    // touches it (3.4 dB under rc.1's level; Level has the room).
-    return juce::Decibels::decibelsToGain(2.5f + driveDb + lengthDb);
-}
-
-inline KickSettings makeKick(bool on, int tuneIndex, float levelDb, float punch, float boom, float length,
-                             float drive, double bpm) noexcept
+// From the parameters (plain units) to the sound. The kick ends within an 8th note at the tempo:
+// if Hold and Fade add up to more, both are shortened in proportion.
+inline KickSettings makeKick(bool on, int tuneIndex, float levelDb, float snapSemitones, float snapMs,
+                             float sweepSemitones, float sweepMs, float curvePercent, float holdMs,
+                             float fadeMs, float fadeShape, float clickDb, float clickHz, float clickMs,
+                             float subDb, float warmthPercent, float drivePercent, double bpm) noexcept
 {
     KickSettings s;
     s.on = on;
     s.fundamentalHz = choices::kickNoteHz(juce::jlimit(0, 12, tuneIndex));
     s.levelGain = juce::Decibels::decibelsToGain(levelDb);
-    // Punch: the snap, from a round thump (+24 semitones over 6 ms) to a laser zap (+84, about
-    // 6 kHz at F1, over 1.2 ms), with a breath of air.
-    s.biteSemitones = 24.0f + 60.0f * punch;
-    s.biteMs = 6.0f - 4.8f * punch;
-    s.clickGain = juce::Decibels::decibelsToGain(-42.0f + 22.0f * punch);
-    s.clickMs = 2.0f + 2.0f * punch;
-    // Boom: the body's drop, longer and deeper, and less sag after the attack.
-    s.punchSemitones = 8.0f + 20.0f * boom;
-    s.punchMs = 15.0f + 70.0f * boom;
-    s.settleSemitones = 1.0f + 5.0f * boom;
-    s.settleMs = 30.0f + 70.0f * boom;
-    s.sag = 0.35f - 0.25f * boom;
-    // Length, in sixteenths at this tempo.
-    const auto sixteenth = static_cast<float>(15000.0 / juce::jlimit(40.0, 300.0, bpm));
-    s.bodyMs = sixteenth * (0.25f + 1.55f * length);
-    s.endMs = juce::jmin(s.bodyMs * 1.35f, 2.0f * sixteenth);
-    // Drive: 0 to 18 dB into the soft clip.
+    s.snapSemitones = juce::jmax(0.0f, snapSemitones);
+    s.snapMs = juce::jmax(0.1f, snapMs);
+    s.sweepSemitones = juce::jmax(0.0f, sweepSemitones);
+    s.sweepMs = juce::jmax(5.0f, sweepMs);
+    s.curve = juce::jlimit(0.0f, 1.0f, curvePercent / 100.0f);
+    const auto eighth = static_cast<float>(30000.0 / juce::jlimit(40.0, 300.0, bpm));
+    const float total = holdMs + fadeMs;
+    const float squeeze = total > eighth ? eighth / total : 1.0f;
+    s.holdMs = juce::jmax(0.0f, holdMs * squeeze);
+    s.fadeMs = juce::jmax(2.0f, fadeMs * squeeze);
+    s.fadeShape = juce::jlimit(0.3f, 6.0f, fadeShape);
+    s.subGain = juce::Decibels::decibelsToGain(subDb);
+    s.warmth = 0.3f * juce::jlimit(0.0f, 1.0f, warmthPercent / 100.0f);
+    s.clickGain = clickDb <= -59.5f ? 0.0f : juce::Decibels::decibelsToGain(clickDb);
+    s.clickHz = juce::jlimit(500.0f, 9000.0f, clickHz);
+    s.clickMs = juce::jmax(0.1f, clickMs);
+    const float drive = juce::jlimit(0.0f, 1.0f, drivePercent / 100.0f);
     s.driveGain = juce::Decibels::decibelsToGain(18.0f * drive);
-    s.balanceGain = balanceFor(punch, boom, length, drive);
+    s.driveMakeUp = juce::Decibels::decibelsToGain(8.6f * std::pow(drive, 1.6f)); // measured in rc.2
+    // The lifted sub sets the peak (the tail): keep it at about 0.75.
+    s.outputGain = 0.75f / juce::jmax(1.0f, s.subGain);
     return s;
 }
 
@@ -116,19 +103,48 @@ struct KickScope
     std::atomic<float> position{-1.0f}; // where the beat is now, 0..1; -1: no kick playing
 };
 
-// The kick: a sine whose pitch falls in three stages onto the tuned note, a noise click, a
-// soft-clip drive. Rendered at twice the host rate and decimated (the snap reaches several kHz,
-// the drive adds harmonics). Every hit is identical: the noise restarts from the same seed.
+// A biquad (RBJ), for the kick's sub shelf and its click. Coefficients set per hit.
+struct KickBiquad
+{
+    float b0 = 1.0f, b1 = 0.0f, b2 = 0.0f, a1 = 0.0f, a2 = 0.0f, z1 = 0.0f, z2 = 0.0f;
+    void lowPass(double hz, double q, double rate) noexcept
+    {
+        const double w = juce::MathConstants<double>::twoPi * hz / rate, c = std::cos(w);
+        const double alpha = std::sin(w) / (2.0 * q), a0 = 1.0 + alpha;
+        set((1.0 - c) / 2.0 / a0, (1.0 - c) / a0, (1.0 - c) / 2.0 / a0, -2.0 * c / a0, (1.0 - alpha) / a0);
+    }
+    void bandPass(double hz, double q, double rate) noexcept // 0 dB at the centre
+    {
+        const double w = juce::MathConstants<double>::twoPi * hz / rate, c = std::cos(w);
+        const double alpha = std::sin(w) / (2.0 * q), a0 = 1.0 + alpha;
+        set(alpha / a0, 0.0, -alpha / a0, -2.0 * c / a0, (1.0 - alpha) / a0);
+    }
+    void set(double nb0, double nb1, double nb2, double na1, double na2) noexcept
+    {
+        b0 = static_cast<float>(nb0);
+        b1 = static_cast<float>(nb1);
+        b2 = static_cast<float>(nb2);
+        a1 = static_cast<float>(na1);
+        a2 = static_cast<float>(na2);
+    }
+    void reset() noexcept { z1 = z2 = 0.0f; }
+    float process(float x) noexcept
+    {
+        const float y = b0 * x + z1;
+        z1 = b1 * x - a1 * y + z2;
+        z2 = b2 * x - a2 * y;
+        return y;
+    }
+};
+
+// The kick voice: rendered at twice the host rate and decimated (the snap starts kHz high).
+// Every hit is identical: the noise restarts from the same seed.
 class KickVoice
 {
 public:
     void prepare(double sampleRate) noexcept
     {
         fastRate = 2.0 * sampleRate;
-        highPassCoefficient =
-            static_cast<float>(std::exp(-juce::MathConstants<double>::twoPi * 2000.0 / fastRate));
-        lowPassCoefficient =
-            static_cast<float>(1.0 - std::exp(-juce::MathConstants<double>::twoPi * 9000.0 / fastRate));
         reset();
     }
 
@@ -139,13 +155,18 @@ public:
         samples = 0;
     }
 
-    void trigger() noexcept
+    void trigger(const KickSettings& s) noexcept
     {
         active = true;
         samples = 0;
         phase = 0.0;
         noiseState = 22222u;
-        highPass = lastNoise = lowPass = 0.0f;
+        sub.lowPass(90.0, 0.7071, fastRate);
+        clickBand.bandPass(s.clickHz, 1.2, fastRate);
+        clickTop1.lowPass(6000.0, 0.7071, fastRate);
+        clickTop2.lowPass(6000.0, 0.7071, fastRate);
+        for (auto* f : {&sub, &clickBand, &clickTop1, &clickTop2})
+            f->reset();
     }
 
     bool isActive() const noexcept { return active; }
@@ -160,8 +181,8 @@ public:
             const float a = next(s), b = next(s);
             out[i] += decimator.process(a, b);
         }
-        // Done once the fade has ended and the decimator has let the last of it out.
-        if (static_cast<double>(samples) / fastRate * 1000.0 > static_cast<double>(s.endMs) + 1.0)
+        // Done once the fade has ended and the filters and the decimator have let the last out.
+        if (static_cast<double>(samples) / fastRate * 1000.0 > static_cast<double>(endMs(s)) + 5.0)
             active = false;
     }
 
@@ -171,7 +192,7 @@ public:
     {
         KickVoice voice;
         voice.prepare(sampleRate);
-        voice.trigger();
+        voice.trigger(s);
         for (int i = 0; i < num; ++i)
         {
             wave[i] = 0.0f;
@@ -185,29 +206,25 @@ public:
         }
     }
 
+    static float endMs(const KickSettings& s) noexcept { return s.holdMs + s.fadeMs; }
+
     static float pitchAt(const KickSettings& s, float ms) noexcept
     {
-        // Each stage's time is how long it takes (three time constants: down to 5%).
-        const float semitones = s.biteSemitones * std::exp(-3.0f * ms / juce::jmax(0.1f, s.biteMs)) +
-                                s.punchSemitones * std::exp(-3.0f * ms / juce::jmax(0.1f, s.punchMs)) +
-                                s.settleSemitones * std::exp(-3.0f * ms / juce::jmax(0.1f, s.settleMs));
-        return juce::jmin(s.fundamentalHz * std::exp2(semitones / 12.0f), 12000.0f);
+        const float exponential = std::exp(-3.0f * ms / s.sweepMs);
+        const float straight = juce::jmax(0.0f, 1.0f - ms / s.sweepMs);
+        const float semitones = s.snapSemitones * std::exp(-3.0f * ms / s.snapMs) +
+                                s.sweepSemitones * ((1.0f - s.curve) * exponential + s.curve * straight);
+        return juce::jmin(s.fundamentalHz * std::exp2(semitones / 12.0f), 20000.0f);
     }
 
     static float amplitudeAt(const KickSettings& s, float ms) noexcept
     {
-        if (ms >= s.endMs)
+        if (ms >= endMs(s))
             return 0.0f;
         const float attack = juce::jmin(1.0f, ms / 0.2f);
-        const float sag = 1.0f - s.sag * (1.0f - std::exp(-ms / 30.0f));
-        // -40 dB (x0.01) at bodyMs: exp(-ms / tau) with tau = bodyMs / ln(100).
-        const float body = std::exp(-ms * 4.6051702f / juce::jmax(1.0f, s.bodyMs));
-        // The last 25% before endMs fades to exact zero (a raised cosine), so nothing rings on.
-        const float fadeStart = 0.75f * s.endMs;
-        const float fade = ms <= fadeStart ? 1.0f
-                                           : 0.5f + 0.5f * std::cos(juce::MathConstants<float>::pi *
-                                                                    (ms - fadeStart) / (s.endMs - fadeStart));
-        return attack * sag * body * fade;
+        const float u = juce::jlimit(0.0f, 1.0f, (ms - s.holdMs) / s.fadeMs);
+        const float fall = 1.0f - std::pow(u, s.fadeShape);
+        return attack * fall * fall;
     }
 
 private:
@@ -215,30 +232,33 @@ private:
     {
         const auto ms = static_cast<float>(static_cast<double>(samples) / fastRate * 1000.0);
         ++samples;
-        if (ms >= s.endMs)
+        if (ms >= endMs(s) + 4.0f)
             return 0.0f;
-        phase += static_cast<double>(pitchAt(s, ms)) / fastRate;
+        const float hz = juce::jmin(pitchAt(s, ms), static_cast<float>(0.45 * fastRate));
+        phase += static_cast<double>(hz) / fastRate;
         phase -= std::floor(phase);
-        const auto body = static_cast<float>(std::sin(juce::MathConstants<double>::twoPi * phase));
+        const float amp = amplitudeAt(s, ms);
+        // The body at full level: a pure 2nd harmonic (DC-free) for warmth, the sub lifted or
+        // lowered below about 90 Hz; then the amp, last, so the kick ends exactly where it should
+        // (a filter after the amp rang on past the end: -72 dB, but there).
+        const auto angle = juce::MathConstants<double>::twoPi * phase;
+        float body =
+            static_cast<float>(std::sin(angle)) - s.warmth * 0.5f * static_cast<float>(std::cos(2.0 * angle));
+        body += (s.subGain - 1.0f) * sub.process(body);
+        float x = body * amp;
 
-        // Air: white noise, band-passed (two one-poles: above about 2 kHz, below about 9 kHz),
-        // falling over clickMs.
+        // The click: noise, band-passed around clickHz, kept under 6 kHz.
         noiseState = noiseState * 1664525u + 1013904223u;
-        const float noise = static_cast<float>(noiseState >> 8) / 8388608.0f - 1.0f;
-        highPass = highPassCoefficient * (highPass + noise - lastNoise);
-        lastNoise = noise;
-        lowPass += lowPassCoefficient * (highPass - lowPass);
-        const float air = s.clickGain * lowPass * std::exp(-ms / juce::jmax(0.3f, s.clickMs * 0.35f));
+        const float noise = (static_cast<float>(noiseState >> 8) / 8388608.0f - 1.0f) * 1.7320508f;
+        const float band = clickTop2.process(clickTop1.process(clickBand.process(noise)));
+        x += 4.0f * s.clickGain * band * std::exp(-ms / s.clickMs) * juce::jmin(1.0f, ms / 0.2f);
 
-        const float x = body * amplitudeAt(s, ms) + air * juce::jmin(1.0f, ms / 0.2f);
-        // Drive: tanh(g x) / g has unity gain for quiet signals, so only the loud start is
-        // squeezed and the tail falls away clean; the balance makes up the level.
-        const float driven = std::tanh(s.driveGain * x) / s.driveGain;
-        return safety(driven * s.levelGain * s.balanceGain);
+        if (s.driveGain > 1.001f)
+            x = std::tanh(s.driveGain * x) / s.driveGain * s.driveMakeUp;
+        return safety(x * s.outputGain * s.levelGain);
     }
 
-    // A soft knee above 0.8 that never passes 1.0 (0 dBFS before the master gain): the balance's
-    // make-up can't push a short, driven kick over the top.
+    // A soft knee above 0.8 that never passes 1.0 (0 dBFS before the master gain).
     static float safety(float x) noexcept
     {
         const float magnitude = std::abs(x);
@@ -253,8 +273,7 @@ private:
     juce::int64 samples = 0;
     double phase = 0.0;
     juce::uint32 noiseState = 22222u;
-    float highPass = 0.0f, lastNoise = 0.0f, lowPass = 0.0f;
-    float highPassCoefficient = 0.9f, lowPassCoefficient = 0.4f;
+    KickBiquad sub, clickBand, clickTop1, clickTop2;
     HalfBandDecimator decimator;
 };
 

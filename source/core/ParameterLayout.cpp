@@ -440,10 +440,27 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.addBool(ids::kickOn, "Kick", false);                     // rc.2 (Saar): off until you want it
     b.addChoice(ids::kickTune, "Kick Tune", kickNoteNames, 1); // F1
     b.addFloat(ids::kickLevel, "Kick Level", Range(-24.0f, 6.0f, 0.1f), 0.0f, formatDecibels);
-    b.addFloat(ids::kickPunch, "Kick Punch", Range(0.0f, 100.0f, 1.0f), 55.0f, formatPlain);
-    b.addFloat(ids::kickBoom, "Kick Boom", Range(0.0f, 100.0f, 1.0f), 50.0f, formatPlain);
-    b.addFloat(ids::kickLength, "Kick Length", Range(0.0f, 100.0f, 1.0f), 45.0f, formatPlain);
-    b.addFloat(ids::kickDrive, "Kick Drive", Range(0.0f, 100.0f, 1.0f), 25.0f, formatPlain);
+    // rc.3: the defaults are Saar's k1, fitted.
+    const auto semitones = [](float v, int) { return juce::String(v, 1) + " st"; };
+    b.addFloat(ids::kickSnap, "Kick Snap", Range(0.0f, 72.0f, 0.1f), 23.5f, semitones);
+    b.addFloat(ids::kickSnapTime, "Kick Snap Time", skewedRange(0.2f, 15.0f, 3.0f), 5.1f, formatMilliseconds);
+    b.addFloat(ids::kickSweep, "Kick Sweep", Range(0.0f, 72.0f, 0.1f), 48.9f, semitones);
+    b.addFloat(ids::kickSweepTime, "Kick Sweep Time", skewedRange(10.0f, 300.0f, 90.0f), 101.0f,
+               formatMilliseconds);
+    b.addFloat(ids::kickCurve, "Kick Curve", Range(0.0f, 100.0f, 1.0f), 0.0f, formatPlain);
+    b.addFloat(ids::kickHold, "Kick Hold", skewedRange(0.0f, 400.0f, 100.0f), 123.0f, formatMilliseconds);
+    b.addFloat(ids::kickFade, "Kick Fade", skewedRange(2.0f, 400.0f, 90.0f), 100.0f, formatMilliseconds);
+    b.addFloat(ids::kickFadeShape, "Kick Fade Shape", skewedRange(0.3f, 6.0f, 1.5f), 1.45f,
+               [](float v, int) { return juce::String(v, 2); });
+    b.addFloat(ids::kickClick, "Kick Click", Range(-60.0f, -6.0f, 0.1f), -36.6f, [](float db, int)
+               { return db <= -59.5f ? juce::String("Off") : juce::String(db, 1) + " dB"; });
+    b.addFloat(ids::kickClickTone, "Kick Click Tone", skewedRange(500.0f, 9000.0f, 2500.0f), 3000.0f,
+               formatHertz);
+    b.addFloat(ids::kickClickLength, "Kick Click Length", skewedRange(0.1f, 10.0f, 2.0f), 3.1f,
+               formatMilliseconds);
+    b.addFloat(ids::kickSub, "Kick Sub", Range(-12.0f, 9.0f, 0.1f), 4.8f, formatDecibels);
+    b.addFloat(ids::kickWarmth, "Kick Warmth", Range(0.0f, 100.0f, 1.0f), 5.0f, formatPlain);
+    b.addFloat(ids::kickDrive, "Kick Drive", Range(0.0f, 100.0f, 1.0f), 0.0f, formatPlain);
 
     return b.take();
 }
