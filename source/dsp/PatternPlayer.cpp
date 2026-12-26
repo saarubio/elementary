@@ -303,6 +303,7 @@ void PatternPlayer::triggerStep(Block& block, std::int64_t index, int sample) no
     const int root = rootNote(velocity);
     if (root < 0)
         return;
+    lastRoot = root;
 
     if (isSeq(s.play.pattern))
     {

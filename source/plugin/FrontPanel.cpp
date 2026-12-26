@@ -223,6 +223,7 @@ void FrontPanel::timerCallback()
     }
     frame.bpm = bpm;
     frame.kickScope = &processor.getKickScope();
+    frame.playedRoot = processor.getPlayedRoot();
     playStrip.refresh(frame);
     if (seqEditor.isVisible())
         seqEditor.refresh(frame);

@@ -151,6 +151,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
                 (juce::Time::getMillisecondCounterHiRes() - renderStart) / 1000.0);
 #endif
     playStep.store(patternPlayer.currentStep());
+    playedRoot.store(patternPlayer.playedRoot());
     gateStep.store(engine.gateStep());
     filterEnvelopeNow.store(engine.filterEnvelopeNow());
     for (size_t i = 0; i < modulatorNow.size(); ++i)

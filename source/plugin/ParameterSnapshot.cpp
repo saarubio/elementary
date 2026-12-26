@@ -79,6 +79,9 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     kickSub = get(ids::kickSub);
     kickWarmth = get(ids::kickWarmth);
     kickDrive = get(ids::kickDrive);
+    kickDuck = get(ids::kickDuck);
+    kickSplit = get(ids::kickSplit);
+    kickGap = get(ids::kickGap);
     noiseType = get(ids::noiseType);
     noiseLevel = get(ids::noiseLevel);
     noiseHighPass = get(ids::noiseHighPass);
@@ -334,12 +337,12 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) con
     s.genre = asEnum<Genre>(genre);
     // v1.7: the Kick plays with the basslines only.
     const bool kickElement = s.element == Element::bassline || s.element == Element::acid;
-    s.kick =
-        dsp::makeKick(kickElement && asFloat(kickOn) >= 0.5f, asInt(kickTune), asFloat(kickLevel),
-                      asFloat(kickSnap), asFloat(kickSnapTime), asFloat(kickSweep), asFloat(kickSweepTime),
-                      asFloat(kickCurve), asFloat(kickHold), asFloat(kickFade), asFloat(kickFadeShape),
-                      asFloat(kickClick), asFloat(kickClickTone), asFloat(kickClickLength), asFloat(kickSub),
-                      asFloat(kickWarmth), asFloat(kickDrive), bpm);
+    s.kick = dsp::makeKick(kickElement && asFloat(kickOn) >= 0.5f, asInt(kickTune), asFloat(kickLevel),
+                           asFloat(kickSnap), asFloat(kickSnapTime), asFloat(kickSweep),
+                           asFloat(kickSweepTime), asFloat(kickCurve), asFloat(kickHold), asFloat(kickFade),
+                           asFloat(kickFadeShape), asFloat(kickClick), asFloat(kickClickTone),
+                           asFloat(kickClickLength), asFloat(kickSub), asFloat(kickWarmth),
+                           asFloat(kickDrive), asFloat(kickDuck), asFloat(kickSplit), asFloat(kickGap), bpm);
     s.play.pattern = asEnum<PlayPattern>(playPattern);
     s.play.latch = asFloat(playLatch) >= 0.5f;
     s.play.length = asFloat(playLength);

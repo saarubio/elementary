@@ -42,6 +42,9 @@ struct KickSettings
     // Drive: 0 = clean (the default: Saar's kicks are clean); else a soft clip on the loud start.
     float driveGain = 1.0f, driveMakeUp = 1.0f;
     float outputGain = 0.43f; // peak about 0.75 (-2.5 dB) before Level and the master gain
+    // rc.4, the pair: the bass's lows (below splitHz) dip under each kick, on the kick's own
+    // shape: down while it holds, back up as it fades, gapMs later than the kick ends.
+    float duckDepth = 0.8f, splitHz = 160.0f, gapMs = 10.0f;
 };
 
 // From the parameters (plain units) to the sound. The kick ends within an 8th note at the tempo:
@@ -49,7 +52,8 @@ struct KickSettings
 inline KickSettings makeKick(bool on, int tuneIndex, float levelDb, float snapSemitones, float snapMs,
                              float sweepSemitones, float sweepMs, float curvePercent, float holdMs,
                              float fadeMs, float fadeShape, float clickDb, float clickHz, float clickMs,
-                             float subDb, float warmthPercent, float drivePercent, double bpm) noexcept
+                             float subDb, float warmthPercent, float drivePercent, float duckPercent,
+                             float splitHz, float gapMs, double bpm) noexcept
 {
     KickSettings s;
     s.on = on;
@@ -76,6 +80,9 @@ inline KickSettings makeKick(bool on, int tuneIndex, float levelDb, float snapSe
     s.driveMakeUp = juce::Decibels::decibelsToGain(8.6f * std::pow(drive, 1.6f)); // measured in rc.2
     // The lifted sub sets the peak (the tail): keep it at about 0.75.
     s.outputGain = 0.75f / juce::jmax(1.0f, s.subGain);
+    s.duckDepth = juce::jlimit(0.0f, 1.0f, duckPercent / 100.0f);
+    s.splitHz = juce::jlimit(40.0f, 1000.0f, splitHz);
+    s.gapMs = juce::jlimit(0.0f, 250.0f, gapMs);
     return s;
 }
 
@@ -112,6 +119,12 @@ struct KickBiquad
         const double w = juce::MathConstants<double>::twoPi * hz / rate, c = std::cos(w);
         const double alpha = std::sin(w) / (2.0 * q), a0 = 1.0 + alpha;
         set((1.0 - c) / 2.0 / a0, (1.0 - c) / a0, (1.0 - c) / 2.0 / a0, -2.0 * c / a0, (1.0 - alpha) / a0);
+    }
+    void highPass(double hz, double q, double rate) noexcept
+    {
+        const double w = juce::MathConstants<double>::twoPi * hz / rate, c = std::cos(w);
+        const double alpha = std::sin(w) / (2.0 * q), a0 = 1.0 + alpha;
+        set((1.0 + c) / 2.0 / a0, -(1.0 + c) / a0, (1.0 + c) / 2.0 / a0, -2.0 * c / a0, (1.0 - alpha) / a0);
     }
     void bandPass(double hz, double q, double rate) noexcept // 0 dB at the centre
     {
@@ -275,6 +288,98 @@ private:
     juce::uint32 noiseState = 22222u;
     KickBiquad sub, clickBand, clickTop1, clickTop2;
     HalfBandDecimator decimator;
+};
+
+// rc.4: the bass's lows dip under the kick, on the kick's own shape: at the kick's start (1 ms,
+// so the dip never clicks), held while the kick holds, back as the kick fades, the fade stretched
+// by the Gap. Only below the split: the bass's top (the squelch, the pluck) plays on. No look-
+// ahead is needed: the engine knows each kick's sample. The split is a Linkwitz-Riley crossover
+// (24 dB per octave; the two bands add back up flat, so between kicks the bass sounds as it did,
+// its phase only turned, as any crossover turns it). A first try took the lows out by
+// subtraction (x - dip x low-pass): the low-pass's own phase left most of the lows in (-2.5 dB
+// for a -14 dB dip, measured).
+class KickDucker
+{
+public:
+    void prepare(double newSampleRate) noexcept
+    {
+        sampleRate = newSampleRate;
+        reset();
+    }
+
+    void reset() noexcept
+    {
+        samples = -1;
+        for (auto& channel : bands)
+            for (auto& f : channel)
+                f.reset();
+        splitHz = 0.0f;
+    }
+
+    void trigger() noexcept { samples = 0; }
+
+    // The dip, 0 (none) to 1 (the lows gone), ms after a kick.
+    static float dipAt(const KickSettings& s, float ms) noexcept
+    {
+        const float fade = s.fadeMs + s.gapMs;
+        if (ms >= s.holdMs + fade)
+            return 0.0f;
+        const float attack = juce::jmin(1.0f, ms / 1.0f);
+        const float u = juce::jlimit(0.0f, 1.0f, (ms - s.holdMs) / fade);
+        const float fall = 1.0f - std::pow(u, s.fadeShape);
+        return s.duckDepth * attack * fall * fall;
+    }
+
+    // Duck 0: nothing touched at all.
+    void process(float* left, float* right, int num, const KickSettings& s) noexcept
+    {
+        if (s.duckDepth <= 0.0f)
+        {
+            samples = -1;
+            return;
+        }
+        if (std::abs(s.splitHz - splitHz) > 1.0e-3f)
+        {
+            const bool cold = splitHz <= 0.0f;
+            splitHz = s.splitHz;
+            for (auto& channel : bands)
+            {
+                channel[0].lowPass(splitHz, 0.7071, sampleRate);
+                channel[1].lowPass(splitHz, 0.7071, sampleRate);
+                channel[2].highPass(splitHz, 0.7071, sampleRate);
+                channel[3].highPass(splitHz, 0.7071, sampleRate);
+                if (cold)
+                    for (auto& f : channel)
+                        f.reset();
+            }
+        }
+        float* data[] = {left, right};
+        for (int i = 0; i < num; ++i)
+        {
+            float gain = 1.0f;
+            if (samples >= 0)
+            {
+                gain =
+                    1.0f - dipAt(s, static_cast<float>(static_cast<double>(samples) / sampleRate * 1000.0));
+                if (static_cast<double>(++samples) / sampleRate * 1000.0 >
+                    s.holdMs + s.fadeMs + s.gapMs + 1.0)
+                    samples = -1;
+            }
+            for (size_t c = 0; c < 2; ++c)
+            {
+                auto& f = bands[c];
+                const float x = data[c][i];
+                const float low = f[1].process(f[0].process(x)), high = f[3].process(f[2].process(x));
+                data[c][i] = high + gain * low;
+            }
+        }
+    }
+
+private:
+    double sampleRate = 44100.0;
+    juce::int64 samples = -1; // since the last kick; -1 = no dip under way
+    float splitHz = 0.0f;
+    std::array<std::array<KickBiquad, 4>, 2> bands; // per channel: low-pass x2, high-pass x2
 };
 
 } // namespace elementary::dsp
