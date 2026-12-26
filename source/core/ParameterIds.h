@@ -298,9 +298,21 @@ inline constexpr const char* subFilter = "sub.filter";
 inline constexpr const char* kickOn = "kick.on";
 inline constexpr const char* kickTune = "kick.tune";   // E1..E2: the note its tail lands on
 inline constexpr const char* kickLevel = "kick.level"; // dB
-inline constexpr const char* kickPunch = "kick.punch"; // the Kick Factors, 0..100
-inline constexpr const char* kickBoom = "kick.boom";
-inline constexpr const char* kickLength = "kick.length";
-inline constexpr const char* kickDrive = "kick.drive";
+// rc.3 (rebuilt from Saar's kicks): the pitch (snap and sweep), the amp (hold and fade), the
+// click and the tone.
+inline constexpr const char* kickSnap = "kick.snap";               // semitones above the sweep
+inline constexpr const char* kickSnapTime = "kick.snapTime";       // ms
+inline constexpr const char* kickSweep = "kick.sweep";             // semitones above the note
+inline constexpr const char* kickSweepTime = "kick.sweepTime";     // ms
+inline constexpr const char* kickCurve = "kick.curve";             // % (0 bends early, 100 a straight line)
+inline constexpr const char* kickHold = "kick.hold";               // ms
+inline constexpr const char* kickFade = "kick.fade";               // ms
+inline constexpr const char* kickFadeShape = "kick.fadeShape";     // 0.3..6
+inline constexpr const char* kickClick = "kick.click";             // dB, -60 = off
+inline constexpr const char* kickClickTone = "kick.clickTone";     // Hz
+inline constexpr const char* kickClickLength = "kick.clickLength"; // ms
+inline constexpr const char* kickSub = "kick.sub";                 // dB
+inline constexpr const char* kickWarmth = "kick.warmth";           // %
+inline constexpr const char* kickDrive = "kick.drive";             // %
 
 } // namespace elementary::ids

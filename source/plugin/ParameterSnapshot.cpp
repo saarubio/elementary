@@ -65,9 +65,19 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     kickOn = get(ids::kickOn);
     kickTune = get(ids::kickTune);
     kickLevel = get(ids::kickLevel);
-    kickPunch = get(ids::kickPunch);
-    kickBoom = get(ids::kickBoom);
-    kickLength = get(ids::kickLength);
+    kickSnap = get(ids::kickSnap);
+    kickSnapTime = get(ids::kickSnapTime);
+    kickSweep = get(ids::kickSweep);
+    kickSweepTime = get(ids::kickSweepTime);
+    kickCurve = get(ids::kickCurve);
+    kickHold = get(ids::kickHold);
+    kickFade = get(ids::kickFade);
+    kickFadeShape = get(ids::kickFadeShape);
+    kickClick = get(ids::kickClick);
+    kickClickTone = get(ids::kickClickTone);
+    kickClickLength = get(ids::kickClickLength);
+    kickSub = get(ids::kickSub);
+    kickWarmth = get(ids::kickWarmth);
     kickDrive = get(ids::kickDrive);
     noiseType = get(ids::noiseType);
     noiseLevel = get(ids::noiseLevel);
@@ -324,9 +334,12 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) con
     s.genre = asEnum<Genre>(genre);
     // v1.7: the Kick plays with the basslines only.
     const bool kickElement = s.element == Element::bassline || s.element == Element::acid;
-    s.kick = dsp::makeKick(kickElement && asFloat(kickOn) >= 0.5f, asInt(kickTune), asFloat(kickLevel),
-                           asFloat(kickPunch) / 100.0f, asFloat(kickBoom) / 100.0f,
-                           asFloat(kickLength) / 100.0f, asFloat(kickDrive) / 100.0f, bpm);
+    s.kick =
+        dsp::makeKick(kickElement && asFloat(kickOn) >= 0.5f, asInt(kickTune), asFloat(kickLevel),
+                      asFloat(kickSnap), asFloat(kickSnapTime), asFloat(kickSweep), asFloat(kickSweepTime),
+                      asFloat(kickCurve), asFloat(kickHold), asFloat(kickFade), asFloat(kickFadeShape),
+                      asFloat(kickClick), asFloat(kickClickTone), asFloat(kickClickLength), asFloat(kickSub),
+                      asFloat(kickWarmth), asFloat(kickDrive), bpm);
     s.play.pattern = asEnum<PlayPattern>(playPattern);
     s.play.latch = asFloat(playLatch) >= 0.5f;
     s.play.length = asFloat(playLength);

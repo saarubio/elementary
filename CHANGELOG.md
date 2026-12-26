@@ -2,6 +2,40 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.7.0-rc.3 (the Kick, rebuilt from Saar's kicks)
+
+Saar: rc.2 "still far from the kicks I use today"; the kick sounded like the 909 series. He sent
+23 production kicks (his own k1, k2 and lazer, and a 20-kick psy pack) and Kick 3's starting
+point (screenshots of its pitch and amp envelopes).
+
+- **Measured.** Every kick analysed (pitch over time, level in 14 bands every 2 ms, harmonics,
+  click). Then each was fitted by analysis by synthesis: a model kick adjusted itself until it
+  matched, first in the bands, then in its harmonics and its top end (Saar heard the first fits
+  as "a bit dirty": they were; the second fits are as clean as the originals). What a modern psy
+  kick is, against the rc.2 kick:
+  - its pitch starts about 60 semitones up and lands on the note only after 70-100 ms (rc.2:
+    by about 40 ms);
+  - it holds at full level, then fades: -6 dB at about 80-150 ms (rc.2: 11-18 ms, a 909's
+    decay from the start);
+  - it is clean: no clipping, a breath of 2nd harmonic, a slightly lifted sub;
+  - its click is quiet, 22-35 dB under the body, below 6 kHz.
+  Kick 3's start agrees: a pitch line from the top down to the note over nearly an 8th, an amp
+  that holds, then drops.
+- **The new kick** (dsp/Kick.h): a clean sine with a snap (fast) and a sweep (slow) in pitch; the
+  sweep's Curve from bending early (your kicks) to a straight line (Kick 3's); an amp that holds,
+  then fades with a shape; Sub (below about 90 Hz) and Warmth (a pure 2nd harmonic); a click
+  layer (level, tone, length) kept under 6 kHz; Drive at 0 (clean) unless you want it. It still
+  ends within an 8th note: Hold and Fade shorten in proportion when they would run past it.
+- **The Kick section**: three rows: Pitch (Tune, Snap, Snap time, Sweep, Sweep time, Curve),
+  Amp and tone (Hold, Fade, Shape, Sub, Warmth), Click and out (Click, Tone, Click time, Drive,
+  Level). The picture draws the pitch and, new, the amp; live, the beat as played, with BASS.
+- **Presets**: Rolling (Saar k1), Deep (Saar k2), Laser (Saar), Tight roll, Prog long, Kick 3
+  start, Goa 909 (the old sound), Driven. The default is Rolling.
+- **How close** (the same measurement, Elementary's own output against the originals): k1
+  2.3 dB, k2 2.0 dB, lazer 2.2 dB on average across the bands (rc.2's presets: 9-17 dB), with
+  fewer harmonics than the originals (3rd harmonic -62 to -70 dB against -49 to -56).
+- The rc.2 Factors Punch, Boom and Length are gone (no backward compatibility before v2.0).
+
 ## v1.7.0-rc.2 (the Kick, part 2: Saar's notes on rc.1)
 
 - **Laser kicks.** Punch now reaches a laser zap: the snap starts up to 84 semitones above the key

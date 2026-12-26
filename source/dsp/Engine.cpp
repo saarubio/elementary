@@ -189,7 +189,7 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
                 const int hit =
                     juce::jlimit(0, length, kicks.positions[static_cast<size_t>(nextKick)] - chunkStart);
                 kick.render(kickBuffer.data() + at, hit - at, settings.kick);
-                kick.trigger();
+                kick.trigger(settings.kick);
                 if (numStarts < static_cast<int>(kickStarts.size()))
                     kickStarts[static_cast<size_t>(numStarts++)] = hit;
                 at = hit;
