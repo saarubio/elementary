@@ -40,6 +40,7 @@ void PluginProcessor::prepareToPlay(double newSampleRate, int)
     engine.prepare(sampleRate);
     patternPlayer.prepare(sampleRate);
     patternMidi.ensureSize(8192);
+    listenedMidi.ensureSize(8192);
 }
 
 void PluginProcessor::releaseResources()
@@ -80,6 +81,23 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         return;
 
     keyboardState.processNextMidiBuffer(midi, 0, numSamples, true);
+
+    // rc.9: the pattern editor is listening: note-ons go to it (note-offs still pass, so a key
+    // held from before ends as usual).
+    if (seqListening.load())
+    {
+        listenedMidi.clear();
+        for (const auto metadata : midi)
+        {
+            const auto message = metadata.getMessage();
+            if (message.isNoteOn())
+                seqKeys.write(1).forEach(
+                    [&](int index) { seqKeyNotes[static_cast<size_t>(index)] = message.getNoteNumber(); });
+            else
+                listenedMidi.addEvent(message, metadata.samplePosition);
+        }
+        midi.swapWith(listenedMidi);
+    }
 
     // On-screen wheels: only changes are sent, so a controller's own wheels keep working.
     if (const float pitch = screenPitch.load(); std::abs(pitch - sentPitch) > 1.0e-4f)
