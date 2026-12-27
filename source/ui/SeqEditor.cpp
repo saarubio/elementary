@@ -328,7 +328,13 @@ bool SeqEditor::keyPressed(const juce::KeyPress& key)
     else if (key.isKeyCode(juce::KeyPress::escapeKey) && onClose)
         onClose();
     else
+    {
+        // rc.12 (Saar, in Cubase: space stopped, but would not start again): any other key gives
+        // the keyboard back to Cubase at once, so the next one goes straight there. Click in the
+        // editor to use the arrows again.
+        giveAwayKeyboardFocus();
         return false;
+    }
     return true;
 }
 
