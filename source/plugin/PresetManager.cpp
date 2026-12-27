@@ -200,6 +200,12 @@ juce::ValueTree PresetManager::initialSound(choices::Element element) const
     addValue(sound, ids::element, static_cast<float>(element));
     const auto* genre = processor.getParameters().getParameter(ids::genre);
     addValue(sound, ids::genre, genre->convertFrom0to1(genre->getValue()));
+    if (element == choices::Element::lead || element == choices::Element::pad)
+    {
+        // rc.7: the FX split and Decay in 16ths are for the bass (on by default); off here.
+        addValue(sound, ids::fxSplit, 0.0f);
+        addValue(sound, ids::envSync, 0.0f);
+    }
     if (element == choices::Element::acid)
     {
         // The 303 recipe: one saw into the Diode 18 filter, mono, no sub; the amp holds while

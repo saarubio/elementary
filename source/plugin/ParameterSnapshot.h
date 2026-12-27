@@ -68,6 +68,7 @@ private:
     Value gateOn, gateSteps, gateRate, gateDepth, gateSwing, gateMix;
     std::array<Value, 64> gateLevels;
     Value delayPingPong, spaceDuck, arpOctaves, lowMono, duckOffset, filterCurve;
+    Value fxSplit, playRoll, envSync;                                                  // v1.7.0-rc.7
     Value chorusMode, vowelPosition, vowelMix, reverbShimmer, lowCut;                  // v1.5
     Value padSweepLength, gateEnvAttack, gateEnvDecay, gateEnvSustain, gateEnvRelease; // rc.2
     std::array<Value, 64> gateTies;

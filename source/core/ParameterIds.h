@@ -317,6 +317,11 @@ inline constexpr const char* kickDrive = "kick.drive";             // %
 // rc.4, the pair: the bass's lows dip under the kick.
 inline constexpr const char* kickDuck = "kick.duck";   // %
 inline constexpr const char* kickSplit = "kick.split"; // Hz: below it the bass dips
-inline constexpr const char* kickGap = "kick.gap";     // ms: the bass's lows back this long after the kick
+inline constexpr const char* kickGap = "kick.gap";
+// rc.7, the tighter bass.
+inline constexpr const char* fxSplit = "fx.split";   // Hz, 0 = off: below it no effects
+inline constexpr const char* playRoll = "play.roll"; // the three 16ths after each beat rise
+inline constexpr const char* envSync = "env.sync";   // decays scale with the tempo (145 BPM = as set)     //
+                                                     // ms: the bass's lows back this long after the kick
 
 } // namespace elementary::ids

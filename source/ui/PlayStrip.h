@@ -44,6 +44,8 @@ private:
     juce::AudioProcessorValueTreeState::ButtonAttachment latchAttachment;
     ToggleSwitch kickSwitch{"Kick"}; // v1.7: the kick's mute, on Bassline and Acid
     juce::AudioProcessorValueTreeState::ButtonAttachment kickAttachment;
+    ToggleSwitch rollSwitch{"Roll"}; // rc.7: the three 16ths after each beat rise
+    juce::AudioProcessorValueTreeState::ButtonAttachment rollAttachment;
     bool kickShown = false;
     std::array<std::unique_ptr<LabelledSlider>, 4> sliders;
 
