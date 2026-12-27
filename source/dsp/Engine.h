@@ -106,6 +106,9 @@ private:
     }
     TranceGate gate;
     Duck duck;
+    Roll roll;         // v1.7.0-rc.7
+    BandSplit fxSplit; // v1.7.0-rc.7
+    std::vector<float> fxLowLeft, fxLowRight, fxTopLeft, fxTopRight;
     KickVoice kick;        // v1.7
     KickDucker kickDucker; // rc.4
     std::vector<float> kickBuffer;

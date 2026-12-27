@@ -184,6 +184,9 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     spaceDuck = get(ids::spaceDuck);
     arpOctaves = get(ids::arpOctaves);
     lowMono = get(ids::lowMono);
+    fxSplit = get(ids::fxSplit);
+    playRoll = get(ids::playRoll);
+    envSync = get(ids::envSync);
     duckOffset = get(ids::duckOffset);
     filterCurve = get(ids::filterEnvCurve);
 }
@@ -332,6 +335,8 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) con
     s.delayPingPong = asFloat(delayPingPong) >= 0.5f;
     s.spaceDuck = asFloat(spaceDuck);
     s.lowMonoHz = asFloat(lowMono);
+    s.fxSplitHz = asFloat(fxSplit) < 1.0f ? 0.0f : asFloat(fxSplit);
+    s.roll = asFloat(playRoll) >= 0.5f && (s.element == Element::bassline || s.element == Element::acid);
 
     s.element = asEnum<Element>(element);
     s.genre = asEnum<Genre>(genre);
@@ -369,6 +374,15 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) con
     s.padSweepBars = sweepLengthBars[static_cast<size_t>(juce::jlimit(0, 3, asInt(padSweepLength)))];
 
     applyFactors(s, bpm, ppq);
+
+    // rc.7, Decay in 16ths: the decays as set are right at 145 BPM and follow the tempo (a 16th
+    // is 103.4 ms there): 0.8 of a 16th stays 0.8 of a 16th at 132 or 148.
+    if (asFloat(envSync) >= 0.5f)
+    {
+        const auto scale = static_cast<float>(145.0 / juce::jlimit(40.0, 300.0, bpm));
+        s.ampDecayMs *= scale;
+        s.filterDecayMs *= scale;
+    }
 }
 
 void ParameterSnapshot::applyFactors(dsp::EngineSettings& s, double bpm, double ppq) const noexcept

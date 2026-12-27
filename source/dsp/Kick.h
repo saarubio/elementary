@@ -382,4 +382,93 @@ private:
     std::array<std::array<KickBiquad, 4>, 2> bands; // per channel: low-pass x2, high-pass x2
 };
 
+// v1.7.0-rc.7, FX split (Saar: "a split-effects knob with frequencies"): the bass's lows go
+// around the drive, distortion, chorus, delay and reverb, clean, and come back after them; only
+// the top is coloured (the research: the modern low octave is clean and dry, the Goa grit lives
+// above it). The same Linkwitz-Riley crossover as the kick's duck: the two bands add back up flat.
+class BandSplit
+{
+public:
+    void prepare(double newSampleRate) noexcept
+    {
+        sampleRate = newSampleRate;
+        reset();
+    }
+
+    void reset() noexcept
+    {
+        for (auto& channel : bands)
+            for (auto& f : channel)
+                f.reset();
+        for (auto& channel : cleanUp)
+            for (auto& f : channel)
+                f.reset();
+        splitHz = 0.0f;
+    }
+
+    // What the effects added to the top, high-passed at the split again: a distortion regenerates
+    // the lows from the top's harmonics (their difference tones; measured: the lows changed by
+    // -12 dB of themselves with the split alone). With no effect the sound is untouched.
+    void keepAboveSplit(float* left, float* right, const float* dryLeft, const float* dryRight,
+                        int num) noexcept
+    {
+        float* tops[] = {left, right};
+        const float* drys[] = {dryLeft, dryRight};
+        for (size_t c = 0; c < 2; ++c)
+        {
+            auto& f = cleanUp[c];
+            for (int i = 0; i < num; ++i)
+            {
+                const float added = tops[c][i] - drys[c][i];
+                tops[c][i] = drys[c][i] + f[1].process(f[0].process(added));
+            }
+        }
+    }
+
+    // Splits left/right in place into the top; the lows go to lowLeft/lowRight.
+    void split(float* left, float* right, float* lowLeft, float* lowRight, int num, float hz) noexcept
+    {
+        if (std::abs(hz - splitHz) > 1.0e-3f)
+        {
+            const bool cold = splitHz <= 0.0f;
+            splitHz = hz;
+            for (auto& channel : bands)
+            {
+                channel[0].lowPass(hz, 0.7071, sampleRate);
+                channel[1].lowPass(hz, 0.7071, sampleRate);
+                channel[2].highPass(hz, 0.7071, sampleRate);
+                channel[3].highPass(hz, 0.7071, sampleRate);
+                if (cold)
+                    for (auto& f : channel)
+                        f.reset();
+            }
+            for (auto& channel : cleanUp)
+                for (auto& f : channel)
+                {
+                    f.highPass(hz, 0.7071, sampleRate);
+                    if (cold)
+                        f.reset();
+                }
+        }
+        float* tops[] = {left, right};
+        float* lows[] = {lowLeft, lowRight};
+        for (size_t c = 0; c < 2; ++c)
+        {
+            auto& f = bands[c];
+            for (int i = 0; i < num; ++i)
+            {
+                const float x = tops[c][i];
+                lows[c][i] = f[1].process(f[0].process(x));
+                tops[c][i] = f[3].process(f[2].process(x));
+            }
+        }
+    }
+
+private:
+    double sampleRate = 44100.0;
+    float splitHz = 0.0f;
+    std::array<std::array<KickBiquad, 4>, 2> bands;
+    std::array<std::array<KickBiquad, 2>, 2> cleanUp; // per channel: high-pass x2, on what the effects add
+};
+
 } // namespace elementary::dsp

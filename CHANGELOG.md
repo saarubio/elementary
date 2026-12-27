@@ -2,6 +2,23 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.7.0-rc.7 (the tighter bass: FX split, Roll, Decay in 16ths)
+
+- **FX split** (Effects, beside Vowel; Saar: "a split-effects knob with frequencies"): below it the
+  bass goes around the drive, distortion, vowel, chorus, delay and reverb, clean, and joins again
+  before the EQ (a Linkwitz-Riley crossover: the bands add back up flat). What the effects add is
+  high-passed at the split again: a distortion regenerates lows from the top's harmonics.
+  Measured with full distortion and delay: the lows change by -27 to -31 dB of themselves (without
+  the split: -0.3 to -3.5 dB, i.e. all of them), the top keeps its effects. On by default at
+  150 Hz for Bassline and Acid; Off (bottom of the knob) sends everything through, as before.
+- **Roll** (a switch beside KICK): the three 16ths after each beat rise, 95 / 108 / 120 (the
+  research's rolling accent), the loudest as it was: measured -2.0 / -0.9 / 0.0 dB. Applied after
+  the effects (before them the drive squashed it back).
+- **Decay in 16ths** ("16THS" on the Amp envelope): the amp and filter decays as set are right at
+  145 BPM and follow the tempo (x1.25 at 116 BPM, measured); the Decay knobs read in 16ths
+  (1.02 16th = 106 ms at 145). On by default for Bassline and Acid.
+- Lead and Pad start with the FX split Off and Decay in ms.
+
 ## v1.7.0-rc.6 (presets with or without the kick)
 
 - **Saving asks** (Bassline and Acid): "Save the kick with this preset?", in a modal over the

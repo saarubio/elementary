@@ -469,6 +469,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.addFloat(ids::kickDuck, "Kick Duck", Range(0.0f, 100.0f, 1.0f), 80.0f, formatPlain);
     b.addFloat(ids::kickSplit, "Kick Duck Split", skewedRange(60.0f, 400.0f, 160.0f), 160.0f, formatHertz);
     b.addFloat(ids::kickGap, "Kick Gap", Range(0.0f, 200.0f, 1.0f), 10.0f, formatMilliseconds);
+    // rc.7, the tighter bass (Saar: a split-effects knob, Roll as a toggle, decay in 16ths).
+    b.addFloat(ids::fxSplit, "FX Split", skewedRange(0.0f, 400.0f, 120.0f), 150.0f,
+               [](float hz, int) { return hz < 1.0f ? juce::String("Off") : formatHertz(hz, 0); });
+    b.addBool(ids::playRoll, "Roll", false);
+    b.addBool(ids::envSync, "Decay in 16ths", true);
 
     return b.take();
 }

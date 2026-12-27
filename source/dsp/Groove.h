@@ -156,6 +156,47 @@ private:
 };
 
 // A tempo-synced dip on every beat, like sidechaining to the kick.
+// v1.7.0-rc.7, Roll (Saar: "roll accent with toggle"): the three bass 16ths after each beat rise,
+// 95 / 108 / 120 (the research's rolling accent), scaled so the loudest is as it was: the first
+// note after the kick is about 2 dB down, the second 0.9 dB. The beat's own 16th (the kick's) is
+// left as it is. A gain over the song grid with 2 ms ramps, so it never clicks.
+class Roll
+{
+public:
+    void prepare(double newSampleRate) noexcept
+    {
+        smoothing = static_cast<float>(1.0 - std::exp(-1.0 / (0.002 * newSampleRate)));
+        gain = 1.0f;
+    }
+
+    void reset() noexcept { gain = 1.0f; }
+
+    void process(float* left, float* right, int length, double ppqStart, double ppqPerSample,
+                 bool on) noexcept
+    {
+        if (!on && std::abs(gain - 1.0f) < 1.0e-5f)
+            return;
+        static constexpr float levels[] = {1.0f, 95.0f / 120.0f, 108.0f / 120.0f, 1.0f};
+        for (int i = 0; i < length; ++i)
+        {
+            float target = 1.0f;
+            if (on)
+            {
+                const double sixteenths = (ppqStart + i * ppqPerSample) * 4.0;
+                const auto slot = static_cast<int>(sixteenths - 4.0 * std::floor(sixteenths / 4.0));
+                target = levels[juce::jlimit(0, 3, slot)];
+            }
+            gain += (target - gain) * smoothing;
+            left[i] *= gain;
+            right[i] *= gain;
+        }
+    }
+
+private:
+    float smoothing = 0.01f;
+    float gain = 1.0f;
+};
+
 class Duck
 {
 public:

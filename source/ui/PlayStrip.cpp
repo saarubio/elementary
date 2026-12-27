@@ -44,6 +44,7 @@ PlayStrip::PlayStrip(juce::AudioProcessorValueTreeState& parameters, const patte
     , octavesParameter(*parameters.getParameter(ids::arpOctaves))
     , latchAttachment(parameters, ids::playLatch, latch)
     , kickAttachment(parameters, ids::kickOn, kickSwitch)
+    , rollAttachment(parameters, ids::playRoll, rollSwitch)
 {
     neverTakeFocus(*this);
 
@@ -62,6 +63,9 @@ PlayStrip::PlayStrip(juce::AudioProcessorValueTreeState& parameters, const patte
     addAndMakeVisible(latch);
     kickSwitch.setTooltip("The kick: on every beat while a pattern plays");
     addChildComponent(kickSwitch);
+    rollSwitch.setTooltip(
+        "Roll: the three bass notes after each beat rise (95 / 108 / 120), the rolling push");
+    addChildComponent(rollSwitch);
 
     const char* sliderIds[] = {ids::playLength, ids::playSwing, ids::duckAmount, ids::duckOffset};
     const char* sliderNames[] = {"Length", "Swing", "Duck", "Nudge"};
@@ -102,6 +106,7 @@ void PlayStrip::refresh(const Frame& frame)
     {
         kickShown = kickNow;
         kickSwitch.setVisible(kickShown);
+        rollSwitch.setVisible(kickShown);
         resized();
     }
 
@@ -288,8 +293,9 @@ void PlayStrip::resized()
     auto groove = grooveBay.reduced(14, 0);
     if (kickShown)
     {
-        kickSwitch.setBounds(groove.removeFromLeft(62).withSizeKeepingCentre(62, 46));
-        groove.removeFromLeft(6);
+        kickSwitch.setBounds(groove.removeFromLeft(50).withSizeKeepingCentre(50, 46));
+        rollSwitch.setBounds(groove.removeFromLeft(50).withSizeKeepingCentre(50, 46));
+        groove.removeFromLeft(4);
     }
     const int each = groove.getWidth() / static_cast<int>(sliders.size());
     for (auto& slider : sliders)

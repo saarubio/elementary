@@ -35,6 +35,12 @@ void Engine::prepare(double newSampleRate)
     ensemble.prepare(sampleRate);
     gate.prepare(sampleRate);
     duck.prepare(sampleRate);
+    roll.prepare(sampleRate);
+    fxSplit.prepare(sampleRate);
+    fxLowLeft.assign(static_cast<size_t>(chunkSize), 0.0f);
+    fxLowRight.assign(static_cast<size_t>(chunkSize), 0.0f);
+    fxTopLeft.assign(static_cast<size_t>(chunkSize), 0.0f);
+    fxTopRight.assign(static_cast<size_t>(chunkSize), 0.0f);
     masterGain.reset(sampleRate, 0.05);
     kick.prepare(sampleRate);
     kickDucker.prepare(sampleRate);
@@ -78,6 +84,8 @@ void Engine::reset() noexcept
     ensemble.reset();
     gate.reset();
     duck.reset();
+    roll.reset();
+    fxSplit.reset();
     kick.reset();
     kickDucker.reset();
 }
@@ -161,6 +169,9 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
         // Gate before the effects, so delay and reverb tails ring through the gaps.
         gate.process(left.data(), right.data(), length, ppqAtChunk, ppqPerSample, now.gate);
         applyEffects(length, transport.bpm, now);
+        // rc.7, Roll: the three 16ths after each beat rise. After the effects, so the drive does not
+        // squash it back (before them, the steps came out -2.0 / +1.4 / +6.9 dB, measured).
+        roll.process(left.data(), right.data(), length, ppqAtChunk, ppqPerSample, now.roll);
         duck.process(left.data(), right.data(), length, ppqAtChunk, ppqPerSample, now.duckAmount,
                      now.duckOffsetMs);
 
@@ -675,6 +686,14 @@ void Engine::applyEffects(int length, double bpm, const EngineSettings& settings
 
     const bool acid = settings.element == choices::Element::acid;
     lowCut.process(l, r, length, settings.lowCutHz); // v1.5: off (0 Hz) unless set
+    // rc.7: below the FX split the lows go around the effects, clean, and join again before the EQ.
+    const bool split = settings.fxSplitHz >= 1.0f;
+    if (split)
+    {
+        fxSplit.split(l, r, fxLowLeft.data(), fxLowRight.data(), length, settings.fxSplitHz);
+        std::copy(l, l + length, fxTopLeft.begin());
+        std::copy(r, r + length, fxTopRight.begin());
+    }
     drive.process(l, r, length, settings.driveType, settings.driveAmount, settings.driveBoost, acid);
     distortion.process(l, r, length, settings.distType, settings.distDrive, settings.distTone,
                        settings.distMix);
@@ -687,6 +706,13 @@ void Engine::applyEffects(int length, double bpm, const EngineSettings& settings
             accentSmoothed += (target - accentSmoothed) * accentCoefficient;
             l[i] *= accentSmoothed;
             r[i] *= accentSmoothed;
+            if (split) // the accent is the note's level: the lows (and the dry top) follow it too
+            {
+                fxLowLeft[k] *= accentSmoothed;
+                fxLowRight[k] *= accentSmoothed;
+                fxTopLeft[k] *= accentSmoothed;
+                fxTopRight[k] *= accentSmoothed;
+            }
         }
     mobile.process(l, r, length, settings.mobileAmount);
     vowel.process(l, r, length, settings.vowelPosition, settings.vowelMix); // v1.5: Mix 0 = off
@@ -709,6 +735,16 @@ void Engine::applyEffects(int length, double bpm, const EngineSettings& settings
     reverb.setShimmer(settings.reverbShimmer);
     const double delaySeconds = settings.delayBeats * 60.0 / juce::jmax(20.0, bpm);
     applySpaceBlend(length, delaySeconds, settings);
+    if (split)
+    {
+        // (the accent is a level, not an effect: it stays on the dry top too)
+        fxSplit.keepAboveSplit(l, r, fxTopLeft.data(), fxTopRight.data(), length);
+        for (int i = 0; i < length; ++i)
+        {
+            l[i] += fxLowLeft[static_cast<size_t>(i)];
+            r[i] += fxLowRight[static_cast<size_t>(i)];
+        }
+    }
     if (settings.eqMode == choices::EqMode::isolator)
         isolator.process(l, r, length, settings.eqLowDb, settings.eqMidDb, settings.eqHighDb);
     else

@@ -145,6 +145,8 @@ struct EngineSettings
     float spaceDuck = 0.3f;
     float mobileAmount = 0.0f;
     float lowMonoHz = 120.0f; // v0.9: everything below is mono; 0 = off
+    float fxSplitHz = 0.0f;   // v1.7.0-rc.7: below it the effects are bypassed; 0 = off
+    bool roll = false;        // v1.7.0-rc.7: the three 16ths after each beat rise (Bassline, Acid)
 
     // Play strip and trance gate
     choices::Element element = choices::Element::bassline;

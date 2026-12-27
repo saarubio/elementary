@@ -141,9 +141,11 @@ std::vector<ColumnSpec> columnTable()
              {shapeSustain, "Sustain"},
              {shapeRelease, "Release"}},
             false,
-            nullptr,
-            nullptr,
-            nullptr,
+            envSync,
+            "16THS",
+            "Decay in 16ths: the amp and filter decays follow the tempo (as set at 145 BPM), so the notes "
+            "stay "
+            "as tight at 132 or 148",
             nullptr,
             0,
             nullptr,
@@ -166,7 +168,8 @@ std::vector<ColumnSpec> columnTable()
           {{"Distort",
             {{distType, "Type", menu}, {distDrive, "Drive"}, {distTone, "Tone"}, {distMix, "Mix"}},
             true}},
-          {{"Vowel", {{vowelPosition, "Vowel"}, {vowelMix, "Mix"}}, true}},
+          {{"Vowel", {{vowelPosition, "Vowel"}, {vowelMix, "Mix"}}, true},
+           {"FX split", {{fxSplit, "Below"}}, true}},
           {{"Chorus",
             {{chorusMode, "Mode", menu}, {chorusRate, "Rate"}, {chorusDepth, "Depth"}, {chorusMix, "Mix"}},
             true}},
@@ -328,6 +331,23 @@ SynthView::SynthView(juce::AudioProcessorValueTreeState& parameters)
                         cell.knob = std::make_unique<Knob>(parameters, cellSpec.id, cellSpec.label);
                     addAndMakeVisible(cell.component());
 
+                    if (juce::String(cellSpec.id) == ids::fxSplit)
+                        cell.knob->setTooltip(
+                            "FX split: below this the bass goes around the drive, distortion, "
+                            "chorus, delay and reverb, clean (about 150 Hz for a modern low "
+                            "end); Off = everything through the effects");
+                    // rc.7: with Decay in 16ths, the decays read as a share of a 16th.
+                    if (juce::String(cellSpec.id) == ids::shapeDecay ||
+                        juce::String(cellSpec.id) == ids::filterEnvDecay)
+                    {
+                        auto* sync = parameters.getRawParameterValue(ids::envSync);
+                        cell.knob->textOverride = [sync](float ms, const Frame&) -> juce::String
+                        {
+                            if (sync->load() < 0.5f)
+                                return {};
+                            return juce::String(ms / (15000.0f / 145.0f), 2) + " 16th";
+                        };
+                    }
                     if (juce::String(cellSpec.id) == ids::spaceDuck)
                         cell.knob->setTooltip(
                             "Dips the delay and reverb while the sound plays; they bloom in the gaps");
