@@ -2,6 +2,14 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.7.0-rc.12 (space in Cubase with the pattern editor open)
+
+- Saar: with the editor open, space stopped Cubase but would not start it again. The editor kept
+  the keyboard: the first space reached Cubase through it, the next did not. Now any key the
+  editor does not use (space, Cubase's shortcuts) gives the keyboard straight back to Cubase.
+  The arrows, Backspace and Delete work from the moment the editor opens and again after a click
+  in it.
+
 ## v1.7.0-rc.11 (PLAY / STOP, MATCH, your own kicks)
 
 - **PLAY / STOP** (play strip, beside SEQ A B C; Saar: "a play after a stop continues what was
