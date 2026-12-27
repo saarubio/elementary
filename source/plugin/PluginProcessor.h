@@ -12,6 +12,7 @@
 
 #include <array>
 #include <atomic>
+#include <bitset>
 
 namespace elementary
 {
@@ -122,6 +123,8 @@ private:
     juce::AbstractFifo seqKeys{64};
     std::array<int, 64> seqKeyNotes{};
     juce::MidiBuffer listenedMidi; // the block's MIDI without the keys the editor took
+    juce::MidiBuffer auditionMidi; // rc.10: those keys, heard (straight to the engine)
+    std::bitset<128> auditioning;  // rc.10: keys heard and still down
     std::atomic<float> screenPitch{0.0f}, screenMod{-1.0f}; // -1: the mod wheel was never touched
     std::atomic<float> pitchWheelShown{0.0f}, modWheelShown{0.0f};
     float sentPitch = 0.0f, sentMod = -1.0f;

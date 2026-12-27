@@ -41,6 +41,7 @@ void PluginProcessor::prepareToPlay(double newSampleRate, int)
     patternPlayer.prepare(sampleRate);
     patternMidi.ensureSize(8192);
     listenedMidi.ensureSize(8192);
+    auditionMidi.ensureSize(2048);
 }
 
 void PluginProcessor::releaseResources()
@@ -83,16 +84,30 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     keyboardState.processNextMidiBuffer(midi, 0, numSamples, true);
 
     // rc.9: the pattern editor is listening: note-ons go to it (note-offs still pass, so a key
-    // held from before ends as usual).
-    if (seqListening.load())
+    // held from before ends as usual). rc.10 (Saar: "it draws well, there is no sound"): the key
+    // is heard too, straight to the engine, around the pattern (so it does not move the pattern's
+    // root), until you let go of it.
+    auditionMidi.clear();
+    const bool listening = seqListening.load();
+    if (listening || auditioning.any())
     {
         listenedMidi.clear();
         for (const auto metadata : midi)
         {
             const auto message = metadata.getMessage();
-            if (message.isNoteOn())
+            const auto note = static_cast<size_t>(message.getNoteNumber());
+            if (listening && message.isNoteOn())
+            {
                 seqKeys.write(1).forEach(
                     [&](int index) { seqKeyNotes[static_cast<size_t>(index)] = message.getNoteNumber(); });
+                auditioning.set(note);
+                auditionMidi.addEvent(message, metadata.samplePosition);
+            }
+            else if (message.isNoteOff() && auditioning.test(note))
+            {
+                auditioning.reset(note);
+                auditionMidi.addEvent(message, metadata.samplePosition);
+            }
             else
                 listenedMidi.addEvent(message, metadata.samplePosition);
         }
@@ -151,6 +166,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     // The play strip turns held keys into its pattern before the engine hears them.
     patternPlayer.process(midi, patternMidi, numSamples, transport, settings);
+    if (!auditionMidi.isEmpty())
+        patternMidi.addEvents(auditionMidi, 0, numSamples, 0);
 #if ELEMENTARY_IS_DEV
     const double renderStart = juce::Time::getMillisecondCounterHiRes();
 #endif

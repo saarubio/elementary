@@ -33,6 +33,13 @@ public:
     // A key played while listening: its note, against the root the pattern plays from (-1: none
     // yet; then the first key is the root).
     void keyPlayed(int note, int playedRoot);
+    // rc.10 (Saar): the arrows move the step the next key writes; Backspace deletes the note before
+    // it (and steps back, as in text), Delete the note on it.
+    void moveCursor(int by);
+    void eraseBeforeCursor();
+    void eraseAtCursor();
+    void takeKeys();                                     // rc.10: while open, the editor has the keys
+    bool keyPressed(const juce::KeyPress& key) override; // anything else goes on (to Cubase)
 
     void paint(juce::Graphics& g) override;
     void resized() override;

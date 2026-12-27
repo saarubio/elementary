@@ -2,6 +2,17 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.7.0-rc.10 (KEYS heard; arrows, Backspace, Delete)
+
+- **KEYS are heard** (Saar: "it draws well, there is no sound"): a key you play while the editor
+  listens sounds as you hold it, straight into the engine, around the pattern, so it does not
+  move the pattern's root. Checked: heard, stops on release, the pattern never sees it.
+- **Arrows, Backspace, Delete** in the pattern editor (Saar): left and right move the blue cursor
+  (round the ends); Backspace erases the note before it and steps back, as in text, so it undoes
+  the last key; Delete erases the note on it. A held step erases its whole note.
+- In Cubase the open editor takes these keys; any other key (space) it passes on to Cubase.
+  Closing the editor gives the keys back as before.
+
 ## v1.7.0-rc.9 (the sequencer: drag a note's length, KEYS)
 
 - **Note length by dragging** (Saar: "control the length of the note by resizing"): drag a

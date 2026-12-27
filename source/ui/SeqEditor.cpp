@@ -310,6 +310,57 @@ void SeqEditor::keyPlayed(int note, int playedRoot)
     changed();
 }
 
+void SeqEditor::takeKeys()
+{
+    setWantsKeyboardFocus(true);
+    setMouseClickGrabsKeyboardFocus(true);
+    grabKeyboardFocus();
+}
+
+bool SeqEditor::keyPressed(const juce::KeyPress& key)
+{
+    if (key.isKeyCode(juce::KeyPress::leftKey) || key.isKeyCode(juce::KeyPress::rightKey))
+        moveCursor(key.isKeyCode(juce::KeyPress::leftKey) ? -1 : 1);
+    else if (key.isKeyCode(juce::KeyPress::backspaceKey))
+        eraseBeforeCursor();
+    else if (key.isKeyCode(juce::KeyPress::deleteKey))
+        eraseAtCursor();
+    else if (key.isKeyCode(juce::KeyPress::escapeKey) && onClose)
+        onClose();
+    else
+        return false;
+    return true;
+}
+
+void SeqEditor::moveCursor(int by)
+{
+    const int count = steps();
+    cursor = ((cursor + by) % count + count) % count;
+    repaint();
+}
+
+void SeqEditor::eraseAtCursor()
+{
+    const int count = steps();
+    cursor = juce::jlimit(0, count - 1, cursor);
+    if (sounding(cursor))
+    {
+        const int start = noteStart(cursor);
+        setNoteEnd(start, start); // the whole note, with its length
+        auto step = bank.step(element, genre, slot, start);
+        step.on = false;
+        step.tie = false;
+        bank.setStep(element, genre, slot, start, step);
+    }
+    changed();
+}
+
+void SeqEditor::eraseBeforeCursor()
+{
+    moveCursor(-1);
+    eraseAtCursor();
+}
+
 void SeqEditor::mouseMove(const juce::MouseEvent& e)
 {
     // The step under the mouse is where the next key goes.
@@ -439,7 +490,7 @@ void SeqEditor::paint(juce::Graphics& g)
         g.fillRect(x - 0.5f, static_cast<float>(grid.getY()), beat ? 1.5f : 1.0f,
                    static_cast<float>(grid.getHeight()));
     }
-    if (isListening()) // rc.9: where the next key goes
+    // rc.9: where the next key goes (rc.10: and what the arrows move, Backspace and Delete erase)
     {
         const auto column = cell(juce::jlimit(0, count - 1, cursor), highest)
                                 .withHeight(static_cast<float>(grid.getHeight()));

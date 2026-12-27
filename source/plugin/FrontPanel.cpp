@@ -100,6 +100,7 @@ FrontPanel::FrontPanel(PluginProcessor& processorToEdit)
         seqEditor.open(slot);
         seqEditor.setVisible(true);
         seqEditor.toFront(false);
+        seqEditor.takeKeys(); // rc.10: the arrows, Backspace and Delete
     };
     seqEditor.onClose = [this] { seqEditor.setVisible(false); };
     seqEditor.onEdited = [this] { processor.patternsEdited(); };
@@ -184,9 +185,13 @@ void FrontPanel::leaveKeysToHost()
     if (--focusCheckCountdown > 0)
         return;
     focusCheckCountdown = 15;
+    // rc.10: the open pattern editor takes the keys too (arrows, Backspace, Delete); any other key
+    // it passes on to Cubase.
     std::function<void(juce::Component&)> apply = [&apply](juce::Component& c)
     {
         if (dynamic_cast<juce::TextEditor*>(&c) != nullptr)
+            return;
+        if (auto* editor = dynamic_cast<ui::SeqEditor*>(&c); editor != nullptr && editor->isVisible())
             return;
         ui::neverTakeFocus(c);
         for (auto* child : c.getChildren())
@@ -195,7 +200,7 @@ void FrontPanel::leaveKeysToHost()
     apply(*getTopLevelComponent());
     if (auto* focused = juce::Component::getCurrentlyFocusedComponent();
         focused != nullptr && dynamic_cast<juce::TextEditor*>(focused) == nullptr &&
-        getTopLevelComponent()->isParentOf(focused))
+        !(focused == &seqEditor && seqEditor.isVisible()) && getTopLevelComponent()->isParentOf(focused))
         focused->giveAwayKeyboardFocus();
 }
 
@@ -374,6 +379,25 @@ bool FrontPanel::keyPressed(const juce::KeyPress& key)
     {
         seqEditor.setVisible(false);
         return true;
+    }
+    // rc.10: in the pattern editor, the arrows move the cursor; Backspace and Delete erase.
+    if (seqEditor.isVisible())
+    {
+        if (key.isKeyCode(juce::KeyPress::leftKey) || key.isKeyCode(juce::KeyPress::rightKey))
+        {
+            seqEditor.moveCursor(key.isKeyCode(juce::KeyPress::leftKey) ? -1 : 1);
+            return true;
+        }
+        if (key.isKeyCode(juce::KeyPress::backspaceKey))
+        {
+            seqEditor.eraseBeforeCursor();
+            return true;
+        }
+        if (key.isKeyCode(juce::KeyPress::deleteKey))
+        {
+            seqEditor.eraseAtCursor();
+            return true;
+        }
     }
     if (key == juce::KeyPress::spaceKey &&
         processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone)
