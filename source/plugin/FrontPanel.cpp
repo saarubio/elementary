@@ -227,6 +227,12 @@ void FrontPanel::timerCallback()
     playStrip.refresh(frame);
     if (seqEditor.isVisible())
         seqEditor.refresh(frame);
+    // rc.9: the pattern editor's KEYS: while it is open and on, the keys write steps.
+    const bool listening = seqEditor.isVisible() && seqEditor.isListening();
+    processor.setSeqListening(listening);
+    for (int key = processor.popSeqKey(); key >= 0; key = processor.popSeqKey())
+        if (listening)
+            seqEditor.keyPlayed(key, frame.playedRoot);
     tempoPill.setState(bpm, processor.isTempoFromHost());
     keysPanel.pitch.setValue(processor.getPitchWheel());
     keysPanel.mod.setValue(processor.getModWheel());

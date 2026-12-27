@@ -68,6 +68,16 @@ public:
         return modulatorPhaseNow[static_cast<size_t>(slot)].load();
     }
 
+    // rc.9: while the pattern editor listens, the keys you play (MIDI or on screen) write steps
+    // instead of playing: their note-ons are taken out of the stream and handed to the UI here.
+    void setSeqListening(bool listen) noexcept { seqListening.store(listen); }
+    int popSeqKey() noexcept // the next key played, -1 when none (message thread only)
+    {
+        int note = -1;
+        seqKeys.read(1).forEach([&](int index) { note = seqKeyNotes[static_cast<size_t>(index)]; });
+        return note;
+    }
+
     // The on-screen wheels. Pitch -1..1 (springs back), mod 0..1. Sent to the engine as MIDI.
     void setScreenPitchWheel(float value) noexcept { screenPitch.store(value); }
     void setScreenModWheel(float value) noexcept { screenMod.store(value); }
@@ -108,6 +118,10 @@ private:
     std::atomic<float> filterEnvelopeNow{-1.0f};
     std::array<std::atomic<float>, modulation::numModulators> modulatorNow{}, modulatorPhaseNow{};
     std::atomic<double> currentPpq{0.0};
+    std::atomic<bool> seqListening{false};
+    juce::AbstractFifo seqKeys{64};
+    std::array<int, 64> seqKeyNotes{};
+    juce::MidiBuffer listenedMidi; // the block's MIDI without the keys the editor took
     std::atomic<float> screenPitch{0.0f}, screenMod{-1.0f}; // -1: the mod wheel was never touched
     std::atomic<float> pitchWheelShown{0.0f}, modWheelShown{0.0f};
     float sentPitch = 0.0f, sentMod = -1.0f;

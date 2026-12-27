@@ -13,8 +13,12 @@ namespace elementary::ui
 // hold): click a cell to put the step's note there, click the lit cell again for a rest,
 // drag across to draw. ACC and SLIDE under each step. Each genre keeps its own A, B and C;
 // RESET brings back the factory pattern. Choosing A, B or C here also plays that pattern.
-// rc.8: 1/16 or 1/32 in the header (16 or 32 steps), and a TIE lane: a tied step's note holds on
-// through the steps after it that play nothing (drawn as one long block).
+// rc.8: 1/16 or 1/32 in the header (16 or 32 steps). rc.9 (Saar: "control the length of the note
+// by resizing"): drag a note's right edge to make it longer or shorter, a step at a time (the
+// grid's 16ths or 32nds); it is stored as ties, and a note it is pulled over is replaced.
+// rc.9, KEYS (Saar: listen to the MIDI keys; set the step you are on, and continue): while it is
+// on, a key you play writes its note on the step under the mouse (or the one you clicked), and the
+// next key goes on the next step. The keys do not play the synth meanwhile.
 class SeqEditor final : public juce::Component
 {
 public:
@@ -25,12 +29,17 @@ public:
 
     void open(int slot);
     void refresh(const Frame& frame);
+    bool isListening() const { return keysButton.getToggleState(); }
+    // A key played while listening: its note, against the root the pattern plays from (-1: none
+    // yet; then the first key is the root).
+    void keyPlayed(int note, int playedRoot);
 
     void paint(juce::Graphics& g) override;
     void resized() override;
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;
+    void mouseMove(const juce::MouseEvent& e) override;
 
     static constexpr int lowest = -12, highest = 12;
 
@@ -40,8 +49,7 @@ private:
         none,
         notes,
         accent,
-        slide,
-        tie
+        slide
     };
 
     struct Hit
@@ -56,13 +64,20 @@ private:
     void selectSlot(int newSlot);
     void changed();
     int steps() const { return bank.length(element, genre, slot); }
-    bool sounding(int step) const; // a note plays or is held by a tie on this step
+    bool sounding(int step) const;               // a note plays or is held by a tie on this step
+    int noteStart(int step) const;               // the step a sounding step's note starts on
+    int noteEnd(int start) const;                // the last step the note starting there holds
+    int edgeAt(juce::Point<int> position) const; // the note whose right edge is here, or -1
+    void setNoteEnd(int start, int end);
 
     juce::RangedAudioParameter& pattern;
     patterns::PatternBank& bank;
     std::array<juce::TextButton, 3> slotButtons;
     juce::TextButton resetButton{"RESET"}, closeButton{"CLOSE"};
     std::array<juce::TextButton, 2> resolutionButtons; // rc.8: 1/16, 1/32
+    juce::TextButton keysButton{"KEYS"};               // rc.9
+    int cursor = 0;                                    // rc.9: the step the next key writes
+    int keysRoot = -1;                                 // rc.9: the root when no pattern has played
 
     int slot = 0;
     int genre = 0;
@@ -70,7 +85,8 @@ private:
     int playStep = -1;
     bool painting = false;      // a drag that draws notes
     bool paintingRests = false; // the first click made a rest: the drag erases
-    juce::Rectangle<int> header, grid, labels, accentLane, slideLane, tieLane, numbers;
+    int resizing = -1;          // rc.9: the note whose length a drag sets, -1 = none
+    juce::Rectangle<int> header, grid, labels, accentLane, slideLane, numbers;
 };
 
 } // namespace elementary::ui

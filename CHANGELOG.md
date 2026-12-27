@@ -2,6 +2,23 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.7.0-rc.9 (the sequencer: drag a note's length, KEYS)
+
+- **Note length by dragging** (Saar: "control the length of the note by resizing"): drag a
+  note's right edge (a small grip; the cursor turns to resize) to make it longer or shorter, one
+  step at a time: a 16th at 1/16, a 32nd at 1/32. Pulled over another note, it replaces it. The
+  TIE lane is gone (lengths are still stored as ties, so rc.8 patterns load as they were).
+  Erasing a note takes its length with it; a new note is one step long.
+- **KEYS** (in the editor's header, on by default; Saar: listen to the keys, and continue): play
+  a key and its note is written on the step under the mouse (or the one you clicked, outlined in
+  blue); the next key goes on the next step, round to step 1 after the last. The note is the key
+  against the root the pattern plays from (folded into the editor's two octaves); accent and
+  slide on that step stay. While KEYS is on and the editor is open, the keys (MIDI or on screen)
+  do not play the synth; switch it off, or close the editor, to play again.
+- Checked: dragging (find the edge, lengthen, replace, shorten), KEYS (write, continue, wrap,
+  fold), the processor taking the keys while listening and not otherwise; factory patterns still
+  bit for bit as rc.7.
+
 ## v1.7.0-rc.8 (the sequencer: ties and 1/32 steps)
 
 - **Ties** (a TIE lane under ACC and SLIDE in the pattern editor): a tied step's note holds on
