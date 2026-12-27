@@ -13,6 +13,8 @@ namespace elementary::ui
 // hold): click a cell to put the step's note there, click the lit cell again for a rest,
 // drag across to draw. ACC and SLIDE under each step. Each genre keeps its own A, B and C;
 // RESET brings back the factory pattern. Choosing A, B or C here also plays that pattern.
+// rc.8: 1/16 or 1/32 in the header (16 or 32 steps), and a TIE lane: a tied step's note holds on
+// through the steps after it that play nothing (drawn as one long block).
 class SeqEditor final : public juce::Component
 {
 public:
@@ -38,7 +40,8 @@ private:
         none,
         notes,
         accent,
-        slide
+        slide,
+        tie
     };
 
     struct Hit
@@ -52,11 +55,14 @@ private:
     juce::Rectangle<float> toggle(Lane lane, int step) const;
     void selectSlot(int newSlot);
     void changed();
+    int steps() const { return bank.length(element, genre, slot); }
+    bool sounding(int step) const; // a note plays or is held by a tie on this step
 
     juce::RangedAudioParameter& pattern;
     patterns::PatternBank& bank;
     std::array<juce::TextButton, 3> slotButtons;
     juce::TextButton resetButton{"RESET"}, closeButton{"CLOSE"};
+    std::array<juce::TextButton, 2> resolutionButtons; // rc.8: 1/16, 1/32
 
     int slot = 0;
     int genre = 0;
@@ -64,7 +70,7 @@ private:
     int playStep = -1;
     bool painting = false;      // a drag that draws notes
     bool paintingRests = false; // the first click made a rest: the drag erases
-    juce::Rectangle<int> header, grid, labels, accentLane, slideLane, numbers;
+    juce::Rectangle<int> header, grid, labels, accentLane, slideLane, tieLane, numbers;
 };
 
 } // namespace elementary::ui

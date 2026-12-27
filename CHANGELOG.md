@@ -2,6 +2,22 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.7.0-rc.8 (the sequencer: ties and 1/32 steps)
+
+- **Ties** (a TIE lane under ACC and SLIDE in the pattern editor): a tied step's note holds on
+  through the next step with no new attack; tie that one too and it holds on further, to a rest or
+  a step that plays its own note. Drawn as one long block. The Length knob shortens only the last
+  step of a tied note; a slide happens from its end. On the Pad, a tie holds the chord the same way
+  (its "~" still holds to the next chord as before).
+- **1/16 or 1/32** in the editor's header: 16 steps of a 16th, or 32 steps of a 32nd (still one
+  bar). Switching to 1/32 keeps every note's start and length (tied over the second 32nd);
+  switching back keeps the notes on 16ths and drops those between. Swing moves the 32nds with
+  their 16th. The play strip's display shows 32 bars for a 32-step pattern.
+- Saved in the patterns' notation: "_" for a tie, "32:" in front of a 32-step pattern.
+- Checked: every factory pattern (SEQ A/B/C and ARP, all elements, swing, block sizes) plays
+  bit for bit as rc.7; ties, 1/32 timing, swing, conversions both ways and the notation (private
+  harness, ALL OK).
+
 ## v1.7.0-rc.7 (the tighter bass: FX split, Roll, Decay in 16ths)
 
 - **FX split** (Effects, beside Vowel; Saar: "a split-effects knob with frequencies"): below it the

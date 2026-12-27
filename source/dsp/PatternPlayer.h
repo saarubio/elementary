@@ -79,7 +79,7 @@ private:
     void triggerStep(Block& block, std::int64_t index, int sample) noexcept;
     static double lengthAt(const EngineSettings& s, double beats, float velocity) noexcept; // v1.6
     void triggerChord(Block& block, std::int64_t index, int sample, const patterns::SeqStep& step,
-                      int velocity) noexcept;
+                      int velocity, int unit, int length) noexcept;
     void startSounding(Block& block, int note, int velocity, int sample, double offBeats) noexcept;
     void followChord(Block& block, int sample) noexcept;
     void handleNoteOn(Block& block, int note, int velocity, int sample) noexcept;
@@ -91,6 +91,20 @@ private:
     int collectTones(int* tones, int* played, bool impliedChord) const noexcept;
     int rootNote(int& velocity) const noexcept;
     StepGrid grid(const EngineSettings& settings) const noexcept { return {0.25, settings.play.swing}; }
+    // rc.8: the player counts 32nds (lastStep is a 32nd): a 16th's second half starts halfway
+    // through it, as the 16ths' swing puts them. A 16-step pattern plays on the even 32nds.
+    static double fineStart(const StepGrid& g, std::int64_t fine) noexcept
+    {
+        const auto i = StepGrid::floorDiv(fine, 2);
+        const double from = g.startOf(i);
+        return fine - 2 * i == 1 ? from + 0.5 * (g.startOf(i + 1) - from) : from;
+    }
+    static std::int64_t fineIndexAt(const StepGrid& g, double beats) noexcept
+    {
+        const auto i = g.indexAt(beats);
+        const double middle = g.startOf(i) + 0.5 * (g.startOf(i + 1) - g.startOf(i));
+        return 2 * i + (beats >= middle ? 1 : 0);
+    }
     double beatsAt(const Block& block, int sample) const noexcept
     {
         return block.ppqStart + sample * block.ppqPerSample;
