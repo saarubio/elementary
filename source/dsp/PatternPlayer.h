@@ -41,6 +41,12 @@ public:
 
     // Any thread: ends a latched pattern at the next block (the standalone app's space bar).
     void requestLatchRelease() noexcept { latchReleaseRequested.store(true); }
+    // rc.11, PLAY / STOP (Saar: "a play after a stop continues what was played before in the same
+    // element"): Stop ends the pattern and every key it plays from; Play starts it again from the
+    // keys it last played from, for the element on now (each element remembers its own).
+    void requestStop() noexcept { stopRequested.store(true); }
+    void requestPlay() noexcept { playRequested.store(true); }
+    bool isRunning() const noexcept { return running; }
 
     // The pattern step that last played (0..15), or -1 when idle. For the UI.
     int currentStep() const noexcept { return running ? lastPlayedStep : -1; }
@@ -137,6 +143,13 @@ private:
     bool lastLatch = false;
     const patterns::PatternBank* bank = nullptr;
     std::atomic<bool> latchReleaseRequested{false};
+    std::atomic<bool> stopRequested{false}, playRequested{false};
+    struct Remembered
+    {
+        std::array<Held, maxHeld> keys{};
+        int count = 0;
+    };
+    std::array<Remembered, 4> remembered{}; // per element: the keys the pattern last played from
 };
 
 } // namespace elementary::dsp

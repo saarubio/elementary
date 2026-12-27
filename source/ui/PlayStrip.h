@@ -10,6 +10,18 @@
 namespace elementary::ui
 {
 
+// rc.11: PLAY / STOP, a triangle or a square.
+class TransportButton final : public juce::Button
+{
+public:
+    TransportButton()
+        : juce::Button("Play")
+    {
+    }
+    bool playing = false;
+    void paintButton(juce::Graphics& g, bool over, bool down) override;
+};
+
 // The play strip under both views, in three bays: SEQ A / B / C with an LCD
 // preview of the pattern; ARP A / B / C / Plain with Latch and the octave range;
 // note Length, Swing and Duck. SEQ and ARP share one Pattern parameter, so only one
@@ -21,6 +33,7 @@ public:
     PlayStrip(juce::AudioProcessorValueTreeState& parameters, const patterns::PatternBank& bank);
 
     std::function<void(int slot)> onEditPattern; // the SEQ display was clicked
+    std::function<void(bool play)> onPlayStop;   // rc.11
 
     void refresh(const Frame& frame);
     juce::String getTooltip() override; // names the pattern under the mouse
@@ -47,6 +60,7 @@ private:
     ToggleSwitch rollSwitch{"Roll"}; // rc.7: the three 16ths after each beat rise
     juce::AudioProcessorValueTreeState::ButtonAttachment rollAttachment;
     bool kickShown = false;
+    TransportButton transport; // rc.11
     std::array<std::unique_ptr<LabelledSlider>, 4> sliders;
 
     choices::PlayPattern current = choices::PlayPattern::off;

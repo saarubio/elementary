@@ -139,6 +139,28 @@ void PatternPlayer::process(const juce::MidiBuffer& in, juce::MidiBuffer& out, i
     }
     lastLatch = settings.play.latch;
 
+    // rc.11: PLAY / STOP.
+    const auto elementIndex = static_cast<size_t>(juce::jlimit(0, 3, static_cast<int>(settings.element)));
+    if (stopRequested.exchange(false))
+    {
+        numHeld = 0;
+        if (running)
+            stop(block, 0);
+    }
+    if (playRequested.exchange(false) && active && numHeld == 0 && remembered[elementIndex].count > 0)
+    {
+        const auto& memory = remembered[elementIndex];
+        for (int i = 0; i < memory.count; ++i)
+        {
+            held[static_cast<size_t>(i)] = memory.keys[static_cast<size_t>(i)];
+            held[static_cast<size_t>(i)].physical = false; // kept, as Latch keeps them
+            held[static_cast<size_t>(i)].order = ++pressCounter;
+        }
+        numHeld = memory.count;
+        running = false;
+        start(block, 0);
+    }
+
     // A jump in time (loop, locate, start or stop): end what sounds and re-lock to the grid.
     if (running && hasHistory &&
         (transport.playing != wasHostPlaying ||
@@ -200,6 +222,15 @@ void PatternPlayer::process(const juce::MidiBuffer& in, juce::MidiBuffer& out, i
         }
     }
     advanceTo(block, numSamples);
+
+    // rc.11: what PLAY comes back to.
+    if (numHeld > 0 && active)
+    {
+        auto& memory = remembered[elementIndex];
+        memory.count = numHeld;
+        for (int i = 0; i < numHeld; ++i)
+            memory.keys[static_cast<size_t>(i)] = held[static_cast<size_t>(i)];
+    }
 
     hasHistory = true;
     expectedPpq = transport.ppqAtStart + numSamples * block.ppqPerSample;

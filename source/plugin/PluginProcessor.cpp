@@ -186,6 +186,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
                 (juce::Time::getMillisecondCounterHiRes() - renderStart) / 1000.0);
 #endif
     playStep.store(patternPlayer.currentStep());
+    patternRunning.store(patternPlayer.isRunning());
     playedRoot.store(patternPlayer.playedRoot());
     gateStep.store(engine.gateStep());
     filterEnvelopeNow.store(engine.filterEnvelopeNow());

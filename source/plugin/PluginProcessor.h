@@ -92,6 +92,10 @@ public:
     patterns::PatternBank& getPatternBank() noexcept { return patternBank; }
     void patternsEdited();
     void releaseLatch() noexcept { patternPlayer.requestLatchRelease(); } // standalone space bar
+    // rc.11: PLAY / STOP.
+    void stopPattern() noexcept { patternPlayer.requestStop(); }
+    void playPattern() noexcept { patternPlayer.requestPlay(); }
+    bool isPatternRunning() const noexcept { return patternRunning.load(); }
 
 #if ELEMENTARY_IS_DEV
     lab::LabTap& getLabTap() noexcept { return labTap; }
@@ -120,6 +124,7 @@ private:
     std::array<std::atomic<float>, modulation::numModulators> modulatorNow{}, modulatorPhaseNow{};
     std::atomic<double> currentPpq{0.0};
     std::atomic<bool> seqListening{false};
+    std::atomic<bool> patternRunning{false}; // rc.11
     juce::AbstractFifo seqKeys{64};
     std::array<int, 64> seqKeyNotes{};
     juce::MidiBuffer listenedMidi; // the block's MIDI without the keys the editor took

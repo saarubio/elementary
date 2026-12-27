@@ -95,6 +95,13 @@ FrontPanel::FrontPanel(PluginProcessor& processorToEdit)
 
     // The SEQ pattern editor opens over the current view and closes back to it.
     addChildComponent(seqEditor);
+    playStrip.onPlayStop = [this](bool play)
+    {
+        if (play)
+            processor.playPattern();
+        else
+            processor.stopPattern();
+    };
     playStrip.onEditPattern = [this](int slot)
     {
         seqEditor.open(slot);
@@ -229,6 +236,7 @@ void FrontPanel::timerCallback()
     frame.bpm = bpm;
     frame.kickScope = &processor.getKickScope();
     frame.playedRoot = processor.getPlayedRoot();
+    frame.patternRunning = processor.isPatternRunning();
     playStrip.refresh(frame);
     if (seqEditor.isVisible())
         seqEditor.refresh(frame);

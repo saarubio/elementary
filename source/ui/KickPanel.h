@@ -29,7 +29,23 @@ public:
 private:
     void renderPicture();
     void applyPreset(int index);
-    int matchingPreset() const;
+    int matchingPreset() const; // rc.11: the menu id of the kick the knobs match (0 = custom)
+    // rc.11, your own kicks (Saar): saved in ~/Music/Elementary/Kicks, one file each, the same
+    // fourteen sound values as the factory kicks (Tune and Level stay yours).
+    struct UserKick
+    {
+        juce::String name;
+        juce::File file;
+        std::array<float, 14> values{};
+    };
+    static juce::File kicksFolder();
+    void loadUserKicks();
+    void rebuildMenu();
+    void applyValues(const float* values);
+    void openNaming();
+    void closeNaming(bool save);
+    void deleteUserKick(int index);
+    void matchToBass(); // rc.11, MATCH
     void paintScope(juce::Graphics& g, juce::Rectangle<float> area) const;
     void paintLive(juce::Graphics& g, juce::Rectangle<float> plot) const;
     void paintHit(juce::Graphics& g, juce::Rectangle<float> plot) const;
@@ -39,7 +55,14 @@ private:
     juce::AudioProcessorValueTreeState::ButtonAttachment onAttachment;
     juce::ComboBox presets;
     juce::TextButton bassButton{"BASS"};
-    juce::TextButton keyButton{"KEY"}; // rc.4: tune the kick to the note the bass plays from
+    juce::TextButton keyButton{"KEY"};     // rc.4: tune the kick to the note the bass plays from
+    juce::TextButton matchButton{"MATCH"}; // rc.11: KEY, and the duck set for this kick
+    std::vector<UserKick> userKicks;
+    juce::TextEditor nameBox;
+    juce::TextButton saveButton{"SAVE"}, cancelButton{"CANCEL"};
+    bool naming = false;
+    int menuFor = -1; // the kick the menu was built for (its Delete item)
+    double bpmNow = 145.0;
     int playedRoot = -1;
     std::unique_ptr<Menu> tune;
     std::vector<std::unique_ptr<Knob>> knobs;

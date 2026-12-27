@@ -2,6 +2,21 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.7.0-rc.11 (PLAY / STOP, MATCH, your own kicks)
+
+- **PLAY / STOP** (play strip, beside SEQ A B C; Saar: "a play after a stop continues what was
+  played before in the same element"): Stop ends the pattern and the keys it plays from; Play
+  starts it again from the keys it last played from. Each element remembers its own (Bassline's
+  key is not Acid's). With Cubase playing it locks to Cubase's grid as always.
+- **MATCH** (Kick section, Bass row): the kick on the bass's note (as KEY), Duck 80, Split
+  160 Hz, and a Gap that holds the bass's lows down to the second bass 16th (none when the kick
+  already lasts that long). Checked: a 100 ms kick at 145 BPM gets a 107 ms Gap.
+- **Your own kicks**: Save kick... in the kick menu keeps the kick's fourteen sound values (Tune
+  and Level stay yours, as with the factory kicks) in ~/Music/Elementary/Kicks, one .elmkick file
+  each; they are listed under "Your kicks" in every project. Delete "name" (asks first) appears
+  when one of yours is showing.
+- The play strip's SEQ bay is a little wider for the button.
+
 ## v1.7.0-rc.10 (KEYS heard; arrows, Backspace, Delete)
 
 - **KEYS are heard** (Saar: "it draws well, there is no sound"): a key you play while the editor
