@@ -63,6 +63,15 @@ PlayStrip::PlayStrip(juce::AudioProcessorValueTreeState& parameters, const patte
     addAndMakeVisible(latch);
     kickSwitch.setTooltip("The kick: on every beat while a pattern plays");
     addChildComponent(kickSwitch);
+    transport.setTooltip(
+        "Play / Stop the pattern. Play after a stop starts it again from the keys it played from "
+        "(each element remembers its own)");
+    transport.onClick = [this]
+    {
+        if (onPlayStop)
+            onPlayStop(!transport.playing);
+    };
+    addAndMakeVisible(transport);
     rollSwitch.setTooltip(
         "Roll: the three bass notes after each beat rise (95 / 108 / 120), the rolling push");
     addChildComponent(rollSwitch);
@@ -101,6 +110,13 @@ void PlayStrip::refresh(const Frame& frame)
     }
     for (auto& slider : sliders)
         slider->refresh();
+    if (transport.playing != frame.patternRunning)
+    {
+        transport.playing = frame.patternRunning;
+        transport.setTooltip(transport.playing ? "Stop the pattern (Play starts it again from the same keys)"
+                                               : "Play the pattern again, from the keys it last played from");
+        transport.repaint();
+    }
     const bool kickNow = element == choices::Element::bassline || element == choices::Element::acid;
     if (kickNow != kickShown)
     {
@@ -267,7 +283,7 @@ void PlayStrip::paint(juce::Graphics& g)
 void PlayStrip::resized()
 {
     auto area = getLocalBounds();
-    seqBay = area.removeFromLeft(area.getWidth() * 26 / 100);
+    seqBay = area.removeFromLeft(area.getWidth() * 27 / 100); // rc.11: room for PLAY / STOP
     area.removeFromLeft(sizes::rule);
     arpBay = area.removeFromLeft(530); // what the switches, Latch and Oct need
     area.removeFromLeft(sizes::rule);
@@ -277,7 +293,9 @@ void PlayStrip::resized()
     auto seq = seqBay.reduced(24, 0);
     seq.removeFromLeft(48);
     seqSwitches = seq.removeFromLeft(groupWidth);
-    seq.removeFromLeft(18);
+    seq.removeFromLeft(8);
+    transport.setBounds(seq.removeFromLeft(40).withSizeKeepingCentre(40, switchHeight));
+    seq.removeFromLeft(8);
     previewArea = seq.withSizeKeepingCentre(seq.getWidth(), 46);
 
     auto arp = arpBay.reduced(24, 0);
@@ -304,6 +322,26 @@ void PlayStrip::resized()
     const int each = groove.getWidth() / static_cast<int>(sliders.size());
     for (auto& slider : sliders)
         slider->setBounds(groove.removeFromLeft(each).withSizeKeepingCentre(each - 12, 40));
+}
+
+void TransportButton::paintButton(juce::Graphics& g, bool over, bool down)
+{
+    auto box = getLocalBounds().toFloat().reduced(0.5f);
+    g.setColour(down ? colours::lcdShade : (playing ? colours::ink : colours::paper));
+    g.fillRect(box);
+    g.setColour(colours::ink);
+    g.drawRect(box, static_cast<float>(sizes::rule));
+    const auto icon = box.withSizeKeepingCentre(box.getHeight() * 0.36f, box.getHeight() * 0.36f);
+    g.setColour(playing ? colours::ledOn : colours::ink.withAlpha(over ? 1.0f : 0.85f));
+    if (playing)
+        g.fillRect(icon); // stop
+    else
+    {
+        juce::Path triangle;
+        triangle.addTriangle(icon.getX(), icon.getY(), icon.getX(), icon.getBottom(), icon.getRight() + 2.0f,
+                             icon.getCentreY());
+        g.fillPath(triangle);
+    }
 }
 
 void PlayStrip::mouseUp(const juce::MouseEvent& e)

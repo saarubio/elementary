@@ -10,6 +10,7 @@ constexpr int padding = 22;
 constexpr int headerHeight = 50;
 constexpr double pictureRate = 24000.0; // enough for a picture of one beat
 constexpr const char* showBassProperty = "ui.kickShowBass";
+constexpr int firstUserId = 100, saveId = 900, firstDeleteId = 1000; // rc.11: the kick menu's ids
 
 bool same(const dsp::KickSettings& a, const dsp::KickSettings& b)
 {
@@ -75,17 +76,56 @@ KickPanel::KickPanel(juce::AudioProcessorValueTreeState& parametersToUse)
         "in Cubase, else mixed into output 1)");
     addAndMakeVisible(onButton);
 
-    for (size_t i = 0; i < std::size(kickPresets); ++i)
-        presets.addItem(kickPresets[i].name, static_cast<int>(i) + 1);
+    loadUserKicks();
+    rebuildMenu();
     presets.setTextWhenNothingSelected("Custom");
-    presets.setTooltip(
-        "Factory kicks: your own three fitted, Kick 3's starting point and more (Tune and Level stay)");
+    presets.setTooltip("Kicks: the factory ones (your three fitted, Kick 3's start and more), then yours; "
+                       "Save kick... keeps this one (Tune and Level stay yours)");
     presets.onChange = [this]
     {
-        if (const int id = presets.getSelectedId(); id > 0)
+        const int id = presets.getSelectedId();
+        if (id >= 1 && id <= static_cast<int>(std::size(kickPresets)))
             applyPreset(id - 1);
+        else if (id >= firstUserId && id < firstUserId + static_cast<int>(userKicks.size()))
+            applyValues(userKicks[static_cast<size_t>(id - firstUserId)].values.data());
+        else if (id == saveId)
+            openNaming();
+        else if (id >= firstDeleteId && id < firstDeleteId + static_cast<int>(userKicks.size()))
+            deleteUserKick(id - firstDeleteId);
+        else
+            return;
+        // Back to the kick the knobs now match (an action item never stays selected).
+        juce::Component::SafePointer<KickPanel> safe(this);
+        juce::MessageManager::callAsync(
+            [safe]
+            {
+                if (safe != nullptr)
+                    safe->presets.setSelectedId(safe->matchingPreset(), juce::dontSendNotification);
+            });
     };
     addAndMakeVisible(presets);
+
+    // The name box for Save kick...: over the menu while open.
+    nameBox.setFont(font(13.0f, true));
+    nameBox.setColour(juce::TextEditor::backgroundColourId, colours::paper);
+    nameBox.setColour(juce::TextEditor::textColourId, colours::ink);
+    nameBox.setColour(juce::TextEditor::outlineColourId, colours::ink);
+    nameBox.setColour(juce::TextEditor::focusedOutlineColourId, colours::ink);
+    nameBox.setIndents(8, 5);
+    nameBox.setInputRestrictions(40);
+    nameBox.setTextToShowWhenEmpty("Name this kick, then Return", colours::quiet);
+    nameBox.onReturnKey = [this] { closeNaming(true); };
+    nameBox.onEscapeKey = [this] { closeNaming(false); };
+    addChildComponent(nameBox);
+    saveButton.onClick = [this] { closeNaming(true); };
+    cancelButton.onClick = [this] { closeNaming(false); };
+    addChildComponent(saveButton);
+    addChildComponent(cancelButton);
+
+    matchButton.setTooltip("Match the bass: the kick on the bass's note (as KEY), and the bass's lows ducked "
+                           "under it (Duck 80, Split 160 Hz) until the second bass 16th");
+    matchButton.onClick = [this] { matchToBass(); };
+    addAndMakeVisible(matchButton);
 
     bassButton.setClickingTogglesState(true);
     bassButton.setColour(juce::TextButton::buttonOnColourId, colours::paper);
@@ -173,22 +213,169 @@ void KickPanel::applyPreset(int index)
 
 int KickPanel::matchingPreset() const
 {
-    for (size_t i = 0; i < std::size(kickPresets); ++i)
+    const auto matches = [this](const float* values)
     {
-        bool same = true;
-        for (size_t k = 0; k < std::size(presetIds) && same; ++k)
+        for (size_t k = 0; k < std::size(presetIds); ++k)
         {
             const auto* parameter = parameters.getParameter(presetIds[k]);
             const float now = parameters.getRawParameterValue(presetIds[k])->load();
             // Within the parameter's own rounding (a step of its travel).
             const float travel =
                 parameter->getNormalisableRange().end - parameter->getNormalisableRange().start;
-            same = std::abs(now - kickPresets[i].values[k]) <= 0.002f * travel + 0.05f;
+            if (std::abs(now - values[k]) > 0.002f * travel + 0.05f)
+                return false;
         }
-        if (same)
-            return static_cast<int>(i);
+        return true;
+    };
+    for (size_t i = 0; i < std::size(kickPresets); ++i)
+        if (matches(kickPresets[i].values))
+            return static_cast<int>(i) + 1;
+    for (size_t i = 0; i < userKicks.size(); ++i)
+        if (matches(userKicks[i].values.data()))
+            return firstUserId + static_cast<int>(i);
+    return 0;
+}
+
+juce::File KickPanel::kicksFolder()
+{
+    return juce::File::getSpecialLocation(juce::File::userMusicDirectory)
+        .getChildFile("Elementary")
+        .getChildFile("Kicks");
+}
+
+void KickPanel::loadUserKicks()
+{
+    userKicks.clear();
+    auto files = kicksFolder().findChildFiles(juce::File::findFiles, false, "*.elmkick");
+    files.sort();
+    for (const auto& file : files)
+        if (const auto xml = juce::XmlDocument::parse(file); xml != nullptr && xml->hasTagName("Kick"))
+        {
+            UserKick kick;
+            kick.name = file.getFileNameWithoutExtension();
+            kick.file = file;
+            for (size_t k = 0; k < std::size(presetIds); ++k)
+            {
+                const auto* parameter = parameters.getParameter(presetIds[k]);
+                const auto& range = parameter->getNormalisableRange();
+                // A value the file lacks takes the parameter's default.
+                const float fallback = range.convertFrom0to1(parameter->getDefaultValue());
+                kick.values[k] =
+                    juce::jlimit(range.start, range.end,
+                                 static_cast<float>(xml->getDoubleAttribute(
+                                     juce::String(presetIds[k]).replaceCharacter('.', '_'), fallback)));
+            }
+            userKicks.push_back(kick);
+            if (userKicks.size() >= 400)
+                break;
+        }
+}
+
+void KickPanel::rebuildMenu()
+{
+    presets.clear(juce::dontSendNotification);
+    for (size_t i = 0; i < std::size(kickPresets); ++i)
+        presets.addItem(kickPresets[i].name, static_cast<int>(i) + 1);
+    if (!userKicks.empty())
+    {
+        presets.addSeparator();
+        presets.addSectionHeading("Your kicks");
+        for (size_t i = 0; i < userKicks.size(); ++i)
+            presets.addItem(userKicks[i].name, firstUserId + static_cast<int>(i));
     }
-    return -1;
+    presets.addSeparator();
+    presets.addItem("Save kick...", saveId);
+    const int matched = matchingPreset();
+    if (matched >= firstUserId)
+        presets.addItem("Delete \"" + userKicks[static_cast<size_t>(matched - firstUserId)].name + "\"",
+                        firstDeleteId + matched - firstUserId);
+    presets.setSelectedId(matched, juce::dontSendNotification);
+    menuFor = matched;
+}
+
+void KickPanel::applyValues(const float* values)
+{
+    for (size_t k = 0; k < std::size(presetIds); ++k)
+        setAsGesture(*parameters.getParameter(presetIds[k]), values[k]);
+}
+
+void KickPanel::openNaming()
+{
+    naming = true;
+    presets.setVisible(false);
+    nameBox.setText({}, false);
+    for (auto* c : {static_cast<juce::Component*>(&nameBox), static_cast<juce::Component*>(&saveButton),
+                    static_cast<juce::Component*>(&cancelButton)})
+        c->setVisible(true);
+    nameBox.setWantsKeyboardFocus(true);
+    nameBox.setMouseClickGrabsKeyboardFocus(true);
+    nameBox.grabKeyboardFocus();
+    resized();
+}
+
+void KickPanel::closeNaming(bool save)
+{
+    const auto name = juce::File::createLegalFileName(nameBox.getText().trim());
+    if (save && name.isEmpty())
+        return;
+    if (save)
+    {
+        juce::XmlElement xml("Kick");
+        for (size_t k = 0; k < std::size(presetIds); ++k)
+            xml.setAttribute(juce::String(presetIds[k]).replaceCharacter('.', '_'),
+                             parameters.getRawParameterValue(presetIds[k])->load());
+        kicksFolder().createDirectory();
+        xml.writeTo(kicksFolder().getChildFile(name + ".elmkick"));
+        loadUserKicks();
+    }
+    naming = false;
+    nameBox.giveAwayKeyboardFocus();
+    for (auto* c : {static_cast<juce::Component*>(&nameBox), static_cast<juce::Component*>(&saveButton),
+                    static_cast<juce::Component*>(&cancelButton)})
+        c->setVisible(false);
+    presets.setVisible(true);
+    rebuildMenu();
+}
+
+void KickPanel::deleteUserKick(int index)
+{
+    if (index < 0 || index >= static_cast<int>(userKicks.size()))
+        return;
+    const auto kick = userKicks[static_cast<size_t>(index)];
+    juce::Component::SafePointer<KickPanel> safe(this);
+    juce::AlertWindow::showAsync(juce::MessageBoxOptions()
+                                     .withIconType(juce::MessageBoxIconType::QuestionIcon)
+                                     .withTitle("Delete kick")
+                                     .withMessage("Delete your kick \"" + kick.name + "\"?")
+                                     .withButton("Delete")
+                                     .withButton("Cancel")
+                                     .withAssociatedComponent(this),
+                                 [safe, kick](int result)
+                                 {
+                                     if (safe == nullptr || result != 1)
+                                         return;
+                                     kick.file.deleteFile();
+                                     safe->loadUserKicks();
+                                     safe->rebuildMenu();
+                                 });
+}
+
+void KickPanel::matchToBass()
+{
+    // The kick on the bass's note (as KEY); the bass's lows ducked under it and back by the
+    // second bass 16th: the Gap holds them down past a short kick's end.
+    if (playedRoot >= 0)
+        setAsGesture(*parameters.getParameter(ids::kickTune),
+                     static_cast<float>(((playedRoot - 28) % 12 + 12) % 12));
+    const auto s = dsp::makeKick(true, 0, 0.0f, 0.0f, 1.0f, 0.0f, 10.0f, 0.0f,
+                                 parameters.getRawParameterValue(ids::kickHold)->load(),
+                                 parameters.getRawParameterValue(ids::kickFade)->load(), 1.0f, -60.0f,
+                                 3000.0f, 1.0f, 0.0f, 0.0f, 0.0f, 80.0f, 160.0f, 0.0f, bpmNow);
+    const auto twoSixteenths = static_cast<float>(30000.0 / juce::jlimit(40.0, 300.0, bpmNow));
+    setAsGesture(*parameters.getParameter(ids::kickDuck), 80.0f);
+    setAsGesture(*parameters.getParameter(ids::kickSplit), 160.0f);
+    setAsGesture(*parameters.getParameter(ids::kickGap),
+                 juce::jlimit(0.0f, 200.0f, std::round(twoSixteenths - dsp::KickVoice::endMs(s))));
 }
 
 void KickPanel::refresh(const Frame& frame, bool animate)
@@ -206,9 +393,16 @@ void KickPanel::refresh(const Frame& frame, bool animate)
     }
     for (auto& knob : knobs)
         knob->refresh(frame, animate);
-    const int preset = matchingPreset();
-    if (presets.getSelectedId() != preset + 1)
-        presets.setSelectedId(preset + 1, juce::dontSendNotification);
+    bpmNow = frame.bpm;
+    matchButton.setEnabled(playedRoot >= 0);
+    if (!naming && !presets.isPopupActive())
+    {
+        const int preset = matchingPreset();
+        if (preset != menuFor)
+            rebuildMenu(); // the Delete item follows the kick shown
+        else if (presets.getSelectedId() != preset)
+            presets.setSelectedId(preset, juce::dontSendNotification);
+    }
 
     // The kick as the settings make it, re-drawn when a setting or the tempo changes.
     auto settings = frame.effective.kick;
@@ -486,7 +680,13 @@ void KickPanel::resized()
     auto header = area.removeFromTop(headerHeight);
     onButton.setBounds(header.removeFromLeft(150).withSizeKeepingCentre(150, 30));
     header.removeFromLeft(12);
-    presets.setBounds(header.removeFromLeft(160).withSizeKeepingCentre(160, 28));
+    const auto menuArea = header.removeFromLeft(160);
+    presets.setBounds(menuArea.withSizeKeepingCentre(160, 28));
+    nameBox.setBounds(menuArea.withSizeKeepingCentre(160, 28));
+    header.removeFromLeft(8);
+    saveButton.setBounds(header.removeFromLeft(64).withSizeKeepingCentre(64, 28));
+    header.removeFromLeft(6);
+    cancelButton.setBounds(header.removeFromLeft(76).withSizeKeepingCentre(76, 28));
     area.removeFromBottom(12);
     // Four rows: [label][Tune, KEY or nothing][five knobs].
     auto controls = area.removeFromLeft(500);
@@ -501,7 +701,12 @@ void KickPanel::resized()
         if (row == 0)
             tune->setBounds(first.withTrimmedRight(8));
         if (row == 3)
+        {
             keyButton.setBounds(first.withTrimmedRight(16).withSizeKeepingCentre(first.getWidth() - 16, 28));
+            // MATCH after the duck's three knobs, in the row's two free places
+            auto rest = line.withTrimmedLeft(3 * 64 + 8);
+            matchButton.setBounds(rest.removeFromLeft(112).withSizeKeepingCentre(112, 28));
+        }
         for (int k = 0; k < 5 && next < knobs.size(); ++k)
             knobs[next++]->setBounds(line.removeFromLeft(64));
     }
