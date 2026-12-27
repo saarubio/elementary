@@ -213,9 +213,12 @@ void PlayStrip::paintPreview(juce::Graphics& g, juce::Rectangle<int> area) const
                           : patterns::arpPattern(element, genre, indexOf(current));
     const bool live = current != choices::PlayPattern::off;
     const int index = live ? indexOf(current) : 0;
-    const float slot = inner.getWidth() / patterns::numSteps;
+    // rc.8: a SEQ pattern can have 32 steps.
+    const int count =
+        showArp ? patterns::numSteps : bank.length(static_cast<int>(element), static_cast<int>(genre), index);
+    const float slot = inner.getWidth() / static_cast<float>(count);
 
-    for (int step = 0; step < patterns::numSteps; ++step)
+    for (int step = 0; step < count; ++step)
     {
         bool on = false;
         bool accent = false;
@@ -232,8 +235,9 @@ void PlayStrip::paintPreview(juce::Graphics& g, juce::Rectangle<int> area) const
             accent = s.accent;
         }
 
-        auto bar = juce::Rectangle<float>(inner.getX() + step * slot + 1.5f, inner.getY(), slot - 3.0f,
-                                          inner.getHeight());
+        const float gap = count > patterns::numSteps ? 0.75f : 1.5f;
+        auto bar = juce::Rectangle<float>(inner.getX() + static_cast<float>(step) * slot + gap, inner.getY(),
+                                          slot - 2.0f * gap, inner.getHeight());
         const bool playing = step == playStep;
         g.setColour((playing ? colours::ledOn.darker(0.3f) : colours::lcdInk).withAlpha(live ? 1.0f : 0.3f));
         if (!on)

@@ -50,6 +50,22 @@ SeqEditor::SeqEditor(juce::AudioProcessorValueTreeState& parameters, patterns::P
     };
     addAndMakeVisible(resetButton);
     addAndMakeVisible(closeButton);
+    const char* resolutions[] = {"1/16", "1/32"};
+    for (size_t i = 0; i < resolutionButtons.size(); ++i)
+    {
+        auto& button = resolutionButtons[i];
+        button.setButtonText(resolutions[i]);
+        button.setClickingTogglesState(false);
+        button.setTooltip(i == 0 ? "16 steps of a 16th. From 1/32: the notes on 16ths stay, those between go"
+                                 : "32 steps of a 32nd: notes can start on any 32nd. Your 16ths keep their "
+                                   "start and length (tied over the second 32nd)");
+        button.onClick = [this, i]
+        {
+            bank.setLength(element, genre, slot, i == 0 ? patterns::numSteps : patterns::maxSteps);
+            changed();
+        };
+        addAndMakeVisible(button);
+    }
     neverTakeFocusDeep(*this);
 }
 
@@ -82,6 +98,9 @@ void SeqEditor::refresh(const Frame& frame)
     const bool thisSlotPlays =
         static_cast<int>(frame.effective.play.pattern) == static_cast<int>(choices::PlayPattern::seqA) + slot;
     const int newStep = thisSlotPlays ? frame.playStep : -1;
+    for (size_t i = 0; i < resolutionButtons.size(); ++i)
+        resolutionButtons[i].setToggleState((steps() == patterns::maxSteps) == (i == 1),
+                                            juce::dontSendNotification);
     if (newGenre != genre || newElement != element || newStep != playStep)
     {
         genre = newGenre;
@@ -97,12 +116,13 @@ void SeqEditor::resized()
     header = area.removeFromTop(headerHeight);
     area.removeFromBottom(14);
     numbers = area.removeFromBottom(numberHeight);
+    tieLane = area.removeFromBottom(laneHeight);
     slideLane = area.removeFromBottom(laneHeight);
     accentLane = area.removeFromBottom(laneHeight);
     area.removeFromBottom(6);
     labels = area.removeFromLeft(labelWidth).withTrimmedRight(12); // clear of the LCD's edge
     grid = area;
-    for (auto* lane : {&numbers, &slideLane, &accentLane})
+    for (auto* lane : {&numbers, &tieLane, &slideLane, &accentLane})
         lane->removeFromLeft(labelWidth);
 
     auto top = header;
@@ -116,19 +136,26 @@ void SeqEditor::resized()
     closeButton.setBounds(top.removeFromRight(84).withSizeKeepingCentre(84, 30));
     top.removeFromRight(8);
     resetButton.setBounds(top.removeFromRight(84).withSizeKeepingCentre(84, 30));
+    top.removeFromRight(16);
+    auto resolution = top.removeFromRight(2 * 56).withSizeKeepingCentre(2 * 56, 30);
+    for (auto& button : resolutionButtons)
+    {
+        button.setBounds(resolution.removeFromLeft(56));
+        resolution.translate(-sizes::rule, 0);
+    }
 }
 
 juce::Rectangle<float> SeqEditor::cell(int step, int semitones) const
 {
-    const float width = static_cast<float>(grid.getWidth()) / patterns::numSteps;
+    const float width = static_cast<float>(grid.getWidth()) / static_cast<float>(steps());
     const float height = static_cast<float>(grid.getHeight()) / rows;
     return {grid.getX() + step * width, grid.getY() + (highest - semitones) * height, width, height};
 }
 
 juce::Rectangle<float> SeqEditor::toggle(Lane lane, int step) const
 {
-    const auto& row = lane == Lane::accent ? accentLane : slideLane;
-    const float width = static_cast<float>(row.getWidth()) / patterns::numSteps;
+    const auto& row = lane == Lane::accent ? accentLane : (lane == Lane::slide ? slideLane : tieLane);
+    const float width = static_cast<float>(row.getWidth()) / static_cast<float>(steps());
     return juce::Rectangle<float>(row.getX() + step * width, static_cast<float>(row.getY()), width,
                                   static_cast<float>(row.getHeight()))
         .withSizeKeepingCentre(juce::jmin(width - 8.0f, 18.0f), 16.0f);
@@ -137,10 +164,9 @@ juce::Rectangle<float> SeqEditor::toggle(Lane lane, int step) const
 SeqEditor::Hit SeqEditor::hitAt(juce::Point<int> position) const
 {
     Hit hit;
-    auto stepAt = [](const juce::Rectangle<int>& row, int x) {
-        return juce::jlimit(0, patterns::numSteps - 1,
-                            (x - row.getX()) * patterns::numSteps / row.getWidth());
-    };
+    const int count = steps();
+    auto stepAt = [count](const juce::Rectangle<int>& row, int x)
+    { return juce::jlimit(0, count - 1, (x - row.getX()) * count / row.getWidth()); };
     if (grid.contains(position))
     {
         hit.lane = Lane::notes;
@@ -148,9 +174,10 @@ SeqEditor::Hit SeqEditor::hitAt(juce::Point<int> position) const
         hit.semitones =
             juce::jlimit(lowest, highest, highest - (position.y - grid.getY()) * rows / grid.getHeight());
     }
-    else if (accentLane.contains(position) || slideLane.contains(position))
+    else if (accentLane.contains(position) || slideLane.contains(position) || tieLane.contains(position))
     {
-        hit.lane = accentLane.contains(position) ? Lane::accent : Lane::slide;
+        hit.lane = accentLane.contains(position) ? Lane::accent
+                                                 : (slideLane.contains(position) ? Lane::slide : Lane::tie);
         hit.step = stepAt(accentLane, position.x);
     }
     return hit;
@@ -170,7 +197,11 @@ void SeqEditor::mouseDown(const juce::MouseEvent& e)
         step.on = !paintingRests;
         step.semitones = static_cast<std::int8_t>(hit.semitones);
     }
-    else if (step.on)
+    else if (hit.lane == Lane::tie && sounding(hit.step))
+    {
+        step.tie = !step.tie; // a held step can tie on further too
+    }
+    else if (step.on && hit.lane != Lane::tie)
     {
         if (hit.lane == Lane::accent)
             step.accent = !step.accent;
@@ -179,10 +210,22 @@ void SeqEditor::mouseDown(const juce::MouseEvent& e)
     }
     else
     {
-        return; // a rest has no accent or slide
+        return; // a rest has no accent or slide, and a silent step nothing to tie
     }
     bank.setStep(element, genre, slot, hit.step, step);
     changed();
+}
+
+bool SeqEditor::sounding(int step) const
+{
+    // On, or held: the step before sounds and ties on (the pattern's start never continues one).
+    for (int at = step;; --at)
+    {
+        if (bank.step(element, genre, slot, at).on)
+            return true;
+        if (at == 0 || !bank.step(element, genre, slot, at - 1).tie)
+            return false;
+    }
 }
 
 void SeqEditor::mouseDrag(const juce::MouseEvent& e)
@@ -252,66 +295,104 @@ void SeqEditor::paint(juce::Graphics& g)
                 juce::Justification::centredRight);
         }
     }
-    for (int step = 0; step <= patterns::numSteps; ++step)
+    // Beat lines: every 4 steps at 1/16, every 8 at 1/32 (and the 16ths fainter).
+    const int count = steps();
+    const int perBeat = count / 4;
+    for (int step = 0; step <= count; ++step)
     {
         const float x = cell(step, 0).getX();
-        g.setColour(colours::lcdInk.withAlpha(step % 4 == 0 ? 0.35f : 0.12f));
-        g.fillRect(x - 0.5f, static_cast<float>(grid.getY()), step % 4 == 0 ? 1.5f : 1.0f,
+        const bool beat = step % perBeat == 0;
+        const bool sixteenth = step % (perBeat / 4) == 0;
+        g.setColour(colours::lcdInk.withAlpha(beat ? 0.35f : (sixteenth ? 0.12f : 0.06f)));
+        g.fillRect(x - 0.5f, static_cast<float>(grid.getY()), beat ? 1.5f : 1.0f,
                    static_cast<float>(grid.getHeight()));
     }
-    if (playStep >= 0)
+    if (playStep >= 0 && playStep < count)
     {
         g.setColour(colours::ledOn.withAlpha(0.25f));
         g.fillRect(cell(playStep, highest).withHeight(static_cast<float>(grid.getHeight())));
     }
 
-    // The steps: a note block, its slide into the next, rests as a dash on the root line.
-    for (int step = 0; step < patterns::numSteps; ++step)
+    // The steps: a note block (one long block over the steps its ties hold), its slide into the
+    // next, rests as a dash on the root line.
+    int heldSemitones = 0;
+    bool held = false; // the step before sounds and ties on
+    bool heldSlide = false;
+    for (int step = 0; step < count; ++step)
     {
         const auto s = bank.step(element, genre, slot, step);
-        if (!s.on)
+        // The slide of a tied note, from where it ends into the next step.
+        const auto drawSlide = [&](juce::Rectangle<float> block)
         {
-            g.setColour(colours::lcdInk.withAlpha(0.35f));
-            g.fillRect(
-                cell(step, 0).reduced(cell(step, 0).getWidth() * 0.3f, cell(step, 0).getHeight() * 0.42f));
-            continue;
-        }
-        const auto block =
-            cell(step, juce::jlimit(lowest, highest, static_cast<int>(s.semitones))).reduced(2.0f, 1.0f);
-        g.setColour(s.accent ? colours::lcdInk : colours::lcdInk.withAlpha(0.65f));
-        g.fillRect(block);
-        if (s.slide && step + 1 < patterns::numSteps)
-        {
+            if (step + 1 >= count)
+                return;
             const auto next = bank.step(element, genre, slot, step + 1);
             const float y2 =
                 next.on ? cell(step + 1, juce::jlimit(lowest, highest, static_cast<int>(next.semitones)))
                               .getCentreY()
                         : block.getCentreY();
             g.drawLine(block.getRight(), block.getCentreY(), cell(step + 1, 0).getX() + 4.0f, y2, 2.0f);
+        };
+        if (!s.on && held)
+        {
+            const auto block = cell(step, juce::jlimit(lowest, highest, heldSemitones)).reduced(0.0f, 1.0f);
+            g.setColour(colours::lcdInk.withAlpha(0.45f));
+            g.fillRect(block.withTrimmedRight(2.0f));
+            held = s.tie;
+            if (!held && heldSlide)
+                drawSlide(block.withTrimmedRight(2.0f));
+            continue;
         }
+        if (!s.on)
+        {
+            g.setColour(colours::lcdInk.withAlpha(0.35f));
+            g.fillRect(
+                cell(step, 0).reduced(cell(step, 0).getWidth() * 0.3f, cell(step, 0).getHeight() * 0.42f));
+            held = false;
+            continue;
+        }
+        heldSemitones = s.semitones;
+        heldSlide = s.slide;
+        held = s.tie && step + 1 < count && !bank.step(element, genre, slot, step + 1).on;
+        const auto block = cell(step, juce::jlimit(lowest, highest, static_cast<int>(s.semitones)))
+                               .reduced(2.0f, 1.0f)
+                               .withTrimmedRight(s.tie ? -2.0f : 0.0f);
+        g.setColour(s.accent ? colours::lcdInk : colours::lcdInk.withAlpha(0.65f));
+        g.fillRect(block);
+        if (s.slide && !held)
+            drawSlide(block);
     }
 
-    // ACC and SLIDE lanes, and the step numbers.
+    // ACC, SLIDE and TIE lanes, and the step numbers.
     drawPanelLabel(g, "Acc", accentLane.withX(labels.getX()).withWidth(labels.getWidth()),
                    juce::Justification::centredRight, 9.5f);
     drawPanelLabel(g, "Slide", slideLane.withX(labels.getX()).withWidth(labels.getWidth()),
                    juce::Justification::centredRight, 9.5f);
-    for (int step = 0; step < patterns::numSteps; ++step)
+    drawPanelLabel(g, "Tie", tieLane.withX(labels.getX()).withWidth(labels.getWidth()),
+                   juce::Justification::centredRight, 9.5f);
+    for (int step = 0; step < count; ++step)
     {
         const auto s = bank.step(element, genre, slot, step);
-        for (const auto lane : {Lane::accent, Lane::slide})
+        const bool sounds = sounding(step);
+        for (const auto lane : {Lane::accent, Lane::slide, Lane::tie})
         {
             const auto box = toggle(lane, step);
-            const bool lit = s.on && (lane == Lane::accent ? s.accent : s.slide);
-            g.setColour(lit ? colours::ledOn : (s.on ? colours::paper : colours::panel));
+            const bool usable = lane == Lane::tie ? sounds : s.on;
+            const bool lit =
+                usable && (lane == Lane::accent ? s.accent : (lane == Lane::slide ? s.slide : s.tie));
+            g.setColour(lit ? colours::ledOn : (usable ? colours::paper : colours::panel));
             g.fillRect(box);
-            g.setColour(colours::ink.withAlpha(s.on ? 1.0f : 0.25f));
+            g.setColour(colours::ink.withAlpha(usable ? 1.0f : 0.25f));
             g.drawRect(box, 1.2f);
         }
-        g.setColour(colours::ink.withAlpha(step % 4 == 0 ? 1.0f : 0.5f));
-        g.setFont(font(9.5f, step % 4 == 0));
-        const float width = static_cast<float>(numbers.getWidth()) / patterns::numSteps;
-        g.drawText(juce::String(step + 1),
+        // At 1/32 the numbers count 16ths ("1", then "." for the 32nd between).
+        const bool onSixteenth = count == patterns::numSteps || step % 2 == 0;
+        const int number = count == patterns::numSteps ? step + 1 : step / 2 + 1;
+        const bool beat = step % perBeat == 0;
+        g.setColour(colours::ink.withAlpha(beat ? 1.0f : 0.5f));
+        g.setFont(font(9.5f, beat));
+        const float width = static_cast<float>(numbers.getWidth()) / static_cast<float>(count);
+        g.drawText(onSixteenth ? juce::String(number) : juce::String("."),
                    juce::Rectangle<float>(numbers.getX() + step * width, static_cast<float>(numbers.getY()),
                                           width, static_cast<float>(numbers.getHeight())),
                    juce::Justification::centred);

@@ -149,9 +149,9 @@ void PatternPlayer::process(const juce::MidiBuffer& in, juce::MidiBuffer& out, i
         if (transport.playing)
         {
             anchor = 0.0;
-            const auto index = g.indexAt(transport.ppqAtStart);
+            const auto index = fineIndexAt(g, transport.ppqAtStart);
             // Starting exactly on a step (Cubase start from a bar) plays that step.
-            lastStep = g.startOf(index) >= transport.ppqAtStart - 1.0e-9 ? index - 1 : index;
+            lastStep = fineStart(g, index) >= transport.ppqAtStart - 1.0e-9 ? index - 1 : index;
         }
         else
         {
@@ -230,7 +230,7 @@ void PatternPlayer::advanceTo(Block& block, int endSample) noexcept
                 offSlot = i;
             }
         }
-        const double nextStep = running ? anchor + g.startOf(lastStep + 1) : 0.0;
+        const double nextStep = running ? anchor + fineStart(g, lastStep + 1) : 0.0;
         const bool stepFirst = running && due(nextStep) < endSample && (offSlot < 0 || nextStep < nextOff);
         if (!stepFirst && offSlot < 0)
             break;
@@ -287,14 +287,22 @@ void PatternPlayer::triggerStep(Block& block, std::int64_t index, int sample) no
 {
     const auto& s = *block.settings;
     const auto g = grid(s);
-    const auto step =
-        static_cast<int>(index - StepGrid::floorDiv(index, patterns::numSteps) * patterns::numSteps);
-    const double start = anchor + g.startOf(index);
-    const double stepLength = g.startOf(index + 1) - g.startOf(index);
-    lastPlayedStep = step;
-    // v1.7: the kick on every beat of the pattern (steps 1, 5, 9, 13), whatever the step plays.
-    if (s.kick.on && index - StepGrid::floorDiv(index, 4) * 4 == 0)
+    // index counts 32nds (rc.8). v1.7: the kick on every beat, whatever the step plays.
+    if (s.kick.on && index - StepGrid::floorDiv(index, 8) * 8 == 0)
         kicks.add(sample);
+    const bool seq = isSeq(s.play.pattern);
+    const int slot = seq ? patternIndex(s.play.pattern) : 0;
+    const int length = seq && bank != nullptr
+                           ? bank->length(static_cast<int>(s.element), static_cast<int>(s.genre), slot)
+                           : patterns::numSteps;
+    const int unit = length == patterns::maxSteps ? 1 : 2; // 32nds per step
+    if (index - StepGrid::floorDiv(index, unit) * unit != 0)
+        return;
+    const auto stepCount = StepGrid::floorDiv(index, unit);
+    const auto step = static_cast<int>(stepCount - StepGrid::floorDiv(stepCount, length) * length);
+    const double start = anchor + fineStart(g, index);
+    double stepLength = fineStart(g, index + unit) - fineStart(g, index);
+    lastPlayedStep = step;
 
     int note = -1;
     bool accent = false;
@@ -305,22 +313,37 @@ void PatternPlayer::triggerStep(Block& block, std::int64_t index, int sample) no
         return;
     lastRoot = root;
 
-    if (isSeq(s.play.pattern))
+    double heldBefore = 0.0; // rc.8: the tied steps before the last one, held in full
+    if (seq)
     {
-        const int slot = patternIndex(s.play.pattern);
-        const auto seqStep =
-            bank != nullptr ? bank->step(static_cast<int>(s.element), static_cast<int>(s.genre), slot, step)
-                            : patterns::seqPattern(s.element, s.genre, slot).steps[static_cast<size_t>(step)];
+        const auto stepAt = [&](int at)
+        {
+            return bank != nullptr
+                       ? bank->step(static_cast<int>(s.element), static_cast<int>(s.genre), slot, at)
+                       : patterns::seqPattern(s.element, s.genre, slot)
+                             .steps[static_cast<size_t>(at % patterns::numSteps)];
+        };
+        const auto seqStep = stepAt(step);
         if (!seqStep.on)
-            return;
+            return; // a rest, or a step a tie holds through: nothing new starts
         if (s.element == choices::Element::pad)
         {
-            triggerChord(block, index, sample, seqStep, velocity);
+            triggerChord(block, index, sample, seqStep, velocity, unit, length);
             return;
+        }
+        // A tie holds the note on through the steps after it that play nothing (to the pattern's end).
+        int last = step;
+        for (auto tied = seqStep; tied.tie && last + 1 < length && !stepAt(last + 1).on;)
+            tied = stepAt(++last);
+        if (last > step)
+        {
+            const auto lastIndex = index + static_cast<std::int64_t>(last - step) * unit;
+            heldBefore = fineStart(g, lastIndex) - fineStart(g, index);
+            stepLength = fineStart(g, lastIndex + unit) - fineStart(g, lastIndex);
         }
         note = root + seqStep.semitones;
         accent = seqStep.accent;
-        slide = seqStep.slide && keepsSlide(step, s.play.slideUse);
+        slide = seqStep.slide && keepsSlide(step, s.play.slideUse); // a tied note slides from its end
     }
     else
     {
@@ -354,48 +377,58 @@ void PatternPlayer::triggerStep(Block& block, std::int64_t index, int sample) no
     const auto noteVelocity = velocityFor(velocity, accent, s.element);
     block.out->addEvent(juce::MidiMessage::noteOn(channel, note, noteVelocity), sample);
 
-    const double length = slide ? stepLength * (1.0 + slideOverlap)
-                                : stepLength * lengthAt(s, start, static_cast<float>(noteVelocity) / 127.0f);
-    auto* slot = std::find_if(sounding.begin(), sounding.end(), [](const Sounding& x) { return x.note < 0; });
-    if (slot == sounding.end()) // all busy: end the oldest-ending note now
+    const double noteLength =
+        slide ? stepLength * (1.0 + slideOverlap)
+              : stepLength * lengthAt(s, start, static_cast<float>(noteVelocity) / 127.0f);
+    auto* free = std::find_if(sounding.begin(), sounding.end(), [](const Sounding& x) { return x.note < 0; });
+    if (free == sounding.end()) // all busy: end the oldest-ending note now
     {
-        slot = std::min_element(sounding.begin(), sounding.end(),
+        free = std::min_element(sounding.begin(), sounding.end(),
                                 [](const Sounding& a, const Sounding& b) { return a.offBeats < b.offBeats; });
-        block.out->addEvent(juce::MidiMessage::noteOff(channel, slot->note), sample);
+        block.out->addEvent(juce::MidiMessage::noteOff(channel, free->note), sample);
     }
-    slot->note = note;
-    // Ends just before the next step at 100% so the next note always retriggers.
-    slot->offBeats = start + juce::jmin(length, stepLength * (slide ? 2.0 : 0.995));
+    free->note = note;
+    // Ends just before the next step at 100% so the next note always retriggers. A tied note: the
+    // Length knob shortens only its last step.
+    free->offBeats = start + heldBefore + juce::jmin(noteLength, stepLength * (slide ? 2.0 : 0.995));
 }
 
 // v1.5, Pad: the step plays every held note (moved by the step's semitones). A tie ("~") holds the
 // chord until the next step that plays; otherwise the Length knob sets how long it sounds.
 void PatternPlayer::triggerChord(Block& block, std::int64_t index, int sample, const patterns::SeqStep& step,
-                                 int velocity) noexcept
+                                 int velocity, int unit, int length) noexcept
 {
     const auto& s = *block.settings;
     const auto g = grid(s);
-    const double start = anchor + g.startOf(index);
+    const double start = anchor + fineStart(g, index);
     const auto v = static_cast<int>(velocityFor(velocity, step.accent, s.element));
-    double end = start + (g.startOf(index + 1) - g.startOf(index)) *
-                             lengthAt(s, start, static_cast<float>(v) / 127.0f);
+    const int slot = patternIndex(s.play.pattern);
+    const auto stepCount = StepGrid::floorDiv(index, unit);
+    const auto here = static_cast<int>(stepCount - StepGrid::floorDiv(stepCount, length) * length);
+    const auto stepAt = [&](int at)
+    {
+        at = ((at % length) + length) % length;
+        return bank != nullptr ? bank->step(static_cast<int>(s.element), static_cast<int>(s.genre), slot, at)
+                               : patterns::seqPattern(s.element, s.genre, slot)
+                                     .steps[static_cast<size_t>(at % patterns::numSteps)];
+    };
+    // rc.8: a tie ("_") holds the chord through the steps after it that play nothing; the Length
+    // knob shortens only the last.
+    int last = here;
+    for (auto tied = step; tied.tie && last + 1 < length && !stepAt(last + 1).on;)
+        tied = stepAt(++last);
+    const auto lastIndex = index + static_cast<std::int64_t>(last - here) * unit;
+    double end = anchor + fineStart(g, lastIndex) +
+                 (fineStart(g, lastIndex + unit) - fineStart(g, lastIndex)) *
+                     lengthAt(s, start, static_cast<float>(v) / 127.0f);
     if (step.slide)
     {
         int gap = 1;
-        const int slot = patternIndex(s.play.pattern);
-        for (; gap < patterns::numSteps; ++gap)
-        {
-            const auto at = static_cast<int>(
-                index + gap - StepGrid::floorDiv(index + gap, patterns::numSteps) * patterns::numSteps);
-            const auto next =
-                bank != nullptr
-                    ? bank->step(static_cast<int>(s.element), static_cast<int>(s.genre), slot, at)
-                    : patterns::seqPattern(s.element, s.genre, slot).steps[static_cast<size_t>(at)];
-            if (next.on)
+        for (; gap < length; ++gap)
+            if (stepAt(here + gap).on)
                 break;
-        }
         // Just past the next step, so that step comes first: another tie carries the chord on.
-        end = anchor + g.startOf(index + gap) + 1.0e-6;
+        end = anchor + fineStart(g, index + static_cast<std::int64_t>(gap) * unit) + 1.0e-6;
     }
     // rc.2 (Saar: a re-trigger effect): a tie that follows a tie holds the chord through, as one
     // long note. Before, "Held" struck the chord again each bar, restarting its envelopes.
@@ -551,8 +584,9 @@ void PatternPlayer::start(Block& block, int sample) noexcept
     }
 
     anchor = 0.0;
-    const auto index = g.indexAt(now);
-    const double into = (now - g.startOf(index)) / (g.startOf(index + 1) - g.startOf(index));
+    // (the late-start window is a share of a 16th, as before; a 32nd's share of it)
+    const auto index = fineIndexAt(g, now);
+    const double into = (now - fineStart(g, index)) / (2.0 * (fineStart(g, index + 1) - fineStart(g, index)));
     lastStep = into < lateStartWindow ? index - 1 : index; // a little late still plays this step, now
 }
 

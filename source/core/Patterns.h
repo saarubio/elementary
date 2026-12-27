@@ -18,6 +18,7 @@ namespace elementary::patterns
 {
 
 inline constexpr int numSteps = 16;
+inline constexpr int maxSteps = 32; // v1.7.0-rc.8: a SEQ pattern can be 32 steps of 1/32
 
 struct SeqStep
 {
@@ -25,6 +26,10 @@ struct SeqStep
     std::int8_t semitones = 0;
     bool accent = false;
     bool slide = false;
+    // rc.8: the note sounding on this step holds on through the next step (no new attack there),
+    // unless the next step plays a note of its own. Kept on a rest step too, so a tie can run on
+    // through several steps ("0_ _ ." is a note three... two steps long, then a rest).
+    bool tie = false;
 };
 
 enum class ArpOrder
