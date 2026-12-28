@@ -2,6 +2,13 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.7.0-rc.13 (a saw on the sub)
+
+- **Sub wave: Saw** (Saar), after Sine, Square and Triangle. Locked to Osc 1 like the others,
+  starting at its zero crossing so notes do not click; through the filter or not with the Sub's
+  FILTER switch. Checked: its 2nd harmonic sits 16 dB under the fundamental through Bassline's
+  default filter, where the Sine's is at -51 dB.
+
 ## v1.7.0-rc.12 (space in Cubase with the pattern editor open)
 
 - Saar: with the editor open, space stopped Cubase but would not start it again. The editor kept

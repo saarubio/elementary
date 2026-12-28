@@ -25,9 +25,10 @@ enum class SubWave
 {
     sine,
     square,
-    triangle
+    triangle,
+    saw // v1.7.0-rc.13 (Saar)
 };
-inline const juce::StringArray subWaveNames{"Sine", "Square", "Triangle"};
+inline const juce::StringArray subWaveNames{"Sine", "Square", "Triangle", "Saw"};
 inline const juce::StringArray subOctaveNames{"-1 oct", "-2 oct"};
 
 enum class NoiseType

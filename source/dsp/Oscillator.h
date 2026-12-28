@@ -149,6 +149,8 @@ inline choices::OscWave toOscWave(choices::SubWave wave) noexcept
         return choices::OscWave::square;
     case choices::SubWave::triangle:
         return choices::OscWave::triangle;
+    case choices::SubWave::saw:
+        return choices::OscWave::saw;
     case choices::SubWave::sine:
         break;
     }
