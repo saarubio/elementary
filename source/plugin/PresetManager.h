@@ -41,6 +41,15 @@ public:
     bool step(int direction); // the arrows: next or previous preset, wrapping around
     bool save(bool withKick); // over the loaded preset
     bool saveAs(const juce::String& name, bool withKick);
+
+    // v1.8.0-rc.2, Jam: each element's kept sound into its Jam engine (after a switch, a load).
+    void refreshJam();
+    // Jams (Saar: "save global preset, all elements"): every element's sound, the patterns, the
+    // kick and the jam's mix, in ~/Music/Elementary/Presets/Jams.
+    juce::Array<juce::File> listJams() const { return library.list("Jams"); }
+    juce::String nextJamName() const; // "Jam #1", "Jam #2"...
+    bool saveJam(const juce::String& name);
+    bool loadJam(const juce::File& file);
     bool kickElement() const; // Bassline or Acid: the elements with a kick
     bool currentHasKick() const { return baselineWithKick; }
     bool removeCurrent();

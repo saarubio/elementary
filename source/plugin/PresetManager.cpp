@@ -360,6 +360,69 @@ void PresetManager::switchElement(choices::Element element)
         saved ? state::unwrap(*saved, PluginProcessor::parametersType) : std::optional<juce::ValueTree>();
     setCurrent(parameters ? presetFile : juce::File(),
                parameters ? fingerprintOf(*parameters) : juce::String(), parameters && hasKick(*parameters));
+    refreshJam(); // v1.8.0-rc.2: the element just left plays along as it was left
+}
+
+void PresetManager::refreshJam()
+{
+    const auto memory = processor.getParameters().state.getChildWithName(memoryType);
+    const int front = static_cast<int>(currentElement());
+    for (int e = 0; e < PluginProcessor::numElements; ++e)
+    {
+        if (e == front)
+            continue;
+        const auto kept = memory.getChildWithProperty(elementProperty, e);
+        processor.setJamSound(e, kept.isValid() ? kept : initialSound(static_cast<choices::Element>(e)));
+    }
+}
+
+juce::String PresetManager::nextJamName() const
+{
+    for (int n = 1;; ++n)
+        if (!library.fileFor("Jams", "Jam #" + juce::String(n)).existsAsFile())
+            return "Jam #" + juce::String(n);
+}
+
+bool PresetManager::saveJam(const juce::String& name)
+{
+    if (presets::PresetLibrary::cleanName(name).isEmpty())
+        return false;
+    // The whole project's sound: the element in front, the others kept, the patterns, the kick and
+    // the jam's mix. Not the window (view, scroll) nor the preset link.
+    auto state = processor.getParameters().copyState();
+    for (int i = state.getNumProperties(); --i >= 0;)
+        if (const auto key = state.getPropertyName(i).toString();
+            (key.startsWith("ui.") && !key.startsWith("ui.jam.")) || key.startsWith("preset."))
+            state.removeProperty(state.getPropertyName(i), nullptr);
+    if (auto tempo = state.getChildWithProperty(idProperty, ids::internalTempo); tempo.isValid())
+        state.removeChild(tempo, nullptr);
+    processor.getPatternBank().writeTo(state);
+    return library.save(library.fileFor("Jams", name), state::wrap(state));
+}
+
+bool PresetManager::loadJam(const juce::File& file)
+{
+    const auto saved = presets::PresetLibrary::read(file);
+    if (!saved)
+        return false;
+    const auto loaded = state::unwrap(*saved, PluginProcessor::parametersType);
+    if (!loaded)
+        return false;
+    // Every parameter as a gesture (Cubase hears it); the others' kept sounds, the jam's mix and
+    // the patterns replaced; the window stays as it is.
+    auto& state = processor.getParameters().state;
+    apply(*loaded, true);
+    if (auto memory = state.getChildWithName(memoryType); memory.isValid())
+        state.removeChild(memory, nullptr);
+    if (auto kept = loaded->getChildWithName(memoryType); kept.isValid())
+        state.appendChild(kept.createCopy(), nullptr);
+    for (int i = 0; i < loaded->getNumProperties(); ++i)
+        if (const auto key = loaded->getPropertyName(i); key.toString().startsWith("ui.jam."))
+            state.setProperty(key, loaded->getProperty(key), nullptr);
+    setCurrent({}, {}, false);
+    refreshJam();
+    processor.loadJamState();
+    return true;
 }
 
 void PresetManager::loadInit()

@@ -110,6 +110,29 @@ FrontPanel::FrontPanel(PluginProcessor& processorToEdit)
         seqEditor.takeKeys(); // rc.10: the arrows, Backspace and Delete
     };
     seqEditor.onClose = [this] { seqEditor.setVisible(false); };
+
+    // v1.8.0-rc.2, Jam: its panel opens over the page like the pattern editor.
+    addChildComponent(jamPanel);
+    ui::giveLed(jamButton);
+    jamButton.setTooltip(
+        "Jam: play elements together while Cubase is stopped; the mix, the octaves, your jams");
+    jamButton.onClick = [this]
+    {
+        const bool open = !jamPanel.isVisible();
+        jamPanel.setVisible(open);
+        if (open)
+            jamPanel.toFront(false);
+    };
+    addAndMakeVisible(jamButton);
+    jamPanel.onClose = [this] { jamPanel.setVisible(false); };
+    jamPanel.onOctave = [this](int element, int)
+    {
+        // The keyboard follows the element in front (all of them after a jam is loaded).
+        if (element < 0 || element == static_cast<int>(frame.inputs.element))
+            keyboard.setOctave(ui::JamPanel::octave(processor.getParameters().state,
+                                                    static_cast<int>(frame.inputs.element)));
+        keysPanel.repaint();
+    };
     seqEditor.onEdited = [this] { processor.patternsEdited(); };
 
     keysPanel.pitch.onChange = [this](float value) { processor.setScreenPitchWheel(value); };
@@ -117,6 +140,17 @@ FrontPanel::FrontPanel(PluginProcessor& processorToEdit)
     addAndMakeVisible(keysPanel);
     keyboard.setAvailableRange(36, 84); // C1 to C5
     addAndMakeVisible(keyboard);
+
+    // v1.8.0-rc.2: the keyboard's octave is the element's own.
+    keyboard.onOctaveChanged = [this]
+    {
+        auto state = processor.getParameters().state;
+        ui::JamPanel::setOctave(state, static_cast<int>(frame.inputs.element), keyboard.octave());
+        processor.loadJamState();
+        keysPanel.repaint();
+    };
+    processor.loadJamState();
+    presetManager.refreshJam();
 
     for (auto* child : getChildren())
         if (child != &keyboard)
@@ -283,6 +317,9 @@ void FrontPanel::timerCallback()
     if (static_cast<int>(frame.inputs.element) != shownElement) // a tab, a preset, automation
     {
         shownElement = static_cast<int>(frame.inputs.element);
+        // v1.8.0-rc.2: the keyboard at this element's octave.
+        keyboard.setOctave(ui::JamPanel::octave(processor.getParameters().state, shownElement));
+        keysPanel.repaint();
         // v1.8: the Kick element is its Kick page; Bassline and Acid have the Kick duck row.
         kickPage = frame.inputs.element == choices::Element::kick;
         playStrip.setEnabled(!kickPage);
@@ -294,6 +331,9 @@ void FrontPanel::timerCallback()
         repaint(headerArea);
     }
     presetBar.refresh();
+    if (jamPanel.isVisible())
+        jamPanel.refresh(static_cast<int>(frame.inputs.element), processor.isHostPlaying());
+    jamButton.setToggleState(jamPanel.isVisible() || processor.isJamming(), juce::dontSendNotification);
 }
 
 void FrontPanel::paint(juce::Graphics& g)
@@ -349,6 +389,14 @@ void FrontPanel::paint(juce::Graphics& g)
         drawLed(g,
                 juce::Rectangle<float>(10.0f, 10.0f).withPosition(tab.getRight() - 18.0f, tab.getY() + 8.0f),
                 active, kickTab ? colours::kickDeep : colours::factors[0]);
+        // v1.8.0-rc.2: a tab that jams along shows "JAM" in its corner.
+        if (!active && ui::JamPanel::isOn(processor.getParameters().state, i))
+        {
+            g.setColour(colours::accent);
+            g.setFont(labelFont(8.5f));
+            g.drawText("JAM", tab.withTrimmedRight(8.0f).withTrimmedBottom(5.0f),
+                       juce::Justification::bottomRight);
+        }
         auto text = tab.reduced(12.0f, 7.0f);
         g.setColour(active ? (kickTab ? colours::kick : colours::panel)
                            : colours::ink.withAlpha(available ? 1.0f : 0.45f));
@@ -477,10 +525,13 @@ void FrontPanel::resized()
     preset.removeFromLeft(100);
     if (PluginProcessor::isDevBuild)
         preset.removeFromRight(96); // the "View" label
+    jamButton.setBounds(preset.removeFromRight(96).withSizeKeepingCentre(80, 42));
+    preset.removeFromRight(12);
     presetDisplay = preset.withSizeKeepingCentre(preset.getWidth(), 42);
     presetBar.setBounds(presetDisplay);
 
     seqEditor.setBounds(contentArea);
+    jamPanel.setBounds(contentArea);
     pageScroller.setBounds(contentArea);
 #if ELEMENTARY_IS_DEV
     labView.setBounds(contentArea);

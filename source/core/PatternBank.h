@@ -44,31 +44,40 @@ public:
             word(element, genre, slot, i)
                 .store(i < numSteps ? pack(factory.steps[static_cast<size_t>(i)]) : pack(SeqStep{}));
         fineFlag(element, genre, slot).store(false);
+        twoBarFlag(element, genre, slot).store(false);
         flag(element, genre, slot).store(false);
         ++changes;
     }
 
-    // rc.8: 16 (1/16 steps) or 32 (1/32 steps).
+    // rc.8: steps of 1/16 or 1/32; v1.8.0-rc.2: one bar or two. 16, 32 or 64 steps.
+    bool isFine(int element, int genre, int slot) const noexcept
+    {
+        return fineFlag(element, genre, slot).load();
+    }
+    int bars(int element, int genre, int slot) const noexcept
+    {
+        return twoBarFlag(element, genre, slot).load() ? 2 : 1;
+    }
     int length(int element, int genre, int slot) const noexcept
     {
-        return fineFlag(element, genre, slot).load() ? maxSteps : numSteps;
+        return numSteps * (isFine(element, genre, slot) ? 2 : 1) * bars(element, genre, slot);
     }
 
     // rc.8: switching keeps what plays. 1/16 to 1/32: each step's note starts on the same beat and
     // is tied over the second 32nd, so it still lasts its 16th. 1/32 to 1/16: the notes on 16ths
     // stay (with their ties); a note that starts between two 16ths cannot, and is dropped.
-    void setLength(int element, int genre, int slot, int newLength) noexcept
+    void setFine(int element, int genre, int slot, bool fine) noexcept
     {
-        const bool fine = newLength >= maxSteps;
-        if (fine == fineFlag(element, genre, slot).load())
+        if (fine == isFine(element, genre, slot))
             return;
+        const int count = length(element, genre, slot); // now
         std::array<SeqStep, maxSteps> was{}, now{};
         for (int i = 0; i < maxSteps; ++i)
             was[static_cast<size_t>(i)] = step(element, genre, slot, i);
         if (fine)
         {
             bool sounding = false;
-            for (int i = 0; i < numSteps; ++i)
+            for (int i = 0; i < count; ++i)
             {
                 auto s = was[static_cast<size_t>(i)];
                 sounding = s.on || (sounding && i > 0 && was[static_cast<size_t>(i - 1)].tie);
@@ -83,26 +92,46 @@ public:
         {
             bool sounding = false;
             std::array<bool, maxSteps> sounds{};
-            for (int i = 0; i < maxSteps; ++i)
+            for (int i = 0; i < count; ++i)
             {
                 const auto& s = was[static_cast<size_t>(i)];
                 sounding = s.on || (sounding && i > 0 && was[static_cast<size_t>(i - 1)].tie);
                 sounds[static_cast<size_t>(i)] = sounding;
             }
-            for (int i = 0; i < numSteps; ++i)
+            for (int i = 0; i < count / 2; ++i)
             {
                 auto s = was[static_cast<size_t>(2 * i)];
                 // It ties on to the next 16th if it still sounds on the next 16th's 32nd.
-                const bool nextIsHeld = 2 * i + 2 < maxSteps && !was[static_cast<size_t>(2 * i + 2)].on &&
+                const bool nextIsHeld = 2 * i + 2 < count && !was[static_cast<size_t>(2 * i + 2)].on &&
                                         sounds[static_cast<size_t>(2 * i + 2)];
                 s.tie = sounds[static_cast<size_t>(2 * i)] && nextIsHeld;
                 now[static_cast<size_t>(i)] = s;
             }
         }
-        for (int i = 0; i < maxSteps; ++i)
-            word(element, genre, slot, i).store(pack(now[static_cast<size_t>(i)]));
+        store(element, genre, slot, now);
         fineFlag(element, genre, slot).store(fine);
-        flag(element, genre, slot).store(true);
+        ++changes;
+    }
+
+    // v1.8.0-rc.2 (Saar): one bar or two. To two: the bar plays twice, as it did, ready to change.
+    // To one: the first bar stays.
+    void setBars(int element, int genre, int slot, int newBars) noexcept
+    {
+        const bool two = newBars >= 2;
+        if (two == (bars(element, genre, slot) == 2))
+            return;
+        const int count = length(element, genre, slot); // now
+        std::array<SeqStep, maxSteps> now{};
+        for (int i = 0; i < maxSteps; ++i)
+        {
+            const int from = two ? i % count : i;
+            if (two ? i < 2 * count : i < count / 2)
+                now[static_cast<size_t>(i)] = step(element, genre, slot, from);
+        }
+        if (!two) // the last step of the first bar no longer ties into the second
+            now[static_cast<size_t>(count / 2 - 1)].tie = false;
+        store(element, genre, slot, now);
+        twoBarFlag(element, genre, slot).store(two);
         ++changes;
     }
 
@@ -152,18 +181,26 @@ public:
                 token << "_";
             tokens.add(token);
         }
-        return (count == maxSteps ? juce::String("32: ") : juce::String()) + tokens.joinIntoString(" ");
+        // "32:" 1/32 steps, "2b:" two bars, "2b32:" both.
+        const bool fine = isFine(element, genre, slot), two = bars(element, genre, slot) == 2;
+        const juce::String prefix = juce::String(two ? "2b" : "") + (fine ? "32" : "");
+        return (prefix.isEmpty() ? juce::String() : prefix + ": ") + tokens.joinIntoString(" ");
     }
 
     void fromText(int element, int genre, int slot, const juce::String& text) noexcept
     {
         auto body = text.trim();
-        const bool fine = body.startsWith("32:");
-        if (fine)
+        juce::String prefix;
+        if (body.containsChar(':'))
+        {
+            prefix = body.upToFirstOccurrenceOf(":", false, false).trim();
             body = body.fromFirstOccurrenceOf(":", false, false);
+        }
+        const bool fine = prefix.endsWith("32");
+        const bool two = prefix.startsWith("2b");
         auto tokens = juce::StringArray::fromTokens(body, " ", "");
         tokens.removeEmptyStrings();
-        const int count = fine ? maxSteps : numSteps;
+        const int count = numSteps * (fine ? 2 : 1) * (two ? 2 : 1);
         for (int i = 0; i < maxSteps; ++i)
         {
             SeqStep s;
@@ -183,6 +220,7 @@ public:
             word(element, genre, slot, i).store(pack(s));
         }
         fineFlag(element, genre, slot).store(fine);
+        twoBarFlag(element, genre, slot).store(two);
         flag(element, genre, slot).store(true);
         ++changes;
     }
@@ -251,6 +289,20 @@ private:
         return steps[static_cast<size_t>(slotIndex(element, genre, slot) * maxSteps +
                                          juce::jlimit(0, maxSteps - 1, index))];
     }
+    void store(int element, int genre, int slot, const std::array<SeqStep, maxSteps>& values) noexcept
+    {
+        for (int i = 0; i < maxSteps; ++i)
+            word(element, genre, slot, i).store(pack(values[static_cast<size_t>(i)]));
+        flag(element, genre, slot).store(true);
+    }
+    std::atomic<bool>& twoBarFlag(int element, int genre, int slot) noexcept
+    {
+        return twoBars[static_cast<size_t>(slotIndex(element, genre, slot))];
+    }
+    const std::atomic<bool>& twoBarFlag(int element, int genre, int slot) const noexcept
+    {
+        return twoBars[static_cast<size_t>(slotIndex(element, genre, slot))];
+    }
     std::atomic<bool>& fineFlag(int element, int genre, int slot) noexcept
     {
         return fineSteps[static_cast<size_t>(slotIndex(element, genre, slot))];
@@ -276,7 +328,7 @@ private:
     }
 
     std::array<std::atomic<std::uint32_t>, numElements * numGenres * numSlots * maxSteps> steps{};
-    std::array<std::atomic<bool>, numElements * numGenres * numSlots> edited{}, fineSteps{};
+    std::array<std::atomic<bool>, numElements * numGenres * numSlots> edited{}, fineSteps{}, twoBars{};
     std::atomic<int> changes{0};
 };
 

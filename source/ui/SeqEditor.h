@@ -82,6 +82,7 @@ private:
     std::array<juce::TextButton, 3> slotButtons;
     juce::TextButton resetButton{"RESET"}, closeButton{"CLOSE"};
     std::array<juce::TextButton, 2> resolutionButtons; // rc.8: 1/16, 1/32
+    std::array<juce::TextButton, 2> barButtons;        // v1.8.0-rc.2: 1 bar, 2 bars
     juce::TextButton keysButton{"KEYS"};               // rc.9
     int cursor = 0;                                    // rc.9: the step the next key writes
     int keysRoot = -1;                                 // rc.9: the root when no pattern has played

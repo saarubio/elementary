@@ -33,6 +33,7 @@ set(ELEMENTARY_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/PlayStrip.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/PresetBar.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/SeqEditor.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../source/ui/JamPanel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/SynthView.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/Theme.cpp)
 
