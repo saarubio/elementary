@@ -9,9 +9,8 @@
 // Loading sets each parameter as one user gesture, so Cubase sees (and can record) the
 // change and marks the project as changed. The project remembers which preset it came from;
 // the name is marked when the sound no longer matches the file.
-// v1.7.0-rc.6 (Saar): the kick is saved with a preset or not, his choice when saving. A preset
-// with the kick sets it when loaded; one without (the factory sounds, anything older, one saved
-// without it) leaves the kick as it is. Switching elements and Init leave the kick alone too.
+// v1.7.0-rc.6: a preset with the kick sets it when loaded; one without leaves the kick as it is.
+// v1.8: the kick is an element of its own: a Kick preset holds the kick, the others never do.
 // Message thread only.
 
 namespace elementary
@@ -44,7 +43,6 @@ public:
     bool saveAs(const juce::String& name, bool withKick);
     bool kickElement() const; // Bassline or Acid: the elements with a kick
     bool currentHasKick() const { return baselineWithKick; }
-    bool kickIsOn() const;
     bool removeCurrent();
 
 private:

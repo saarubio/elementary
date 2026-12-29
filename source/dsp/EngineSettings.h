@@ -162,7 +162,9 @@ struct EngineSettings
     float accentSweep = 0.0f;  // v1.2: Acid's accent sweep, chained accents ramp up (0 = off)
     float evolveCutoff = 0.0f; // v1.2: Acid's Evolve on the cutoff and the filter decay (0 = off)
     float evolveDecay = 0.0f;
-    KickSettings kick;         // v1.7 (Bassline and Acid)
+    KickSettings kick;         // v1.7; v1.8: the Kick element (kick.on), its duck fields unused
+    KickSettings dip;          // v1.8, Bassline and Acid: the bass's lows dip on each beat (dip.on)
+    bool kickFromMidi = false; // v1.8, Kick: one kick per note, else one on every beat
     float padSweep = 0.0f;     // v1.5.0-rc.2: Pad's Movement, a looping sweep (0 = off)
     double padSweepBars = 4.0; // its cycle
 };

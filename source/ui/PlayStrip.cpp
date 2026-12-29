@@ -43,7 +43,6 @@ PlayStrip::PlayStrip(juce::AudioProcessorValueTreeState& parameters, const patte
     , bank(patternBank)
     , octavesParameter(*parameters.getParameter(ids::arpOctaves))
     , latchAttachment(parameters, ids::playLatch, latch)
-    , kickAttachment(parameters, ids::kickOn, kickSwitch)
     , rollAttachment(parameters, ids::playRoll, rollSwitch)
 {
     neverTakeFocus(*this);
@@ -61,8 +60,6 @@ PlayStrip::PlayStrip(juce::AudioProcessorValueTreeState& parameters, const patte
     latch.setTooltip(
         "Keep playing after you let go of the keys. The next key you press starts a new pattern");
     addAndMakeVisible(latch);
-    kickSwitch.setTooltip("The kick: on every beat while a pattern plays");
-    addChildComponent(kickSwitch);
     transport.setTooltip(
         "Play / Stop the pattern. Play after a stop starts it again from the keys it played from "
         "(each element remembers its own)");
@@ -121,7 +118,6 @@ void PlayStrip::refresh(const Frame& frame)
     if (kickNow != kickShown)
     {
         kickShown = kickNow;
-        kickSwitch.setVisible(kickShown);
         rollSwitch.setVisible(kickShown);
         resized();
     }
@@ -315,7 +311,6 @@ void PlayStrip::resized()
     auto groove = grooveBay.reduced(14, 0);
     if (kickShown)
     {
-        kickSwitch.setBounds(groove.removeFromLeft(50).withSizeKeepingCentre(50, 46));
         rollSwitch.setBounds(groove.removeFromLeft(50).withSizeKeepingCentre(50, 46));
         groove.removeFromLeft(4);
     }

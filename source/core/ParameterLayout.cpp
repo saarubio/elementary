@@ -437,8 +437,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 
     // ---- v1.7: the Kick ----
     b.setVersion(ids::introducedIn_1_7);
-    b.addBool(ids::kickOn, "Kick", false);                     // rc.2 (Saar): off until you want it
-    b.addChoice(ids::kickTune, "Kick Tune", kickNoteNames, 1); // F1
+    b.addChoice(ids::kickSource, "Kick Source", kickSourceNames, 0); // v1.8
+    b.addChoice(ids::kickTune, "Kick Tune", kickNoteNames, 1);       // F1
     // rc.5 (Saar: "all the way down I can still hear the kick"): down to Off; -12 dB at the centre.
     auto kickLevelRange = skewedRange(-60.0f, 6.0f, -12.0f);
     kickLevelRange.interval = 0.1f;
@@ -466,9 +466,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.addFloat(ids::kickWarmth, "Kick Warmth", Range(0.0f, 100.0f, 1.0f), 5.0f, formatPlain);
     b.addFloat(ids::kickDrive, "Kick Drive", Range(0.0f, 100.0f, 1.0f), 0.0f, formatPlain);
     // rc.4: the bass's lows dip under the kick, on its shape (crossover about 160 Hz: the research).
-    b.addFloat(ids::kickDuck, "Kick Duck", Range(0.0f, 100.0f, 1.0f), 80.0f, formatPlain);
-    b.addFloat(ids::kickSplit, "Kick Duck Split", skewedRange(60.0f, 400.0f, 160.0f), 160.0f, formatHertz);
-    b.addFloat(ids::kickGap, "Kick Gap", Range(0.0f, 200.0f, 1.0f), 10.0f, formatMilliseconds);
+    b.addFloat(ids::kickDuck, "Duck Depth", Range(0.0f, 100.0f, 1.0f), 80.0f, formatPlain);
+    b.addFloat(ids::kickSplit, "Duck Split", skewedRange(60.0f, 400.0f, 160.0f), 160.0f, formatHertz);
+    b.addFloat(ids::kickGap, "Duck Gap", Range(0.0f, 200.0f, 1.0f), 10.0f, formatMilliseconds);
+    b.addFloat(ids::duckLength, "Duck Length", skewedRange(40.0f, 400.0f, 180.0f), 207.0f,
+               formatMilliseconds);
     // rc.7, the tighter bass (Saar: a split-effects knob, Roll as a toggle, decay in 16ths).
     b.addFloat(ids::fxSplit, "FX Split", skewedRange(0.0f, 400.0f, 120.0f), 150.0f,
                [](float hz, int) { return hz < 1.0f ? juce::String("Off") : formatHertz(hz, 0); });

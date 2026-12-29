@@ -8,8 +8,7 @@ namespace
 {
 constexpr int padding = 22;
 constexpr int headerHeight = 50;
-constexpr double pictureRate = 24000.0; // enough for a picture of one beat
-constexpr const char* showBassProperty = "ui.kickShowBass";
+constexpr double pictureRate = 24000.0;                              // enough for a picture of one beat
 constexpr int firstUserId = 100, saveId = 900, firstDeleteId = 1000; // rc.11: the kick menu's ids
 
 bool same(const dsp::KickSettings& a, const dsp::KickSettings& b)
@@ -62,20 +61,9 @@ constexpr KickPreset kickPresets[] = {
 
 KickPanel::KickPanel(juce::AudioProcessorValueTreeState& parametersToUse)
     : parameters(parametersToUse)
-    , onAttachment(parametersToUse, ids::kickOn, onButton)
 {
     neverTakeFocus(*this);
-    onButton.setClickingTogglesState(true);
-    onButton.setColour(juce::TextButton::buttonColourId, colours::paper);
-    onButton.setColour(juce::TextButton::buttonOnColourId, colours::ink);
-    onButton.setColour(juce::TextButton::textColourOffId, colours::ink);
-    onButton.setColour(juce::TextButton::textColourOnId, colours::kick);
-    giveLed(onButton);
-    onButton.setTooltip(
-        "Kick on or off: it plays on every beat while a pattern plays (output 2 when it is on "
-        "in Cubase, else mixed into output 1)");
-    addAndMakeVisible(onButton);
-
+    setOpaque(true); // v1.8: on the Kick element it is the whole page
     loadUserKicks();
     rebuildMenu();
     presets.setTextWhenNothingSelected("Custom");
@@ -122,44 +110,12 @@ KickPanel::KickPanel(juce::AudioProcessorValueTreeState& parametersToUse)
     addChildComponent(saveButton);
     addChildComponent(cancelButton);
 
-    matchButton.setTooltip("Match the bass: the kick on the bass's note (as KEY), and the bass's lows ducked "
-                           "under it (Duck 80, Split 160 Hz) until the second bass 16th");
-    matchButton.onClick = [this] { matchToBass(); };
-    addAndMakeVisible(matchButton);
-
-    bassButton.setClickingTogglesState(true);
-    bassButton.setColour(juce::TextButton::buttonOnColourId, colours::paper);
-    bassButton.setColour(juce::TextButton::textColourOnId, colours::ink);
-    giveLed(bassButton);
-    bassButton.setTooltip("Show the bass with the kick, live; red where the two cancel each other");
-    bassButton.setToggleState(static_cast<bool>(parameters.state.getProperty(showBassProperty, false)),
-                              juce::dontSendNotification);
-    bassButton.onClick = [this]
-    {
-        parameters.state.setProperty(showBassProperty, bassButton.getToggleState(), nullptr);
-        repaint();
-    };
-    addAndMakeVisible(bassButton);
-
     tune = std::make_unique<Menu>(parameters, ids::kickTune, "Tune");
     addAndMakeVisible(*tune);
 
-    // rc.4: KEY tunes the kick to the note the pattern plays from (the held key): the kick and the
-    // bass on the same note, the first thing that keeps the lows from fighting.
-    keyButton.setTooltip("Tune the kick to the note the bass plays from (play a pattern first)");
-    keyButton.setColour(juce::TextButton::buttonOnColourId, colours::paper);
-    keyButton.setColour(juce::TextButton::textColourOnId, colours::ink);
-    giveLed(keyButton); // lit when the kick already sits on the bass's note
-    keyButton.onClick = [this]
-    {
-        if (playedRoot < 0)
-            return;
-        // E1..E2: the kick's tail sits in the bass's lowest octave, whatever octave you hold.
-        const int index = ((playedRoot - 28) % 12 + 12) % 12;
-        auto* parameter = parameters.getParameter(ids::kickTune);
-        setAsGesture(*parameter, static_cast<float>(index));
-    };
-    addAndMakeVisible(keyButton);
+    // v1.8: what plays the kick: every beat, or the notes of its track.
+    source = std::make_unique<Menu>(parameters, ids::kickSource, "Plays", false);
+    addAndMakeVisible(*source);
 
     // Three rows: the pitch, the amp and the tone, the click and the output.
     struct Spec
@@ -187,12 +143,7 @@ KickPanel::KickPanel(juce::AudioProcessorValueTreeState& parametersToUse)
         {ids::kickClickLength, "Click t", "Click length (ms)"},
         {ids::kickDrive, "Drive",
          "Drive: 0 = clean (your kicks are clean); up = a soft clip on the loud start"},
-        {ids::kickLevel, "Level", "The kick's main gain, down to Off (outputs 1 and 2)"},
-        {ids::kickDuck, "Duck",
-         "Duck: how far the bass's lows dip under each kick, on the kick's own shape (its top plays "
-         "on)"},
-        {ids::kickSplit, "Split", "Split: below this the bass dips (about 160 Hz keeps the squelch)"},
-        {ids::kickGap, "Gap", "Gap: how much later than the kick's end the bass's lows are fully back (ms)"},
+        {ids::kickLevel, "Level", "The kick's main gain, down to Off"},
     };
     for (const auto& spec : specs)
     {
@@ -360,41 +311,12 @@ void KickPanel::deleteUserKick(int index)
                                  });
 }
 
-void KickPanel::matchToBass()
-{
-    // The kick on the bass's note (as KEY); the bass's lows ducked under it and back by the
-    // second bass 16th: the Gap holds them down past a short kick's end.
-    if (playedRoot >= 0)
-        setAsGesture(*parameters.getParameter(ids::kickTune),
-                     static_cast<float>(((playedRoot - 28) % 12 + 12) % 12));
-    const auto s = dsp::makeKick(true, 0, 0.0f, 0.0f, 1.0f, 0.0f, 10.0f, 0.0f,
-                                 parameters.getRawParameterValue(ids::kickHold)->load(),
-                                 parameters.getRawParameterValue(ids::kickFade)->load(), 1.0f, -60.0f,
-                                 3000.0f, 1.0f, 0.0f, 0.0f, 0.0f, 80.0f, 160.0f, 0.0f, bpmNow);
-    const auto twoSixteenths = static_cast<float>(30000.0 / juce::jlimit(40.0, 300.0, bpmNow));
-    setAsGesture(*parameters.getParameter(ids::kickDuck), 80.0f);
-    setAsGesture(*parameters.getParameter(ids::kickSplit), 160.0f);
-    setAsGesture(*parameters.getParameter(ids::kickGap),
-                 juce::jlimit(0.0f, 200.0f, std::round(twoSixteenths - dsp::KickVoice::endMs(s))));
-}
-
 void KickPanel::refresh(const Frame& frame, bool animate)
 {
     tune->refresh(frame);
-    playedRoot = frame.playedRoot;
-    keyButton.setEnabled(playedRoot >= 0);
-    if (playedRoot >= 0)
-    {
-        const int index = ((playedRoot - 28) % 12 + 12) % 12;
-        const bool matched =
-            juce::roundToInt(parameters.getRawParameterValue(ids::kickTune)->load()) == index ||
-            (index == 0 && juce::roundToInt(parameters.getRawParameterValue(ids::kickTune)->load()) == 12);
-        keyButton.setToggleState(matched, juce::dontSendNotification);
-    }
+    source->refresh(frame);
     for (auto& knob : knobs)
         knob->refresh(frame, animate);
-    bpmNow = frame.bpm;
-    matchButton.setEnabled(playedRoot >= 0);
     if (!naming && !presets.isPopupActive())
     {
         const int preset = matchingPreset();
@@ -465,7 +387,15 @@ void KickPanel::paint(juce::Graphics& g)
         g.setColour(colours::kickDeep);
         g.drawRoundedRectangle(card, 5.0f, 1.5f);
     }
-    const char* names[] = {"Pitch", "Amp \u00b7 tone", "Click \u00b7 out", "Bass"};
+    // v1.8: the Kick element's own title.
+    g.setColour(colours::ink);
+    g.fillRect(titleArea.toFloat());
+    g.setColour(colours::kick);
+    g.setFont(labelFont(13.0f));
+    g.drawText("KICK", titleArea, juce::Justification::centred);
+    // Beat: on every beat while Cubase plays (stopped: while a key is held); MIDI: one per note.
+    drawPanelLabel(g, "Plays from", sourceLabel, juce::Justification::centredRight, 10.5f);
+    const char* names[] = {"Pitch", "Amp \u00b7 tone", "Click \u00b7 out"};
     for (size_t row = 0; row < rowLabels.size(); ++row)
         drawPanelLabel(g, juce::CharPointer_UTF8(names[row]), rowLabels[row],
                        juce::Justification::centredLeft, 10.5f);
@@ -507,7 +437,7 @@ void KickPanel::paintScope(juce::Graphics& g, juce::Rectangle<float> area) const
         }
         g.setColour(colours::lcdInk.withAlpha(0.7f));
         g.setFont(labelFont(9.5f));
-        g.drawText(k == 0 ? "KICK" : "BASS " + juce::String(k),
+        g.drawText(k == 0 ? juce::String("KICK") : "16TH " + juce::String(k + 1),
                    juce::Rectangle<float>(x + 4.0f, plot.getBottom() - 13.0f, 60.0f, 12.0f),
                    juce::Justification::centredLeft);
     }
@@ -521,7 +451,7 @@ void KickPanel::paintScope(juce::Graphics& g, juce::Rectangle<float> area) const
 // cancel, and the playhead.
 void KickPanel::paintLive(juce::Graphics& g, juce::Rectangle<float> plot) const
 {
-    const bool withBass = bassButton.getToggleState();
+    const bool withBass = false; // v1.8: the bass is on its own track now
     const float mid = plot.getCentreY() - 6.0f, half = plot.getHeight() * 0.40f;
     float peak = 1.0e-4f;
     for (size_t c = 0; c < kickLow.size(); ++c)
@@ -678,7 +608,7 @@ void KickPanel::resized()
 {
     auto area = getLocalBounds().reduced(padding, 0);
     auto header = area.removeFromTop(headerHeight);
-    onButton.setBounds(header.removeFromLeft(150).withSizeKeepingCentre(150, 30));
+    titleArea = header.removeFromLeft(150).withSizeKeepingCentre(150, 30);
     header.removeFromLeft(12);
     const auto menuArea = header.removeFromLeft(160);
     presets.setBounds(menuArea.withSizeKeepingCentre(160, 28));
@@ -687,8 +617,10 @@ void KickPanel::resized()
     saveButton.setBounds(header.removeFromLeft(64).withSizeKeepingCentre(64, 28));
     header.removeFromLeft(6);
     cancelButton.setBounds(header.removeFromLeft(76).withSizeKeepingCentre(76, 28));
-    area.removeFromBottom(12);
-    // Four rows: [label][Tune, KEY or nothing][five knobs].
+    source->setBounds(header.removeFromRight(130).withSizeKeepingCentre(130, 30));
+    sourceLabel = header.removeFromRight(110);
+    area.removeFromBottom(16);
+    // Three rows: [label][Tune or nothing][five knobs].
     auto controls = area.removeFromLeft(500);
     const int rowHeight = controls.getHeight() / static_cast<int>(rowLabels.size());
     size_t next = 0;
@@ -700,19 +632,104 @@ void KickPanel::resized()
         auto first = line.removeFromLeft(100);
         if (row == 0)
             tune->setBounds(first.withTrimmedRight(8));
-        if (row == 3)
-        {
-            keyButton.setBounds(first.withTrimmedRight(16).withSizeKeepingCentre(first.getWidth() - 16, 28));
-            // MATCH after the duck's three knobs, in the row's two free places
-            auto rest = line.withTrimmedLeft(3 * 64 + 8);
-            matchButton.setBounds(rest.removeFromLeft(112).withSizeKeepingCentre(112, 28));
-        }
         for (int k = 0; k < 5 && next < knobs.size(); ++k)
             knobs[next++]->setBounds(line.removeFromLeft(64));
     }
     area.removeFromLeft(16);
-    scopeArea = area.withTrimmedTop(-headerHeight + 10);
-    bassButton.setBounds(scopeArea.getRight() - 12 - 64, scopeArea.getY() + 6, 64, 22);
+    scopeArea = area;
+}
+
+DuckPanel::DuckPanel(juce::AudioProcessorValueTreeState& parameters)
+{
+    neverTakeFocus(*this);
+    struct Spec
+    {
+        const char* id;
+        const char* name;
+        const char* tip;
+    };
+    const Spec specs[] = {
+        {ids::kickDuck, "Duck",
+         "Duck: how far the bass's lows dip on every beat, for the kick on its own track"},
+        {ids::kickSplit, "Split", "Split: below this the bass dips (about 160 Hz keeps the squelch)"},
+        {ids::kickGap, "Gap", "Gap: how much later than the kick's end the lows are fully back (ms)"},
+        {ids::duckLength, "Length",
+         "Length: the kick the bass makes room for (ms); set it to your kick's length (the Kick page "
+         "shows where it ends)"},
+    };
+    for (const auto& spec : specs)
+    {
+        knobs.push_back(std::make_unique<Knob>(parameters, spec.id, spec.name));
+        knobs.back()->setTooltip(spec.tip);
+        addAndMakeVisible(*knobs.back());
+    }
+    neverTakeFocusDeep(*this);
+}
+
+void DuckPanel::refresh(const Frame& frame, bool animate)
+{
+    for (auto& knob : knobs)
+        knob->refresh(frame, animate);
+    const auto& now = frame.effective.dip;
+    const auto differs = [](float a, float b) { return std::abs(a - b) > 1.0e-6f; };
+    if (differs(now.duckDepth, dip.duckDepth) || differs(now.holdMs, dip.holdMs) ||
+        differs(now.fadeMs, dip.fadeMs) || differs(now.gapMs, dip.gapMs) ||
+        std::abs(frame.bpm - bpm) > 1.0e-6)
+    {
+        dip = now;
+        bpm = frame.bpm;
+        repaint(pictureArea);
+    }
+}
+
+void DuckPanel::paint(juce::Graphics& g)
+{
+    g.fillAll(colours::kick);
+    g.setColour(colours::ink);
+    g.fillRect(titleArea.toFloat());
+    g.setColour(colours::kick);
+    g.setFont(labelFont(11.5f));
+    g.drawText("KICK DUCK", titleArea, juce::Justification::centred);
+
+    // One beat: the bass's lows over it, down on the beat and back after the kick and the Gap.
+    drawLcd(g, pictureArea.toFloat());
+    const auto plot = pictureArea.toFloat().reduced(10.0f, 8.0f);
+    const double beatMs = 60000.0 / juce::jlimit(40.0, 300.0, bpm);
+    for (int k = 1; k < 4; ++k)
+    {
+        g.setColour(colours::lcdInk.withAlpha(0.25f));
+        g.fillRect(plot.getX() + plot.getWidth() * static_cast<float>(k) / 4.0f, plot.getY(), 1.0f,
+                   plot.getHeight());
+    }
+    juce::Path line;
+    const int columns = juce::jmax(2, static_cast<int>(plot.getWidth()));
+    for (int c = 0; c < columns; ++c)
+    {
+        const auto ms = static_cast<float>(beatMs * c / columns);
+        const float level = 1.0f - (dip.duckDepth > 0.0f ? dsp::KickDucker::dipAt(dip, ms) : 0.0f);
+        const float y = plot.getBottom() - level * plot.getHeight();
+        if (c == 0)
+            line.startNewSubPath(plot.getX(), y);
+        else
+            line.lineTo(plot.getX() + static_cast<float>(c), y);
+    }
+    g.setColour(colours::accent);
+    g.strokePath(line, juce::PathStrokeType(1.6f));
+    g.setColour(colours::lcdInk);
+    g.setFont(font(10.0f, true));
+    g.drawText("bass lows over one beat", plot.withHeight(12.0f), juce::Justification::topRight);
+}
+
+void DuckPanel::resized()
+{
+    auto area = getLocalBounds().reduced(22, 0);
+    titleArea = area.removeFromLeft(150).withSizeKeepingCentre(150, 30);
+    area.removeFromLeft(24);
+    auto knobsArea = area.removeFromLeft(4 * 64);
+    for (auto& knob : knobs)
+        knob->setBounds(knobsArea.removeFromLeft(64).withSizeKeepingCentre(64, Knob::synthHeight));
+    area.removeFromLeft(24);
+    pictureArea = area.reduced(0, 12);
 }
 
 } // namespace elementary::ui

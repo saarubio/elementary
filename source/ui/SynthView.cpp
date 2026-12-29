@@ -262,6 +262,7 @@ struct SynthView::Column
 
 SynthView::SynthView(juce::AudioProcessorValueTreeState& parameters)
     : kickPanel(parameters)
+    , duckPanel(parameters)
     , gatePanel(parameters)
     , modPanel(parameters)
 {
@@ -390,6 +391,7 @@ SynthView::SynthView(juce::AudioProcessorValueTreeState& parameters)
     };
 
     addChildComponent(kickPanel);
+    addChildComponent(duckPanel);
     addAndMakeVisible(gatePanel);
     addAndMakeVisible(modPanel);
     const auto table = columnTable();
@@ -427,8 +429,10 @@ void SynthView::refresh(const Frame& frame, bool animate)
                 }
             }
     };
-    if (kickShown)
+    if (kickPage)
         kickPanel.refresh(frame, animate);
+    if (duckShown)
+        duckPanel.refresh(frame, animate);
     gatePanel.refresh(frame, animate);
     modPanel.refresh(frame, animate);
     for (auto& column : columns)
@@ -547,15 +551,22 @@ int SynthView::heightNeeded() const
         }
         tallest = juce::jmax(tallest, height - groupGap);
     }
-    return (kickShown ? KickPanel::preferredHeight + sizes::rule : 0) + modRowHeight + sizes::rule + tallest;
+    if (kickPage)
+        return KickPanel::preferredHeight;
+    return (duckShown ? DuckPanel::preferredHeight + sizes::rule : 0) + modRowHeight + sizes::rule + tallest;
 }
 
-bool SynthView::setKickShown(bool shown)
+bool SynthView::setElementLayout(bool kick, bool duck)
 {
-    if (shown == kickShown)
+    if (kick == kickPage && duck == duckShown)
         return false;
-    kickShown = shown;
-    kickPanel.setVisible(shown);
+    kickPage = kick;
+    duckShown = duck;
+    kickPanel.setVisible(kick);
+    duckPanel.setVisible(duck);
+    if (kick)
+        kickPanel.toFront(false);
+    resized();
     return true;
 }
 
@@ -628,9 +639,11 @@ void SynthView::resized()
     };
 
     auto area = getLocalBounds();
-    if (kickShown)
+    // v1.8: the Kick page covers the synth (opaque, on top); the rest stays laid out underneath.
+    kickPanel.setBounds(getLocalBounds());
+    if (duckShown)
     {
-        kickPanel.setBounds(area.removeFromTop(KickPanel::preferredHeight));
+        duckPanel.setBounds(area.removeFromTop(DuckPanel::preferredHeight));
         area.removeFromTop(sizes::rule);
     }
     auto mod = area.removeFromTop(modRowHeight);

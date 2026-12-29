@@ -161,6 +161,7 @@ const std::array<FactorInfo, numFactors>& infoFor(choices::Element element) noex
     case choices::Element::pad:
         return pad;
     case choices::Element::bassline:
+    case choices::Element::kick: // v1.8: no Factors (its page is the Kick section)
         break;
     }
     return bassline;
@@ -532,6 +533,8 @@ Derived evaluatePad(const Inputs& in) noexcept
 
 std::uint8_t driversOf(choices::Element element, Linkable linkable) noexcept
 {
+    if (element == choices::Element::kick)
+        return 0; // v1.8: the Kick has no Factors
     if (element == choices::Element::acid)
         return acidDriversOf(linkable);
     if (element == choices::Element::lead)

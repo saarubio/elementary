@@ -62,7 +62,8 @@ ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& paramet
     subOctave = get(ids::subOctave);
     subLevel = get(ids::subLevel);
     subFilter = get(ids::subFilter);
-    kickOn = get(ids::kickOn);
+    kickSource = get(ids::kickSource);
+    duckLength = get(ids::duckLength);
     kickTune = get(ids::kickTune);
     kickLevel = get(ids::kickLevel);
     kickSnap = get(ids::kickSnap);
@@ -341,13 +342,20 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) con
     s.element = asEnum<Element>(element);
     s.genre = asEnum<Genre>(genre);
     // v1.7: the Kick plays with the basslines only.
-    const bool kickElement = s.element == Element::bassline || s.element == Element::acid;
-    s.kick = dsp::makeKick(kickElement && asFloat(kickOn) >= 0.5f, asInt(kickTune), asFloat(kickLevel),
-                           asFloat(kickSnap), asFloat(kickSnapTime), asFloat(kickSweep),
-                           asFloat(kickSweepTime), asFloat(kickCurve), asFloat(kickHold), asFloat(kickFade),
-                           asFloat(kickFadeShape), asFloat(kickClick), asFloat(kickClickTone),
-                           asFloat(kickClickLength), asFloat(kickSub), asFloat(kickWarmth),
-                           asFloat(kickDrive), asFloat(kickDuck), asFloat(kickSplit), asFloat(kickGap), bpm);
+    // v1.8: the Kick element plays the kick; Bassline and Acid dip their lows on every beat, shaped
+    // like a kick Length ms long (held for 55% of it, then faded).
+    s.kick =
+        dsp::makeKick(s.element == Element::kick, asInt(kickTune), asFloat(kickLevel), asFloat(kickSnap),
+                      asFloat(kickSnapTime), asFloat(kickSweep), asFloat(kickSweepTime), asFloat(kickCurve),
+                      asFloat(kickHold), asFloat(kickFade), asFloat(kickFadeShape), asFloat(kickClick),
+                      asFloat(kickClickTone), asFloat(kickClickLength), asFloat(kickSub), asFloat(kickWarmth),
+                      asFloat(kickDrive), 0.0f, 160.0f, 0.0f, bpm);
+    s.kickFromMidi = asInt(kickSource) == 1;
+    const bool bass = s.element == Element::bassline || s.element == Element::acid;
+    const float length = asFloat(duckLength);
+    s.dip = dsp::makeKick(bass && asFloat(kickDuck) > 0.5f, 0, 0.0f, 0.0f, 1.0f, 0.0f, 10.0f, 0.0f,
+                          0.55f * length, 0.45f * length, 1.45f, -60.0f, 3000.0f, 1.0f, 0.0f, 0.0f, 0.0f,
+                          asFloat(kickDuck), asFloat(kickSplit), asFloat(kickGap), bpm);
     s.play.pattern = asEnum<PlayPattern>(playPattern);
     s.play.latch = asFloat(playLatch) >= 0.5f;
     s.play.length = asFloat(playLength);

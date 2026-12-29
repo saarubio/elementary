@@ -168,9 +168,11 @@ enum class Element
     bassline,
     acid,
     lead,
-    pad
+    pad,
+    kick // v1.8 (Saar: the kick as an element of its own, one instrument per track)
 };
-inline const juce::StringArray elementNames{"Bassline", "Acid", "Lead", "Pad"};
+inline const juce::StringArray elementNames{"Bassline", "Acid", "Lead", "Pad", "Kick"};
+inline const juce::StringArray kickSourceNames{"Beat", "MIDI"}; // v1.8: what plays the kick
 
 enum class Genre
 {

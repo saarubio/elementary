@@ -96,11 +96,12 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
 {
     if (!settings.kick.on)
     {
-        kick.reset(); // switched off (or another element): it stops at once
-        kickDucker.reset();
+        kick.reset(); // another element: it stops at once
         scope.position.store(-1.0f, std::memory_order_relaxed);
         sinceKick = -1;
     }
+    if (!settings.dip.on)
+        kickDucker.reset();
     int nextKick = 0;
     const int numSamples = buffer.getNumSamples();
     const int numChannels = buffer.getNumChannels();
@@ -191,35 +192,42 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
         // v1.7: the kick, dry, after the effects (no gate, delay or reverb on it), each hit on its
         // exact sample.
         std::fill(kickBuffer.begin(), kickBuffer.begin() + length, 0.0f);
-        std::array<int, 16> kickStarts{};
+        // This chunk's hits (v1.8: the Kick element's kicks, or the beats the bass dips on).
+        std::array<int, 64> kickStarts{};
+        std::array<float, 64> kickGains{};
         int numStarts = 0;
+        for (; nextKick < kicks.count && kicks.positions[static_cast<size_t>(nextKick)] < chunkStart + length;
+             ++nextKick)
+            if (numStarts < static_cast<int>(kickStarts.size()))
+            {
+                kickStarts[static_cast<size_t>(numStarts)] =
+                    juce::jlimit(0, length, kicks.positions[static_cast<size_t>(nextKick)] - chunkStart);
+                kickGains[static_cast<size_t>(numStarts++)] = kicks.gains[static_cast<size_t>(nextKick)];
+            }
         if (settings.kick.on)
         {
             int at = 0;
-            for (; nextKick < kicks.count &&
-                   kicks.positions[static_cast<size_t>(nextKick)] < chunkStart + length;
-                 ++nextKick)
-            {
-                const int hit =
-                    juce::jlimit(0, length, kicks.positions[static_cast<size_t>(nextKick)] - chunkStart);
-                kick.render(kickBuffer.data() + at, hit - at, settings.kick);
-                kick.trigger(settings.kick);
-                if (numStarts < static_cast<int>(kickStarts.size()))
-                    kickStarts[static_cast<size_t>(numStarts++)] = hit;
-                at = hit;
-            }
-            kick.render(kickBuffer.data() + at, length - at, settings.kick);
-
-            // rc.4: the bass's lows dip under each kick, from its exact sample.
-            at = 0;
             for (int k = 0; k < numStarts; ++k)
             {
                 const int hit = kickStarts[static_cast<size_t>(k)];
-                kickDucker.process(left.data() + at, right.data() + at, hit - at, settings.kick);
+                kick.render(kickBuffer.data() + at, hit - at, settings.kick);
+                kick.trigger(settings.kick, kickGains[static_cast<size_t>(k)]);
+                at = hit;
+            }
+            kick.render(kickBuffer.data() + at, length - at, settings.kick);
+        }
+        if (settings.dip.on)
+        {
+            // rc.4: the bass's lows dip on each beat, from its exact sample.
+            int at = 0;
+            for (int k = 0; k < numStarts; ++k)
+            {
+                const int hit = kickStarts[static_cast<size_t>(k)];
+                kickDucker.process(left.data() + at, right.data() + at, hit - at, settings.dip);
                 kickDucker.trigger();
                 at = hit;
             }
-            kickDucker.process(left.data() + at, right.data() + at, length - at, settings.kick);
+            kickDucker.process(left.data() + at, right.data() + at, length - at, settings.dip);
         }
         const bool kickApart = kickOutput != nullptr && kickOutput->getNumChannels() > 0;
         const double beatSamples = 60.0 / juce::jmax(20.0, transport.bpm) * sampleRate;

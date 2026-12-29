@@ -47,9 +47,9 @@ private:
     Value gain;
     Value cutoff, resonance, envAmount, attack, decay, sustain, release;
     OscillatorValues osc1, osc2;
-    Value kickOn, kickTune, kickLevel, kickSnap, kickSnapTime, kickSweep, kickSweepTime, kickCurve, kickHold,
-        kickFade, kickFadeShape, kickClick, kickClickTone, kickClickLength, kickSub, kickWarmth, kickDrive,
-        kickDuck, kickSplit, kickGap; // v1.7
+    Value kickSource, duckLength, kickTune, kickLevel, kickSnap, kickSnapTime, kickSweep, kickSweepTime,
+        kickCurve, kickHold, kickFade, kickFadeShape, kickClick, kickClickTone, kickClickLength, kickSub,
+        kickWarmth, kickDrive, kickDuck, kickSplit, kickGap; // v1.7
     Value subWave, subOctave, subLevel, subFilter, noiseType, noiseLevel, noiseHighPass;
     Value filterType, filterDrive, keyTrack, accent, filterAttack, filterDecay, filterSustain, filterRelease;
     Value modAttack, modDecay, modAmount, modTarget;

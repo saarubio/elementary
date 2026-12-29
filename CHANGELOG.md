@@ -2,6 +2,33 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.8.0-rc.1 (the Kick, an element of its own)
+
+Saar, testing in Cubase: one instrument with two outputs fed by one MIDI track is not clean; his
+first vision was the kick as an element of its own. One instrument per track.
+
+- **The Kick element** (the fifth tab, in its red): an instance on Kick plays only the kick, on
+  its own track. Its page is the Kick section alone: the factory kicks and yours, Tune, the three
+  rows (pitch, amp and tone, click and out) and the beat drawn live.
+  - **Plays from: Beat**: a kick on every beat while Cubase plays; stopped (or in the standalone
+    app), from the moment a key goes down, on every beat while one is held.
+  - **Plays from: MIDI**: a kick for every note you play or draw (any key, any channel), its
+    velocity the hit's level.
+  - The keys play nothing else on the Kick. Kick presets hold the kick; presets of the other
+    elements never do (the rc.6 question when saving is gone).
+- **One output.** Output 2 ("Kick") is gone (Saar: cancel the two outputs). Elementary has one
+  output, as an instrument per track should.
+- **Bassline and Acid** have no kick of their own any more. The **Kick duck** row (red, at the
+  top of their page) dips the bass's lows on every beat (Cubase's while it plays, or the
+  pattern's), shaped like a kick **Length** ms long, with Duck, Split and Gap as before: the bass
+  makes room for a kick on another track without a sidechain. It also works with notes drawn in
+  Cubase and the pattern off. KEY and MATCH are gone (they come back in the binding plugin).
+- The play strip's KICK switch is gone; on the Kick element the play strip is dimmed.
+- The preset display shows what plays the kick and how long it is.
+- Checked (private harness): on every beat while Cubase plays; held keys when stopped; MIDI notes
+  with their velocity; keys silent otherwise; the bass's dip on Cubase's beats with a drawn note
+  (-20 dB under 100 Hz right after the beat at Duck 100); no non-finite output in 200 fuzz runs.
+
 ## v1.7.0-rc.13 (a saw on the sub)
 
 - **Sub wave: Saw** (Saar), after Sine, Square and Triangle. Locked to Osc 1 like the others,

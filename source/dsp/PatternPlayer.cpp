@@ -319,7 +319,7 @@ void PatternPlayer::triggerStep(Block& block, std::int64_t index, int sample) no
     const auto& s = *block.settings;
     const auto g = grid(s);
     // index counts 32nds (rc.8). v1.7: the kick on every beat, whatever the step plays.
-    if (s.kick.on && index - StepGrid::floorDiv(index, 8) * 8 == 0)
+    if (s.dip.on && index - StepGrid::floorDiv(index, 8) * 8 == 0) // v1.8: the beats the bass dips on
         kicks.add(sample);
     const bool seq = isSeq(s.play.pattern);
     const int slot = seq ? patternIndex(s.play.pattern) : 0;
