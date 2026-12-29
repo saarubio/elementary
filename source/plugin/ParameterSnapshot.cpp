@@ -34,10 +34,17 @@ double beatsFor(const std::array<choices::TempoDivision, N>& divisions,
 } // namespace
 
 ParameterSnapshot::ParameterSnapshot(juce::AudioProcessorValueTreeState& parameters)
+    : ParameterSnapshot(
+          Lookup([&parameters](const juce::String& id)
+                 { return static_cast<const std::atomic<float>*>(parameters.getRawParameterValue(id)); }))
 {
-    auto get = [&parameters](const char* id)
+}
+
+ParameterSnapshot::ParameterSnapshot(const Lookup& lookup)
+{
+    auto get = [&lookup](const juce::String& id)
     {
-        auto* value = parameters.getRawParameterValue(id);
+        auto* value = lookup(id);
         jassert(value != nullptr); // every ID in ParameterIds.h must exist in the layout
         return value;
     };

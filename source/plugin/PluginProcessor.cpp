@@ -22,6 +22,112 @@ PluginProcessor::PluginProcessor()
             if (const auto* parameter = parameters.getParameter(id))
                 engine.setDestinationRange(d, parameter->getNormalisableRange());
     patternPlayer.setBank(&patternBank);
+
+    // v1.8.0-rc.2: an engine for each element, for Jam (the one in front uses the main engine).
+    for (int e = 0; e < numElements; ++e)
+    {
+        auto& slot = jam[static_cast<size_t>(e)];
+        slot = std::make_unique<JamSlot>(parameters);
+        for (int d = 1; d < modulation::numDestinations; ++d)
+            if (const auto* id = modulation::destinationAt(d).parameterId)
+                if (const auto* parameter = parameters.getParameter(id))
+                    slot->engine.setDestinationRange(d, parameter->getNormalisableRange());
+        slot->player.setBank(&patternBank);
+        jamGainDb[static_cast<size_t>(e)].store(0.0f);
+        elementOctave[static_cast<size_t>(e)].store(4); // C2
+    }
+}
+
+void PluginProcessor::loadJamState()
+{
+    const auto& state = parameters.state;
+    for (int e = 0; e < numElements; ++e)
+    {
+        const auto key = [e](const char* what)
+        { return juce::Identifier("ui.jam." + juce::String(what) + "." + juce::String(e)); };
+        jamOn[static_cast<size_t>(e)].store(static_cast<bool>(state.getProperty(key("on"), false)));
+        jamGainDb[static_cast<size_t>(e)].store(static_cast<float>(state.getProperty(key("gain"), 0.0f)));
+        elementOctave[static_cast<size_t>(e)].store(
+            juce::jlimit(3, 6, static_cast<int>(state.getProperty(key("octave"), 4))));
+    }
+}
+
+void PluginProcessor::setJamSound(int element, const juce::ValueTree& sound)
+{
+    auto& slot = *jam[static_cast<size_t>(juce::jlimit(0, numElements - 1, element))];
+    slot.store.load(sound);
+    slot.loaded.store(true);
+}
+
+// v1.8.0-rc.2: the other ticked elements, each from its kept sound, added into main with the
+// mixer's levels; the one in front gets its own level too. Only while Cubase is stopped.
+void PluginProcessor::renderJam(juce::AudioBuffer<float>& main, const juce::MidiBuffer& keys,
+                                const dsp::Transport& transport)
+{
+    const int front = static_cast<int>(settings.element);
+    const int numSamples = main.getNumSamples();
+    std::array<bool, numElements> plays{};
+    bool any = false;
+    for (int e = 0; e < numElements; ++e)
+    {
+        auto& slot = *jam[static_cast<size_t>(e)];
+        plays[static_cast<size_t>(e)] = !transport.playing && e != front &&
+                                        jamOn[static_cast<size_t>(e)].load() && slot.loaded.load() &&
+                                        numSamples <= slot.buffer.getNumSamples();
+        any = any || plays[static_cast<size_t>(e)];
+    }
+    jamming.store(any);
+    if (any) // the element in front, at its own level in the mix
+        main.applyGain(0, numSamples,
+                       juce::Decibels::decibelsToGain(jamGainDb[static_cast<size_t>(front)].load(), -60.0f));
+    for (int e = 0; e < numElements; ++e)
+    {
+        auto& slot = *jam[static_cast<size_t>(e)];
+        if (!plays[static_cast<size_t>(e)])
+        {
+            if (slot.wasPlaying) // it stops at once, and starts clean next time
+            {
+                slot.engine.reset();
+                slot.player.reset();
+                slot.clock.reset();
+                slot.wasPlaying = false;
+            }
+            continue;
+        }
+        slot.wasPlaying = true;
+        // The same keys, at this element's octave (against the one in front).
+        const int shift = 12 * (elementOctave[static_cast<size_t>(e)].load() -
+                                elementOctave[static_cast<size_t>(front)].load());
+        slot.in.clear();
+        for (const auto metadata : keys)
+        {
+            auto message = metadata.getMessage();
+            if (message.isNoteOnOrOff())
+                message.setNoteNumber(juce::jlimit(0, 127, message.getNoteNumber() + shift));
+            slot.in.addEvent(message, metadata.samplePosition);
+        }
+        slot.snapshot.read(slot.settings, transport.bpm, transport.ppqAtStart);
+        slot.settings.element = static_cast<choices::Element>(e);
+        const dsp::KickTriggers* hits = nullptr;
+        if (e == static_cast<int>(choices::Element::kick))
+        {
+            slot.clock.process(slot.in, numSamples, transport.ppqAtStart, transport.bpm, sampleRate, false,
+                               slot.settings.kickFromMidi, slot.hits);
+            slot.out.clear();
+            hits = &slot.hits;
+        }
+        else
+        {
+            slot.player.process(slot.in, slot.out, numSamples, transport, slot.settings);
+            hits = &slot.player.kickTriggers();
+        }
+        juce::AudioBuffer<float> view(slot.buffer.getArrayOfWritePointers(), 2, numSamples);
+        view.clear();
+        slot.engine.process(view, slot.out, slot.settings, transport, *hits, nullptr);
+        const float gain = juce::Decibels::decibelsToGain(jamGainDb[static_cast<size_t>(e)].load(), -60.0f);
+        for (int c = 0; c < main.getNumChannels(); ++c)
+            main.addFrom(c, 0, view, juce::jmin(c, 1), 0, numSamples, gain);
+    }
 }
 
 void PluginProcessor::patternsEdited()
@@ -32,12 +138,22 @@ void PluginProcessor::patternsEdited()
     updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
 }
 
-void PluginProcessor::prepareToPlay(double newSampleRate, int)
+void PluginProcessor::prepareToPlay(double newSampleRate, int maximumBlockSize)
 {
     sampleRate = newSampleRate;
     engine.prepare(sampleRate);
     patternPlayer.prepare(sampleRate);
     patternMidi.ensureSize(8192);
+    for (auto& slot : jam)
+    {
+        slot->engine.prepare(newSampleRate);
+        slot->player.prepare(newSampleRate);
+        slot->player.setBank(&patternBank);
+        slot->clock.reset();
+        slot->buffer.setSize(2, juce::jmax(1, maximumBlockSize));
+        slot->in.ensureSize(4096);
+        slot->out.ensureSize(8192);
+    }
     listenedMidi.ensureSize(8192);
     auditionMidi.ensureSize(2048);
 }
@@ -184,6 +300,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 #endif
     auto main = getBusBuffer(buffer, false, 0);
     engine.process(main, patternMidi, settings, transport, *hits, nullptr);
+    renderJam(main, midi, transport);
+    hostIsPlaying.store(transport.playing);
 #if ELEMENTARY_IS_DEV
     labTap.push(main, patternMidi, sampleRate,
                 (juce::Time::getMillisecondCounterHiRes() - renderStart) / 1000.0);
@@ -238,6 +356,7 @@ void PluginProcessor::setStateInformation(const void* data, int sizeInBytes)
     {
         parameters.replaceState(*restored);
         patternBank.readFrom(*restored); // no edits saved = the factory patterns
+        loadJamState();
     }
 }
 

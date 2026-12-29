@@ -58,6 +58,19 @@ public:
         return true;
     }
 
+    // v1.8.0-rc.2: each element keeps its own octave; switching elements brings it back.
+    int octave() const { return baseOctave; }
+    void setOctave(int newOctave)
+    {
+        if (const int target = juce::jlimit(lowestOctave, highestOctave, newOctave); target != baseOctave)
+        {
+            state.allNotesOff(1);
+            baseOctave = target;
+            setKeyPressBaseOctave(baseOctave);
+            repaint();
+        }
+    }
+
     // "C2" in Cubase naming (middle C = C3), for the octave readout.
     juce::String octaveName() const { return "C" + juce::String(baseOctave - 2); }
 

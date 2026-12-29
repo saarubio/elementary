@@ -326,7 +326,9 @@ void PatternPlayer::triggerStep(Block& block, std::int64_t index, int sample) no
     const int length = seq && bank != nullptr
                            ? bank->length(static_cast<int>(s.element), static_cast<int>(s.genre), slot)
                            : patterns::numSteps;
-    const int unit = length == patterns::maxSteps ? 1 : 2; // 32nds per step
+    const bool fine =
+        seq && bank != nullptr && bank->isFine(static_cast<int>(s.element), static_cast<int>(s.genre), slot);
+    const int unit = fine ? 1 : 2; // 32nds per step
     if (index - StepGrid::floorDiv(index, unit) * unit != 0)
         return;
     const auto stepCount = StepGrid::floorDiv(index, unit);

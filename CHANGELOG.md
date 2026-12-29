@@ -2,6 +2,26 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.8.0-rc.2 (Jam; each element's octave; two-bar patterns; jams)
+
+- **Jam** (the JAM button by the preset): a panel with a strip per element. Tick JAM and that
+  element plays along with the one in front while Cubase is stopped (or in the standalone app),
+  each its own kept sound, from the same keys and the same clock, so their patterns run in step.
+  When Cubase plays, only the element in front plays: each track records its own part. Each
+  strip has its level (the mix) and its octave. A tab that jams shows "JAM" in its corner.
+- **Each element keeps its octave** (Saar): the keyboard's octave is the element's own and comes
+  back with it; jamming, each element plays the keys at its own octave.
+- **Two bars** (pattern editor: 1 BAR | 2 BARS): a pattern can run two bars (32 steps at 1/16, 64
+  at 1/32). Going to two bars repeats the first, so it plays as before until you change the
+  second; going back keeps the first.
+- **Jams**: SAVE JAM in the Jam panel keeps every element's sound, the patterns, the kick and the
+  mix ("Jam #1", "Jam #2"...) in ~/Music/Elementary/Presets/Jams; the menu beside it loads one.
+- Checked: a jamming element sounds exactly as it does alone (bit for bit, summed); with Cubase
+  playing only the element in front plays; the mix's level; an element an octave up; the Kick
+  jamming from the held key; saving and loading a jam (ticks, mix, every element's sound, the
+  element in front); two bars (repeat, the second bar's own notes, 64 steps at 1/32).
+- Cost: each jamming element runs its own engine (only while it jams).
+
 ## v1.8.0-rc.1 (the Kick, an element of its own)
 
 Saar, testing in Cubase: one instrument with two outputs fed by one MIDI track is not clean; his

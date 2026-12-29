@@ -3,6 +3,7 @@
 #include "plugin/PluginProcessor.h"
 #include "plugin/PresetManager.h"
 #include "ui/Controls.h"
+#include "ui/JamPanel.h"
 #include "ui/KeysPanel.h"
 #include "ui/PerformView.h"
 #include "ui/PianoKeyboard.h"
@@ -81,6 +82,8 @@ private:
     ui::PresetBar presetBar{presetManager};
     ui::PianoKeyboard keyboard;
     ui::KeysPanel keysPanel;
+    ui::JamPanel jamPanel{processor, presetManager}; // v1.8.0-rc.2
+    juce::TextButton jamButton{"JAM"};
 #if ELEMENTARY_IS_DEV
     lab::LabView labView;
 #endif

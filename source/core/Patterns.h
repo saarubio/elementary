@@ -18,7 +18,7 @@ namespace elementary::patterns
 {
 
 inline constexpr int numSteps = 16;
-inline constexpr int maxSteps = 32; // v1.7.0-rc.8: a SEQ pattern can be 32 steps of 1/32
+inline constexpr int maxSteps = 64; // rc.8: steps of 1/32; v1.8.0-rc.2: two bars of them
 
 struct SeqStep
 {

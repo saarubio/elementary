@@ -5,6 +5,7 @@
 #if ELEMENTARY_IS_DEV
 #include "lab/LabTap.h"
 #endif
+#include "plugin/JamStore.h"
 #include "plugin/ParameterSnapshot.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -97,6 +98,23 @@ public:
     void playPattern() noexcept { patternPlayer.requestPlay(); }
     bool isPatternRunning() const noexcept { return patternRunning.load(); }
 
+    // v1.8.0-rc.2, Jam (Saar): with Cubase stopped (or in the standalone app), the elements ticked
+    // for Jam play along with the one in front, each its own kept sound, from the same keys and the
+    // same clock, each at its own octave, through a mixer. With Cubase playing, only the element
+    // in front plays: each track records its own. Message thread.
+    static constexpr int numElements = 5;
+    void setJamSound(int element, const juce::ValueTree& sound); // its kept tree
+    void setJamOn(int element, bool on) noexcept { jamOn[static_cast<size_t>(element)].store(on); }
+    void setJamGainDb(int element, float db) noexcept { jamGainDb[static_cast<size_t>(element)].store(db); }
+    void setElementOctave(int element, int octave) noexcept
+    {
+        elementOctave[static_cast<size_t>(element)].store(octave);
+    }
+    bool isJamming() const noexcept { return jamming.load(); } // another element plays along now
+    bool isHostPlaying() const noexcept { return hostIsPlaying.load(); }
+    // The jam's ticks, levels and octaves, kept with the project as "ui.jam.<what>.<element>"
+    // properties (never inside an element's preset), into the audio thread.
+    void loadJamState();
 #if ELEMENTARY_IS_DEV
     lab::LabTap& getLabTap() noexcept { return labTap; }
 #endif
@@ -126,6 +144,32 @@ private:
     std::atomic<bool> seqListening{false};
     std::atomic<bool> patternRunning{false}; // rc.11
     dsp::KickClock kickClock;                // v1.8: the Kick element's beat or notes
+    struct JamSlot
+    {
+        explicit JamSlot(juce::AudioProcessorValueTreeState& live)
+            : store(live)
+            , snapshot([this](const juce::String& id) { return store.lookup(id); })
+        {
+        }
+        JamStore store;
+        ParameterSnapshot snapshot;
+        dsp::Engine engine;
+        dsp::PatternPlayer player;
+        dsp::KickClock clock;
+        dsp::KickTriggers hits;
+        dsp::EngineSettings settings;
+        juce::AudioBuffer<float> buffer;
+        juce::MidiBuffer in, out;
+        std::atomic<bool> loaded{false};
+        bool wasPlaying = false;
+    };
+    std::array<std::unique_ptr<JamSlot>, numElements> jam;
+    std::array<std::atomic<bool>, numElements> jamOn{};
+    std::array<std::atomic<float>, numElements> jamGainDb{};
+    std::array<std::atomic<int>, numElements> elementOctave{};
+    std::atomic<bool> jamming{false}, hostIsPlaying{false};
+    void renderJam(juce::AudioBuffer<float>& main, const juce::MidiBuffer& keys,
+                   const dsp::Transport& transport);
     dsp::KickTriggers beatTriggers;
     juce::AbstractFifo seqKeys{64};
     std::array<int, 64> seqKeyNotes{};

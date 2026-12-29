@@ -18,6 +18,9 @@ class ParameterSnapshot
 {
 public:
     explicit ParameterSnapshot(juce::AudioProcessorValueTreeState& parameters);
+    // v1.8.0-rc.2, Jam: the values come from elsewhere (another element's kept sound).
+    using Lookup = std::function<const std::atomic<float>*(const juce::String& id)>;
+    explicit ParameterSnapshot(const Lookup& lookup);
 
     void read(dsp::EngineSettings& settings, double bpm, double ppq = 0.0) const noexcept;
 

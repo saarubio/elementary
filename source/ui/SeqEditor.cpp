@@ -60,6 +60,23 @@ SeqEditor::SeqEditor(juce::AudioProcessorValueTreeState& parameters, patterns::P
         "clicked); the next key goes on the next step. While on, the keys do not play the synth");
     keysButton.onClick = [this] { repaint(); };
     addAndMakeVisible(keysButton);
+    // v1.8.0-rc.2 (Saar): one bar or two; to two, the bar plays twice until you change it.
+    const char* barNames[] = {"1 BAR", "2 BARS"};
+    for (size_t i = 0; i < barButtons.size(); ++i)
+    {
+        auto& button = barButtons[i];
+        button.setButtonText(barNames[i]);
+        button.setClickingTogglesState(false);
+        button.setTooltip(i == 0 ? "One bar: from two, the first bar stays"
+                                 : "Two bars: the bar plays twice until you change the second");
+        button.onClick = [this, i]
+        {
+            bank.setBars(element, genre, slot, static_cast<int>(i) + 1);
+            cursor = juce::jlimit(0, steps() - 1, cursor);
+            changed();
+        };
+        addAndMakeVisible(button);
+    }
     const char* resolutions[] = {"1/16", "1/32"};
     for (size_t i = 0; i < resolutionButtons.size(); ++i)
     {
@@ -71,7 +88,7 @@ SeqEditor::SeqEditor(juce::AudioProcessorValueTreeState& parameters, patterns::P
                                    "start and length (tied over the second 32nd)");
         button.onClick = [this, i]
         {
-            bank.setLength(element, genre, slot, i == 0 ? patterns::numSteps : patterns::maxSteps);
+            bank.setFine(element, genre, slot, i == 1);
             changed();
         };
         addAndMakeVisible(button);
@@ -108,8 +125,11 @@ void SeqEditor::refresh(const Frame& frame)
     const bool thisSlotPlays =
         static_cast<int>(frame.effective.play.pattern) == static_cast<int>(choices::PlayPattern::seqA) + slot;
     const int newStep = thisSlotPlays ? frame.playStep : -1;
+    for (size_t i = 0; i < barButtons.size(); ++i)
+        barButtons[i].setToggleState(bank.bars(element, genre, slot) == static_cast<int>(i) + 1,
+                                     juce::dontSendNotification);
     for (size_t i = 0; i < resolutionButtons.size(); ++i)
-        resolutionButtons[i].setToggleState((steps() == patterns::maxSteps) == (i == 1),
+        resolutionButtons[i].setToggleState(bank.isFine(element, genre, slot) == (i == 1),
                                             juce::dontSendNotification);
     if (newGenre != genre || newElement != element || newStep != playStep)
     {
@@ -148,6 +168,13 @@ void SeqEditor::resized()
     top.removeFromRight(16);
     keysButton.setBounds(top.removeFromRight(84).withSizeKeepingCentre(84, 30));
     top.removeFromRight(16);
+    auto barsArea = top.removeFromRight(2 * 70).withSizeKeepingCentre(2 * 70, 30);
+    for (auto& button : barButtons)
+    {
+        button.setBounds(barsArea.removeFromLeft(70));
+        barsArea.translate(-sizes::rule, 0);
+    }
+    top.removeFromRight(12);
     auto resolution = top.removeFromRight(2 * 56).withSizeKeepingCentre(2 * 56, 30);
     for (auto& button : resolutionButtons)
     {
@@ -486,7 +513,7 @@ void SeqEditor::paint(juce::Graphics& g)
     }
     // Beat lines: every 4 steps at 1/16, every 8 at 1/32 (and the 16ths fainter).
     const int count = steps();
-    const int perBeat = count / 4;
+    const int perBeat = count / (4 * bank.bars(element, genre, slot)); // steps in a beat
     for (int step = 0; step <= count; ++step)
     {
         const float x = cell(step, 0).getX();
@@ -591,8 +618,9 @@ void SeqEditor::paint(juce::Graphics& g)
             g.drawRect(box, 1.2f);
         }
         // At 1/32 the numbers count 16ths ("1", then "." for the 32nd between).
-        const bool onSixteenth = count == patterns::numSteps || step % 2 == 0;
-        const int number = count == patterns::numSteps ? step + 1 : step / 2 + 1;
+        const bool fineGrid = bank.isFine(element, genre, slot);
+        const bool onSixteenth = !fineGrid || step % 2 == 0;
+        const int number = (fineGrid ? step / 2 : step) % patterns::numSteps + 1; // 1..16 in each bar
         const bool beat = step % perBeat == 0;
         g.setColour(colours::ink.withAlpha(beat ? 1.0f : 0.5f));
         g.setFont(font(9.5f, beat));
