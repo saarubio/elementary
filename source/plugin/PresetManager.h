@@ -44,6 +44,8 @@ public:
 
     // v1.8.0-rc.2, Jam: each element's kept sound into its Jam engine (after a switch, a load).
     void refreshJam();
+    // rc.3: JAM on or off. On: every element latches (Saar); off: everything stops.
+    void setJamMode(bool on);
     // Jams (Saar: "save global preset, all elements"): every element's sound, the patterns, the
     // kick and the jam's mix, in ~/Music/Elementary/Presets/Jams.
     juce::Array<juce::File> listJams() const { return library.list("Jams"); }

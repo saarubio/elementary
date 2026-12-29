@@ -2,6 +2,30 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.8.0-rc.3 (Jam, simpler: a mode; the Kick's SEQ and Latch)
+
+Saar on rc.2: "super buggy": changing tabs sometimes stopped the jam, the volume and the knobs
+were unsteady. Cause: the keys and the latch lived in the main engine, so the element left was
+handed to a fresh engine that knew nothing of them; and the mixer panel redrew under the drag.
+
+- **JAM is a mode** (the JAM button). On, with Cubase stopped: every ticked element has its own
+  player and engine and keeps them. The tabs only choose which element you see and which the keys
+  play: moving between them stops nothing. A key on an element starts its sequence, as always.
+- **Everything latches** when JAM goes on (the Kick too). Turn Latch off on one element to play it
+  live while the others run.
+- **The mixer** is a slim bar under the preset row (it covers nothing): per element ON (untick
+  to stop it), its level and its octave; the jams (SAVE JAM, load) at the end.
+- **PLAY / STOP** rest in Jam. **JAM off: everything stops** (Saar).
+- With Cubase playing, Jam changes nothing: only the element in front plays.
+- **The Kick has SEQ and Latch**: Plays from SEQ (its own A, B, C patterns, four on the floor
+  first; a step that plays is a hit, "!" full, else softer; the pattern editor, two bars and 1/32
+  as for the others), Beat (with Cubase playing every beat, no key; stopped, every beat while a key
+  is held or latched), MIDI (a hit per note). Its play strip has SEQ and Latch (no ARP).
+- Checked: in Jam the element in front plays exactly as without; moving to another tab and back
+  leaves a latched element bit for bit untouched; a key on the new tab starts its own sequence
+  with the other still going; unticked it stops; Jam off stops everything; Cubase playing = no
+  change; the Kick's SEQ latched (5 hits in 2 s); jams saved and loaded; 200 fuzz runs clean.
+
 ## v1.8.0-rc.2 (Jam; each element's octave; two-bar patterns; jams)
 
 - **Jam** (the JAM button by the preset): a panel with a strip per element. Tick JAM and that

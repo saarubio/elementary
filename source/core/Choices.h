@@ -172,7 +172,8 @@ enum class Element
     kick // v1.8 (Saar: the kick as an element of its own, one instrument per track)
 };
 inline const juce::StringArray elementNames{"Bassline", "Acid", "Lead", "Pad", "Kick"};
-inline const juce::StringArray kickSourceNames{"Beat", "MIDI"}; // v1.8: what plays the kick
+// v1.8: what plays the kick. rc.3: SEQ, its own pattern (started by a key, latched or held).
+inline const juce::StringArray kickSourceNames{"Beat", "MIDI", "SEQ"};
 
 enum class Genre
 {

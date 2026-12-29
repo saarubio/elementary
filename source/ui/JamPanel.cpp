@@ -4,9 +4,8 @@ namespace elementary::ui
 {
 namespace
 {
-constexpr int padding = 22;
-constexpr int headerHeight = 60;
-const char* names[] = {"BASSLINE", "ACID", "LEAD", "PAD", "KICK"};
+constexpr int padding = 14;
+const char* names[] = {"BASS", "ACID", "LEAD", "PAD", "KICK"};
 
 juce::Identifier key(const char* what, int element)
 {
@@ -23,7 +22,7 @@ juce::Colour colourOf(int element)
 
 bool JamPanel::isOn(const juce::ValueTree& state, int element)
 {
-    return static_cast<bool>(state.getProperty(key("on", element), false));
+    return static_cast<bool>(state.getProperty(key("on", element), true));
 }
 
 float JamPanel::gainDb(const juce::ValueTree& state, int element)
@@ -58,7 +57,7 @@ JamPanel::JamPanel(PluginProcessor& processorToUse, PresetManager& presetsToUse)
         strip.jam.setColour(juce::TextButton::buttonOnColourId, colours::paper);
         strip.jam.setColour(juce::TextButton::textColourOnId, colours::ink);
         giveLed(strip.jam);
-        strip.jam.setTooltip("Jam: plays along with the element in front while Cubase is stopped");
+        strip.jam.setTooltip("On: this element plays in the jam. Off: it stops");
         strip.jam.onClick = [this, e]
         {
             processor.getParameters().state.setProperty(
@@ -113,11 +112,6 @@ JamPanel::JamPanel(PluginProcessor& processorToUse, PresetManager& presetsToUse)
     addAndMakeVisible(jamMenu);
     saveButton.setTooltip("Save this jam: every element's sound, the patterns and this mix (Jam #1...)");
     saveButton.onClick = [this] { openNaming(true); };
-    closeButton.onClick = [this]
-    {
-        if (onClose)
-            onClose();
-    };
     confirmButton.onClick = [this]
     {
         if (presets.saveJam(nameBox.getText()))
@@ -125,7 +119,7 @@ JamPanel::JamPanel(PluginProcessor& processorToUse, PresetManager& presetsToUse)
         openNaming(false);
     };
     cancelButton.onClick = [this] { openNaming(false); };
-    for (auto* c : std::initializer_list<juce::Component*>{&saveButton, &closeButton})
+    for (auto* c : std::initializer_list<juce::Component*>{&saveButton})
         addAndMakeVisible(c);
     for (auto* c : std::initializer_list<juce::Component*>{&confirmButton, &cancelButton, &nameBox})
         addChildComponent(c);
@@ -181,8 +175,7 @@ void JamPanel::refresh(int frontElement, bool cubasePlays)
     for (int e = 0; e < PluginProcessor::numElements; ++e)
     {
         auto& strip = strips[static_cast<size_t>(e)];
-        strip.jam.setToggleState(e == frontElement || isOn(state, e), juce::dontSendNotification);
-        strip.jam.setEnabled(e != frontElement);
+        strip.jam.setToggleState(isOn(state, e), juce::dontSendNotification);
         if (!strip.level.isMouseButtonDown())
             strip.level.setValue(gainDb(state, e), juce::dontSendNotification);
     }
@@ -192,7 +185,6 @@ void JamPanel::refresh(int frontElement, bool cubasePlays)
         plays = cubasePlays;
         repaint();
     }
-    repaint(header); // the octaves and levels read out below are cheap to redraw
     for (auto& strip : strips)
         repaint(strip.octaveText), repaint(strip.levelText);
 }
@@ -200,81 +192,61 @@ void JamPanel::refresh(int frontElement, bool cubasePlays)
 void JamPanel::paint(juce::Graphics& g)
 {
     g.fillAll(colours::panel);
-    g.setColour(colours::ink);
-    g.fillRect(getLocalBounds().removeFromTop(sizes::rule));
-    auto tag = header.withWidth(120).withSizeKeepingCentre(120, 30).toFloat();
-    g.fillRect(tag);
-    g.setColour(colours::panel);
-    g.setFont(labelFont(12.0f));
-    g.drawText("JAM", tag, juce::Justification::centred);
-    g.setColour(colours::ink);
-    g.setFont(font(11.5f, true));
-    g.drawFittedText(plays
-                         ? "Cubase is playing: only the element in front plays (each track records its own)."
-                         : "Cubase stopped: the ticked elements play with the one in front, from the same "
-                           "keys, each at its own octave.",
-                     note, juce::Justification::centredLeft, 2);
-
     const auto& state = processor.getParameters().state;
     for (int e = 0; e < PluginProcessor::numElements; ++e)
     {
         const auto& strip = strips[static_cast<size_t>(e)];
-        g.setColour(colourOf(e).withAlpha(e == front || isOn(state, e) ? 1.0f : 0.45f));
+        const bool on = isOn(state, e);
+        g.setColour(colourOf(e).withAlpha(on ? 1.0f : 0.35f));
         g.fillRect(strip.bounds);
+        if (e == front)
+        {
+            g.setColour(colours::ink);
+            g.drawRect(strip.bounds, 2);
+        }
         g.setColour(colours::ink);
-        g.drawRect(strip.bounds, sizes::rule);
         g.fillRect(strip.title.toFloat());
         g.setColour(colourOf(e));
-        g.setFont(labelFont(12.0f));
+        g.setFont(labelFont(10.5f));
         g.drawText(names[e], strip.title, juce::Justification::centred);
         g.setColour(colours::ink);
-        g.setFont(font(11.0f, true));
-        if (e == front)
-            g.drawText("IN FRONT", strip.title.translated(0, strip.title.getHeight() + 2),
-                       juce::Justification::centred);
+        g.setFont(font(9.5f, true));
         const float db = gainDb(state, e);
         g.drawText(db <= -59.95f ? juce::String("Off") : juce::String(db, 1) + " dB", strip.levelText,
                    juce::Justification::centred);
-        const int oct = octave(state, e);
-        g.setFont(font(13.0f, true));
-        g.drawText("C" + juce::String(oct - 2), strip.octaveText, juce::Justification::centred);
-        drawPanelLabel(g, "Octave", strip.octaveText.translated(0, -18), juce::Justification::centred, 9.5f);
+        g.setFont(font(11.0f, true));
+        g.drawText("C" + juce::String(octave(state, e) - 2), strip.octaveText, juce::Justification::centred);
     }
 }
 
 void JamPanel::resized()
 {
-    auto area = getLocalBounds().reduced(padding, 0);
-    header = area.removeFromTop(headerHeight);
-    auto top = header;
-    top.removeFromLeft(136);
-    closeButton.setBounds(top.removeFromRight(84).withSizeKeepingCentre(84, 30));
-    top.removeFromRight(8);
-    saveButton.setBounds(top.removeFromRight(110).withSizeKeepingCentre(110, 30));
-    cancelButton.setBounds(saveButton.getBounds().withWidth(84));
-    top.removeFromRight(8);
-    const auto menuArea = top.removeFromRight(220).withSizeKeepingCentre(220, 30);
-    jamMenu.setBounds(menuArea);
-    nameBox.setBounds(menuArea.withTrimmedRight(70));
-    confirmButton.setBounds(menuArea.withLeft(menuArea.getRight() - 64));
-    note = top.reduced(8, 0);
-    area.removeFromBottom(16);
+    auto area = getLocalBounds().reduced(padding, 5);
+    jamsArea = area.removeFromRight(280);
+    auto row = jamsArea.withTrimmedLeft(10);
+    saveButton.setBounds(row.removeFromRight(92).withSizeKeepingCentre(92, 30));
+    cancelButton.setBounds(saveButton.getBounds());
+    row.removeFromRight(8);
+    jamMenu.setBounds(row.withSizeKeepingCentre(row.getWidth(), 30));
+    nameBox.setBounds(jamMenu.getBounds().withTrimmedRight(70));
+    confirmButton.setBounds(jamMenu.getBounds().withLeft(jamMenu.getRight() - 64));
     const int width = area.getWidth() / PluginProcessor::numElements;
     for (auto& strip : strips)
     {
-        strip.bounds = area.removeFromLeft(width).reduced(6, 0);
-        auto inside = strip.bounds.reduced(14, 12);
-        strip.title = inside.removeFromTop(28);
-        inside.removeFromTop(22);
-        strip.jam.setBounds(inside.removeFromTop(32).withSizeKeepingCentre(100, 32));
-        inside.removeFromTop(10);
-        auto octaveRow = inside.removeFromBottom(34);
-        inside.removeFromBottom(24);
-        strip.down.setBounds(octaveRow.removeFromLeft(36));
-        strip.up.setBounds(octaveRow.removeFromRight(36));
-        strip.octaveText = octaveRow;
-        strip.levelText = inside.removeFromBottom(20);
-        strip.level.setBounds(inside.withSizeKeepingCentre(40, inside.getHeight()));
+        strip.bounds = area.removeFromLeft(width).reduced(3, 0);
+        auto inside = strip.bounds.reduced(6, 4);
+        // Row 1: its name, its octave. Row 2: ON, the level, the level in dB.
+        auto top = inside.removeFromTop(18);
+        strip.up.setBounds(top.removeFromRight(18));
+        strip.octaveText = top.removeFromRight(26);
+        strip.down.setBounds(top.removeFromRight(18));
+        top.removeFromRight(6);
+        strip.title = top;
+        inside.removeFromTop(4);
+        strip.jam.setBounds(inside.removeFromLeft(40));
+        inside.removeFromLeft(4);
+        strip.levelText = inside.removeFromRight(40);
+        strip.level.setBounds(inside);
     }
 }
 

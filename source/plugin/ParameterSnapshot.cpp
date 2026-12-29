@@ -358,12 +358,18 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) con
                       asFloat(kickClickTone), asFloat(kickClickLength), asFloat(kickSub), asFloat(kickWarmth),
                       asFloat(kickDrive), 0.0f, 160.0f, 0.0f, bpm);
     s.kickFromMidi = asInt(kickSource) == 1;
+    s.kickBeat = asInt(kickSource) == 0;
     const bool bass = s.element == Element::bassline || s.element == Element::acid;
     const float length = asFloat(duckLength);
     s.dip = dsp::makeKick(bass && asFloat(kickDuck) > 0.5f, 0, 0.0f, 0.0f, 1.0f, 0.0f, 10.0f, 0.0f,
                           0.55f * length, 0.45f * length, 1.45f, -60.0f, 3000.0f, 1.0f, 0.0f, 0.0f, 0.0f,
                           asFloat(kickDuck), asFloat(kickSplit), asFloat(kickGap), bpm);
     s.play.pattern = asEnum<PlayPattern>(playPattern);
+    // rc.3: the Kick's pattern player always runs a SEQ (A if the strip has none or an ARP).
+    if (s.element == Element::kick &&
+        !(s.play.pattern == PlayPattern::seqA || s.play.pattern == PlayPattern::seqB ||
+          s.play.pattern == PlayPattern::seqC))
+        s.play.pattern = PlayPattern::seqA;
     s.play.latch = asFloat(playLatch) >= 0.5f;
     s.play.length = asFloat(playLength);
     s.play.swing = asFloat(playSwing);

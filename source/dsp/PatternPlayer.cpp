@@ -346,6 +346,25 @@ void PatternPlayer::triggerStep(Block& block, std::int64_t index, int sample) no
         return;
     lastRoot = root;
 
+    // v1.8.0-rc.3, Kick: a step that plays is a hit ("!" full, else softer); Beat: every beat. Held
+    // or latched keys run it, as for the others; no notes.
+    if (s.element == choices::Element::kick)
+    {
+        if (s.kickBeat)
+        {
+            if (index - StepGrid::floorDiv(index, 8) * 8 == 0)
+                kicks.add(sample);
+            return;
+        }
+        const auto hit =
+            bank != nullptr
+                ? bank->step(static_cast<int>(s.element), static_cast<int>(s.genre), slot, step)
+                : patterns::seqPattern(s.element, s.genre, slot).steps[static_cast<size_t>(step % 16)];
+        if (hit.on)
+            kicks.add(sample, hit.accent ? 1.0f : 0.7f);
+        return;
+    }
+
     double heldBefore = 0.0; // rc.8: the tied steps before the last one, held in full
     if (seq)
     {

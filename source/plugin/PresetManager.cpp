@@ -352,7 +352,12 @@ void PresetManager::switchElement(choices::Element element)
         arriving = initialSound(element);
     if (auto saved = arriving.getChildWithProperty(idProperty, ids::genre); saved.isValid())
         saved.setProperty(valueProperty, genreNow, nullptr);
+    // rc.3, Jam: the element left goes on playing from what it was left as; nobody is in front
+    // while the knobs change over, then the arriving one is.
+    processor.setJamSound(static_cast<int>(from), leaving);
+    processor.setJamFront(-1);
     apply(arriving, false);
+    processor.setJamFront(static_cast<int>(element));
 
     const auto presetFile = juce::File::isAbsolutePath(file.getFullPathName()) ? file : juce::File();
     const auto saved = presets::PresetLibrary::read(presetFile);
@@ -367,6 +372,7 @@ void PresetManager::refreshJam()
 {
     const auto memory = processor.getParameters().state.getChildWithName(memoryType);
     const int front = static_cast<int>(currentElement());
+    processor.setJamFront(front);
     for (int e = 0; e < PluginProcessor::numElements; ++e)
     {
         if (e == front)
@@ -374,6 +380,37 @@ void PresetManager::refreshJam()
         const auto kept = memory.getChildWithProperty(elementProperty, e);
         processor.setJamSound(e, kept.isValid() ? kept : initialSound(static_cast<choices::Element>(e)));
     }
+}
+
+void PresetManager::setJamMode(bool on)
+{
+    auto& state = processor.getParameters().state;
+    state.setProperty("ui.jam.mode", on, nullptr);
+    if (on)
+    {
+        // Every element latched: the one in front now, the others in what they keep.
+        if (auto* latch = processor.getParameters().getParameter(ids::playLatch); latch->getValue() < 0.5f)
+        {
+            latch->beginChangeGesture();
+            latch->setValueNotifyingHost(1.0f);
+            latch->endChangeGesture();
+        }
+        auto memory = state.getChildWithName(memoryType);
+        for (auto kept : memory)
+        {
+            if (auto value = kept.getChildWithProperty(idProperty, ids::playLatch); value.isValid())
+                value.setProperty(valueProperty, 1.0f, nullptr);
+            else
+            {
+                juce::ValueTree child(parameterType);
+                child.setProperty(idProperty, ids::playLatch, nullptr);
+                child.setProperty(valueProperty, 1.0f, nullptr);
+                kept.appendChild(child, nullptr);
+            }
+        }
+        refreshJam();
+    }
+    processor.loadJamState();
 }
 
 juce::String PresetManager::nextJamName() const
