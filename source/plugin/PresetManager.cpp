@@ -87,19 +87,13 @@ namespace
 {
 bool hasKick(const juce::ValueTree& parameters)
 {
-    return parameters.getChildWithProperty(idProperty, ids::kickOn).isValid();
+    return parameters.getChildWithProperty(idProperty, ids::kickSnap).isValid(); // v1.8: a Kick preset
 }
 } // namespace
 
-bool PresetManager::kickIsOn() const
-{
-    return processor.getParameters().getRawParameterValue(ids::kickOn)->load() >= 0.5f;
-}
-
 bool PresetManager::kickElement() const
 {
-    const auto element = currentElement();
-    return element == choices::Element::bassline || element == choices::Element::acid;
+    return currentElement() == choices::Element::kick; // v1.8: only the Kick element saves the kick
 }
 
 juce::String PresetManager::fingerprintNow() const

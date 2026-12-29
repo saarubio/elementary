@@ -125,6 +125,8 @@ private:
     std::atomic<double> currentPpq{0.0};
     std::atomic<bool> seqListening{false};
     std::atomic<bool> patternRunning{false}; // rc.11
+    dsp::KickClock kickClock;                // v1.8: the Kick element's beat or notes
+    dsp::KickTriggers beatTriggers;
     juce::AbstractFifo seqKeys{64};
     std::array<int, 64> seqKeyNotes{};
     juce::MidiBuffer listenedMidi; // the block's MIDI without the keys the editor took

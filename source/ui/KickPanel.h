@@ -9,12 +9,10 @@
 namespace elementary::ui
 {
 
-// v1.7: the Kick (Bassline and Acid). Its title is its on/off, as the trance gate's; factory kick
-// presets (rc.2); its sound in three rows (rc.3); how the bass makes room for it (rc.4); and one
-// beat drawn. While the
-// kick plays, the beat is drawn live as the engine plays it (it sweeps left to right like a
-// scope); BASS adds the bass over it, with the moments the two cancel shaded red. When nothing
-// plays, the hit as the settings make it, with its pitch falling onto the key.
+// v1.8: the Kick element's page, in its red. Its title; its presets (the factory kicks, then
+// yours); what plays it (every beat, or MIDI notes); its sound in three rows; and one beat drawn,
+// live as it plays (sweeping left to right like a scope) or, when nothing plays, the hit as the
+// settings make it, its pitch falling onto the key.
 class KickPanel final : public juce::Component
 {
 public:
@@ -24,7 +22,7 @@ public:
     void paint(juce::Graphics& g) override;
     void resized() override;
 
-    static constexpr int preferredHeight = 342; // rc.4: four rows of controls
+    static constexpr int preferredHeight = 420; // v1.8: the Kick page (it grows to fill)
 
 private:
     void renderPicture();
@@ -45,26 +43,19 @@ private:
     void openNaming();
     void closeNaming(bool save);
     void deleteUserKick(int index);
-    void matchToBass(); // rc.11, MATCH
     void paintScope(juce::Graphics& g, juce::Rectangle<float> area) const;
     void paintLive(juce::Graphics& g, juce::Rectangle<float> plot) const;
     void paintHit(juce::Graphics& g, juce::Rectangle<float> plot) const;
 
     juce::AudioProcessorValueTreeState& parameters;
-    juce::TextButton onButton{"KICK"};
-    juce::AudioProcessorValueTreeState::ButtonAttachment onAttachment;
     juce::ComboBox presets;
-    juce::TextButton bassButton{"BASS"};
-    juce::TextButton keyButton{"KEY"};     // rc.4: tune the kick to the note the bass plays from
-    juce::TextButton matchButton{"MATCH"}; // rc.11: KEY, and the duck set for this kick
     std::vector<UserKick> userKicks;
     juce::TextEditor nameBox;
     juce::TextButton saveButton{"SAVE"}, cancelButton{"CANCEL"};
     bool naming = false;
-    int menuFor = -1; // the kick the menu was built for (its Delete item)
-    double bpmNow = 145.0;
-    int playedRoot = -1;
-    std::unique_ptr<Menu> tune;
+    int menuFor = -1;                   // the kick the menu was built for (its Delete item)
+    std::unique_ptr<Menu> tune, source; // v1.8: source = Beat or MIDI
+    juce::Rectangle<int> titleArea, sourceLabel;
     std::vector<std::unique_ptr<Knob>> knobs;
 
     dsp::KickSettings shownSettings;
@@ -72,13 +63,34 @@ private:
     bool on = false;
     std::vector<float> wave, pitch;
     juce::Rectangle<int> scopeArea;
-    std::array<juce::Rectangle<int>, 4> rowLabels; // PITCH, AMP, CLICK, BASS
+    std::array<juce::Rectangle<int>, 3> rowLabels; // PITCH, AMP, CLICK
 
     // The live beat, copied from the engine each frame.
     using Column = std::array<float, dsp::KickScope::columns>;
     Column kickLow{}, kickHigh{}, bassLow{}, bassHigh{}, agreement{};
     float position = -1.0f;
     bool live = false; // a kick has played since the panel opened
+};
+
+// v1.8, Bassline and Acid: the bass's lows dip on every beat (Cubase's, or the pattern's), shaped
+// like a kick Length ms long, so the bass makes room for a kick on another track without a
+// sidechain. Duck, Split, Gap, Length, and the dip drawn over one beat. In the kick's red.
+class DuckPanel final : public juce::Component
+{
+public:
+    explicit DuckPanel(juce::AudioProcessorValueTreeState& parameters);
+
+    void refresh(const Frame& frame, bool animate);
+    void paint(juce::Graphics& g) override;
+    void resized() override;
+
+    static constexpr int preferredHeight = 112;
+
+private:
+    std::vector<std::unique_ptr<Knob>> knobs;
+    juce::Rectangle<int> titleArea, pictureArea;
+    dsp::KickSettings dip;
+    double bpm = 145.0;
 };
 
 } // namespace elementary::ui

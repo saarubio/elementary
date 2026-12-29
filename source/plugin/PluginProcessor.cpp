@@ -8,11 +8,9 @@
 namespace elementary
 {
 PluginProcessor::PluginProcessor()
-    // Output 2 ("Kick") is declared from v1.0, off and silent, so the outputs stored in a
-    // Cubase project never change when the Kick element arrives (docs/DAW_COMPATIBILITY.md).
-    : juce::AudioProcessor(BusesProperties()
-                               .withOutput("Output", juce::AudioChannelSet::stereo(), true)
-                               .withOutput("Kick", juce::AudioChannelSet::stereo(), false))
+    // v1.8 (Saar): one output. The Kick is an element of its own, on its own track; output 2
+    // ("Kick", v1.0 to v1.7) is gone (docs/DAW_COMPATIBILITY.md).
+    : juce::AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true))
     , parameters(*this, nullptr, parametersType, createParameterLayout())
     , snapshot(parameters)
 {
@@ -63,13 +61,7 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
     const auto output = layouts.getMainOutputChannelSet();
     if (output != juce::AudioChannelSet::mono() && output != juce::AudioChannelSet::stereo())
         return false;
-    // The Kick output: off, or stereo.
-    if (layouts.outputBuses.size() > 1)
-    {
-        const auto kick = layouts.getChannelSet(false, 1);
-        return kick.isDisabled() || kick == juce::AudioChannelSet::stereo();
-    }
-    return true;
+    return layouts.outputBuses.size() == 1;
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -164,23 +156,34 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     snapshot.read(settings, transport.bpm, transport.ppqAtStart);
     currentPpq.store(transport.ppqAtStart);
 
-    // The play strip turns held keys into its pattern before the engine hears them.
-    patternPlayer.process(midi, patternMidi, numSamples, transport, settings);
-    if (!auditionMidi.isEmpty())
-        patternMidi.addEvents(auditionMidi, 0, numSamples, 0);
+    // v1.8: the Kick element plays only its kick, from the beat or from the notes; no voice hears
+    // the keys. The others: the play strip turns held keys into its pattern before the engine
+    // hears them, and Bassline and Acid dip their lows on each beat (Cubase's, or the pattern's).
+    const auto* hits = &patternPlayer.kickTriggers();
+    if (settings.element == choices::Element::kick)
+    {
+        kickClock.process(midi, numSamples, transport.ppqAtStart, transport.bpm, sampleRate,
+                          transport.playing, settings.kickFromMidi, beatTriggers);
+        hits = &beatTriggers;
+        patternMidi.clear();
+    }
+    else
+    {
+        patternPlayer.process(midi, patternMidi, numSamples, transport, settings);
+        if (!auditionMidi.isEmpty())
+            patternMidi.addEvents(auditionMidi, 0, numSamples, 0);
+        if (settings.dip.on && transport.playing)
+        {
+            kickClock.process({}, numSamples, transport.ppqAtStart, transport.bpm, sampleRate, true, false,
+                              beatTriggers);
+            hits = &beatTriggers;
+        }
+    }
 #if ELEMENTARY_IS_DEV
     const double renderStart = juce::Time::getMillisecondCounterHiRes();
 #endif
-    // Everything plays on the main output. v1.7: the kick plays on output 2 when the host has it
-    // on, else on the main output with the rest.
     auto main = getBusBuffer(buffer, false, 0);
-    if (auto* kickBus = getBus(false, 1); kickBus != nullptr && kickBus->isEnabled())
-    {
-        auto kickOutput = getBusBuffer(buffer, false, 1);
-        engine.process(main, patternMidi, settings, transport, patternPlayer.kickTriggers(), &kickOutput);
-    }
-    else
-        engine.process(main, patternMidi, settings, transport, patternPlayer.kickTriggers(), nullptr);
+    engine.process(main, patternMidi, settings, transport, *hits, nullptr);
 #if ELEMENTARY_IS_DEV
     labTap.push(main, patternMidi, sampleRate,
                 (juce::Time::getMillisecondCounterHiRes() - renderStart) / 1000.0);

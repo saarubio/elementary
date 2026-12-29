@@ -8,6 +8,7 @@
 
 #include <array>
 #include <atomic>
+#include <bitset>
 #include <cmath>
 
 namespace elementary::dsp
@@ -89,13 +90,103 @@ inline KickSettings makeKick(bool on, int tuneIndex, float levelDb, float snapSe
 // Where the kicks start in a block (v1.7): the pattern player puts them on its beats.
 struct KickTriggers
 {
-    std::array<int, 16> positions{};
+    std::array<int, 64> positions{};
+    std::array<float, 64> gains{}; // v1.8: a MIDI note's velocity; 1 on the beat
     int count = 0;
-    void add(int sample) noexcept
+    void add(int sample, float gain = 1.0f) noexcept
     {
         if (count < static_cast<int>(positions.size()))
-            positions[static_cast<size_t>(count++)] = sample;
+        {
+            positions[static_cast<size_t>(count)] = sample;
+            gains[static_cast<size_t>(count++)] = gain;
+        }
     }
+};
+
+// v1.8: what plays the Kick element. Beat: a kick on every beat while Cubase plays; with Cubase
+// stopped (or in the standalone app), on every beat from the moment a key goes down while one is
+// held. MIDI: a kick for every note-on (any key, any channel), its velocity the hit's level.
+class KickClock
+{
+public:
+    void reset() noexcept
+    {
+        held.reset();
+        anchor = -1.0;
+    }
+
+    void process(const juce::MidiBuffer& midi, int numSamples, double ppqStart, double bpm, double sampleRate,
+                 bool hostPlaying, bool fromMidi, KickTriggers& out) noexcept
+    {
+        out.count = 0;
+        const double ppqPerSample = bpm / 60.0 / sampleRate;
+        if (fromMidi)
+        {
+            for (const auto metadata : midi)
+                if (const auto message = metadata.getMessage(); message.isNoteOn())
+                    out.add(juce::jlimit(0, numSamples - 1, metadata.samplePosition),
+                            static_cast<float>(message.getVelocity()) / 127.0f);
+            anchor = -1.0;
+            return;
+        }
+        if (hostPlaying)
+        {
+            anchor = -1.0;
+            beats(0.0, ppqStart, ppqPerSample, 0, numSamples, out);
+            return;
+        }
+        // Stopped: from the first key down, while keys are held.
+        int at = 0;
+        for (const auto metadata : midi)
+        {
+            const auto message = metadata.getMessage();
+            const int sample = juce::jlimit(0, numSamples, metadata.samplePosition);
+            if (!message.isNoteOnOrOff())
+                continue;
+            if (anchor >= 0.0)
+                beats(anchor, ppqStart, ppqPerSample, at, sample, out);
+            at = sample;
+            const auto note = static_cast<size_t>(message.getNoteNumber());
+            if (message.isNoteOn())
+            {
+                if (held.none())
+                {
+                    anchor = ppqStart + sample * ppqPerSample;
+                    out.add(juce::jmin(sample, numSamples - 1));
+                    at = sample + 1;
+                }
+                held.set(note);
+            }
+            else
+            {
+                held.reset(note);
+                if (held.none())
+                    anchor = -1.0;
+            }
+        }
+        if (anchor >= 0.0)
+            beats(anchor, ppqStart, ppqPerSample, at, numSamples, out);
+    }
+
+private:
+    // Every beat (origin + whole beats) that falls on a sample in [from, to).
+    static void beats(double origin, double ppqStart, double ppqPerSample, int from, int to,
+                      KickTriggers& out) noexcept
+    {
+        const double first = ppqStart + from * ppqPerSample - origin;
+        for (auto beat = std::ceil(first - 1.0e-9);; beat += 1.0)
+        {
+            const auto sample =
+                static_cast<int>(std::ceil((origin + beat - ppqStart) / ppqPerSample - 1.0e-4));
+            if (sample >= to)
+                break;
+            if (sample >= from)
+                out.add(sample);
+        }
+    }
+
+    std::bitset<128> held;
+    double anchor = -1.0; // where the held keys' beat started, -1 = none
 };
 
 // rc.2: the last beat as the engine played it, for the Kick panel: from each kick to the next,
@@ -168,8 +259,9 @@ public:
         samples = 0;
     }
 
-    void trigger(const KickSettings& s) noexcept
+    void trigger(const KickSettings& s, float gain = 1.0f) noexcept
     {
+        hitGain = gain; // v1.8: a MIDI note's velocity
         active = true;
         samples = 0;
         phase = 0.0;
@@ -268,7 +360,7 @@ private:
 
         if (s.driveGain > 1.001f)
             x = std::tanh(s.driveGain * x) / s.driveGain * s.driveMakeUp;
-        return safety(x * s.outputGain * s.levelGain);
+        return safety(x * s.outputGain * s.levelGain * hitGain);
     }
 
     // A soft knee above 0.8 that never passes 1.0 (0 dBFS before the master gain).
@@ -282,6 +374,7 @@ private:
     }
 
     double fastRate = 96000.0;
+    float hitGain = 1.0f;
     bool active = false;
     juce::int64 samples = 0;
     double phase = 0.0;

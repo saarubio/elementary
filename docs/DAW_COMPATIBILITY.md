@@ -170,11 +170,10 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
   offline renders.
 - Parameter changes are smoothed so automation never clicks.
 - Output only. Zero latency. The tail length is reported.
-- **Outputs (frozen, v1.0).** Output 1 "Output", mono or stereo, on: everything
-  plays here. Output 2 "Kick", stereo, off by default. Cubase stores a plugin's
-  outputs in the project, so the Kick output is declared from v1.0 although it
-  stays silent until the Kick element; activating it in Cubase now gives a
-  silent pair. Never add, remove or reorder outputs after this.
+- **Outputs (v1.8).** One output, "Output", mono or stereo: everything plays
+  here. Output 2 "Kick" (declared v1.0 to v1.7) was removed in v1.8 (Saar: one
+  instrument per track; the kick is an element of its own). Allowed only because
+  nothing is compatible before v2.0; from v2.0 the outputs are frozen again.
   (The oscillators run at twice the rate, v0.9; the half-band filter that brings
   them back adds 0.2 ms between a note-on and its sound, too little to report or
   compensate, and the same in real time and offline.)
@@ -210,8 +209,8 @@ plugin. The dev flavour (`ElmD`, `Elementary Dev`) can never replace the stable 
 7. Automate a Factor: the linked knobs follow. Automate a linked Shape knob: it
    is ignored until its link is switched off (also automatable).
 8. Resize the window from its corner, save, reopen: it opens at that size.
-9. Activate output 2 (Kick) in the VST Instruments rack: the project still plays
-   on output 1 and output 2 is silent.
+9. (v1.8) Elementary offers one output only; an instance on the Kick element plays
+   its kick there.
 10. Save a preset, change a knob (the name gets `*`), load another preset and come back:
     the sound is the saved one. Save the project, reopen: the preset name (and `*`) is right.
 11. Open a project saved before v1.1 that uses the LFOs: it sounds the same, and the LFO

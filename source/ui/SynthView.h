@@ -30,8 +30,9 @@ public:
 
     // The height that shows everything without scrolling.
     int heightNeeded() const;
-    // v1.7: the Kick row on top, for Bassline and Acid. Returns true when it changed.
-    bool setKickShown(bool shown);
+    // v1.8: the Kick element's page is its Kick section alone (over everything else); Bassline and
+    // Acid have the Kick duck row on top. Returns true when it changed.
+    bool setElementLayout(bool kickPage, bool duckRow);
 
 private:
     struct Cell;
@@ -40,7 +41,8 @@ private:
 
     std::vector<std::unique_ptr<Column>> columns;
     KickPanel kickPanel;
-    bool kickShown = false;
+    DuckPanel duckPanel;
+    bool kickPage = false, duckShown = false;
     TranceGatePanel gatePanel;
     ModPanel modPanel;
     Knob* osc1Unison = nullptr;

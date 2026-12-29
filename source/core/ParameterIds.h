@@ -295,9 +295,10 @@ inline constexpr const char* subFilter = "sub.filter";
 
 // v1.7: the Kick (Bassline and Acid). It plays on every beat while a pattern plays, on output 2
 // when that output is on in the host, else mixed into output 1.
-inline constexpr const char* kickOn = "kick.on";
-inline constexpr const char* kickTune = "kick.tune";   // E1..E2: the note its tail lands on
-inline constexpr const char* kickLevel = "kick.level"; // dB
+// v1.8: kick.on is gone (an instance on the Kick element always plays its kick).
+inline constexpr const char* kickSource = "kick.source"; // Beat (every beat) or MIDI (one per note)
+inline constexpr const char* kickTune = "kick.tune";     // E1..E2: the note its tail lands on
+inline constexpr const char* kickLevel = "kick.level";   // dB
 // rc.3 (rebuilt from Saar's kicks): the pitch (snap and sweep), the amp (hold and fade), the
 // click and the tone.
 inline constexpr const char* kickSnap = "kick.snap";               // semitones above the sweep
@@ -314,10 +315,12 @@ inline constexpr const char* kickClickLength = "kick.clickLength"; // ms
 inline constexpr const char* kickSub = "kick.sub";                 // dB
 inline constexpr const char* kickWarmth = "kick.warmth";           // %
 inline constexpr const char* kickDrive = "kick.drive";             // %
-// rc.4, the pair: the bass's lows dip under the kick.
-inline constexpr const char* kickDuck = "kick.duck";   // %
-inline constexpr const char* kickSplit = "kick.split"; // Hz: below it the bass dips
-inline constexpr const char* kickGap = "kick.gap";
+// v1.8, Bassline and Acid: the bass's lows dip on every beat, shaped like a kick of Length ms
+// (rc.4's duck, now without a kick in the same instance).
+inline constexpr const char* kickDuck = "duck.depth";    // %
+inline constexpr const char* kickSplit = "duck.split";   // Hz: below it the bass dips
+inline constexpr const char* kickGap = "duck.gap";       // ms: the lows back this long after the dip
+inline constexpr const char* duckLength = "duck.length"; // ms: the kick the dip makes room for
 // rc.7, the tighter bass.
 inline constexpr const char* fxSplit = "fx.split";   // Hz, 0 = off: below it no effects
 inline constexpr const char* playRoll = "play.roll"; // the three 16ths after each beat rise

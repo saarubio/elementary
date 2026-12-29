@@ -86,8 +86,9 @@ private:
 #endif
 
     View view = View::page;
+    bool kickPage = false; // v1.8: the Kick element is on
     juce::Rectangle<int> headerArea, presetArea, presetDisplay, contentArea, playArea, keysCaption;
-    std::array<juce::Rectangle<int>, 4> tabAreas;
+    std::array<juce::Rectangle<int>, 5> tabAreas;
     int shownElement = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FrontPanel)
