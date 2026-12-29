@@ -210,6 +210,20 @@ inline constexpr std::array<std::array<SeqPattern, 3>, 3> padSeq{{
       seq("Trance gate", "The gated-pad rhythm", "0! 0 . 0  0! . 0 0  . 0 0! .  0 0 . 0")}},
 }};
 
+// Kick (v1.8.0-rc.3), [genre][A, B, C]: a step that plays is a hit ("!" louder); its number is
+// ignored. Four on the floor first.
+inline constexpr std::array<std::array<SeqPattern, 3>, 3> kickSeq{{
+    {{seq("Four on the floor", "A kick on every beat", "0! . . .  0! . . .  0! . . .  0! . . ."),
+      seq("Roll in", "Every beat, a ghost before the last", "0! . . .  0! . . .  0! . . .  0! . 0 ."),
+      seq("Half time", "Beats 1 and 3", "0! . . .  . . . .  0! . . .  . . . .")}},
+    {{seq("Four on the floor", "A kick on every beat", "0! . . .  0! . . .  0! . . .  0! . . ."),
+      seq("Off-beat ghost", "Every beat, a ghost on the last 8th", "0! . . .  0! . . .  0! . . .  0! . 0 ."),
+      seq("Broken", "Beats 1, 2, 3 and the '3-and'", "0! . . .  0! . . .  0! . 0 .  . . . .")}},
+    {{seq("Four on the floor", "A kick on every beat", "0! . . .  0! . . .  0! . . .  0! . . ."),
+      seq("Double", "Every beat, the last doubled", "0! . . .  0! . . .  0! . . .  0! . . 0"),
+      seq("Break", "The first beat only", "0! . . .  . . . .  . . . .  . . . .")}},
+}};
+
 inline constexpr std::array<std::array<ArpPattern, 3>, 3> bassArp{{
     {{arp("Root and fifth", "Rolling, root and fifth", ArpOrder::rootFifth, ".Xxx .Xxx .Xxx .Xxx"),
       arp("Rolling up", "Rolling, up through the chord", ArpOrder::up, ".Xxx .Xxx .Xxx .Xxx"),
@@ -232,6 +246,7 @@ constexpr const SeqPattern& seqPattern(choices::Element element, choices::Genre 
     const auto& table = element == choices::Element::acid   ? detail::acidSeq
                         : element == choices::Element::lead ? detail::leadSeq
                         : element == choices::Element::pad  ? detail::padSeq
+                        : element == choices::Element::kick ? detail::kickSeq
                                                             : detail::bassSeq;
     return table[static_cast<size_t>(genre)][static_cast<size_t>(index)];
 }

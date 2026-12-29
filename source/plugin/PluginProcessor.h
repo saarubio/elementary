@@ -85,7 +85,11 @@ public:
     void setScreenModWheel(float value) noexcept { screenMod.store(value); }
     float getPitchWheel() const noexcept { return pitchWheelShown.load(); }
     float getModWheel() const noexcept { return modWheelShown.load(); }
-    const dsp::KickScope& getKickScope() const noexcept { return engine.kickScope(); } // v1.7.0-rc.2
+    const dsp::KickScope& getKickScope() const noexcept // v1.7.0-rc.2; rc.3: in Jam, the front's
+    {
+        const auto* scope = shownScope.load();
+        return scope != nullptr ? *scope : engine.kickScope();
+    }
     double getRunningSampleRate() const noexcept { return sampleRate; }
 
     // SEQ patterns as this project plays them (v0.12). The UI edits steps in the bank, then
@@ -110,7 +114,12 @@ public:
     {
         elementOctave[static_cast<size_t>(element)].store(octave);
     }
-    bool isJamming() const noexcept { return jamming.load(); } // another element plays along now
+    bool isJamming() const noexcept { return jamming.load(); } // Jam is on and playing now
+    // rc.3 (Saar, simpler): JAM is a mode. On (Cubase stopped): every ticked element has its own
+    // player and engine, latched; the tabs only choose what you see and what the keys play.
+    void setJamMode(bool on) noexcept { jamMode.store(on); }
+    bool isJamMode() const noexcept { return jamMode.load(); }
+    void setJamFront(int element) noexcept { jamFront.store(element); }
     bool isHostPlaying() const noexcept { return hostIsPlaying.load(); }
     // The jam's ticks, levels and octaves, kept with the project as "ui.jam.<what>.<element>"
     // properties (never inside an element's preset), into the audio thread.
@@ -161,13 +170,26 @@ private:
         juce::AudioBuffer<float> buffer;
         juce::MidiBuffer in, out;
         std::atomic<bool> loaded{false};
-        bool wasPlaying = false;
+        bool playing = false;
+        void reset() noexcept // stops at once (only if it played)
+        {
+            if (!playing)
+                return;
+            engine.reset();
+            player.reset();
+            clock.reset();
+            playing = false;
+        }
     };
     std::array<std::unique_ptr<JamSlot>, numElements> jam;
     std::array<std::atomic<bool>, numElements> jamOn{};
     std::array<std::atomic<float>, numElements> jamGainDb{};
     std::array<std::atomic<int>, numElements> elementOctave{};
     std::atomic<bool> jamming{false}, hostIsPlaying{false};
+    std::atomic<bool> jamMode{false}; // rc.3: JAM on
+    bool wasJamMode = false;
+    std::atomic<int> jamFront{0}; // rc.3: the element in front (-1 while a tab changes)
+    std::atomic<const dsp::KickScope*> shownScope{nullptr};
     void renderJam(juce::AudioBuffer<float>& main, const juce::MidiBuffer& keys,
                    const dsp::Transport& transport);
     dsp::KickTriggers beatTriggers;

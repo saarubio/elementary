@@ -36,6 +36,7 @@ public:
     std::function<void(bool play)> onPlayStop;   // rc.11
 
     void refresh(const Frame& frame);
+    void setJamMode(bool on);           // rc.3: PLAY / STOP rest in Jam (untick an element to stop it)
     juce::String getTooltip() override; // names the pattern under the mouse
     void paint(juce::Graphics& g) override;
     void resized() override;

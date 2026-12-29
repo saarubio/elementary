@@ -271,7 +271,11 @@ void PlayStrip::paint(juce::Graphics& g)
     drawPanelLabel(g, "Seq", seqBay.reduced(24, 0).withWidth(46), juce::Justification::centredLeft, 12.0f);
     drawPanelLabel(g, "Arp", arpBay.reduced(24, 0).withWidth(46), juce::Justification::centredLeft, 12.0f);
     paintSwitches(g, seqSwitches, static_cast<int>(choices::PlayPattern::seqA), 3);
+    if (element == choices::Element::kick) // rc.3: no ARP on the Kick
+        g.beginTransparencyLayer(0.3f);
     paintSwitches(g, arpSwitches, static_cast<int>(choices::PlayPattern::arpA), 4);
+    if (element == choices::Element::kick)
+        g.endTransparencyLayer();
     paintPreview(g, previewArea);
     drawPanelLabel(g, "Oct", octaveLabel, juce::Justification::centredLeft, 11.0f);
 }
@@ -319,9 +323,21 @@ void PlayStrip::resized()
         slider->setBounds(groove.removeFromLeft(each).withSizeKeepingCentre(each - 12, 40));
 }
 
+void PlayStrip::setJamMode(bool on)
+{
+    if (transport.isEnabled() == !on)
+        return;
+    transport.setEnabled(!on);
+    transport.setTooltip(on ? "In Jam, untick an element in the mixer to stop it"
+                            : "Play / Stop the pattern. Play after a stop starts it again from the keys it "
+                              "played from (each element remembers its own)");
+    transport.repaint();
+}
+
 void TransportButton::paintButton(juce::Graphics& g, bool over, bool down)
 {
     auto box = getLocalBounds().toFloat().reduced(0.5f);
+    g.setOpacity(isEnabled() ? 1.0f : 0.35f);
     g.setColour(down ? colours::lcdShade : (playing ? colours::ink : colours::paper));
     g.fillRect(box);
     g.setColour(colours::ink);
@@ -355,6 +371,9 @@ void PlayStrip::mouseUp(const juce::MouseEvent& e)
             if ((i == 3 && first == choices::PlayPattern::seqA) ||
                 !switchBounds(group, i).contains(e.getPosition()))
                 continue;
+            // rc.3: the Kick has SEQ patterns only (a hit per step).
+            if (element == choices::Element::kick && first == choices::PlayPattern::arpA)
+                return;
             const int chosen =
                 i == 3 ? static_cast<int>(choices::PlayPattern::arpPlain) : static_cast<int>(first) + i;
             // The lit switch again turns the pattern off.

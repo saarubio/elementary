@@ -111,20 +111,18 @@ FrontPanel::FrontPanel(PluginProcessor& processorToEdit)
     };
     seqEditor.onClose = [this] { seqEditor.setVisible(false); };
 
-    // v1.8.0-rc.2, Jam: its panel opens over the page like the pattern editor.
+    // rc.3, Jam (Saar, simpler): JAM is a mode. On: every element latched on its own player, the
+    // tabs only choose what you see and play, and a slim mixer under the preset row.
     addChildComponent(jamPanel);
     ui::giveLed(jamButton);
-    jamButton.setTooltip(
-        "Jam: play elements together while Cubase is stopped; the mix, the octaves, your jams");
+    jamButton.setTooltip("Jam: every element plays on, latched, while you move between them (Cubase "
+                         "stopped); untick one in the mixer to stop it. Off: everything stops");
     jamButton.onClick = [this]
     {
-        const bool open = !jamPanel.isVisible();
-        jamPanel.setVisible(open);
-        if (open)
-            jamPanel.toFront(false);
+        presetManager.setJamMode(!processor.isJamMode());
+        resized();
     };
     addAndMakeVisible(jamButton);
-    jamPanel.onClose = [this] { jamPanel.setVisible(false); };
     jamPanel.onOctave = [this](int element, int)
     {
         // The keyboard follows the element in front (all of them after a jam is loaded).
@@ -322,8 +320,6 @@ void FrontPanel::timerCallback()
         keysPanel.repaint();
         // v1.8: the Kick element is its Kick page; Bassline and Acid have the Kick duck row.
         kickPage = frame.inputs.element == choices::Element::kick;
-        playStrip.setEnabled(!kickPage);
-        playStrip.setAlpha(kickPage ? 0.45f : 1.0f);
         if (synthView.setElementLayout(kickPage, frame.inputs.element == choices::Element::bassline ||
                                                      frame.inputs.element == choices::Element::acid) ||
             true)
@@ -331,9 +327,13 @@ void FrontPanel::timerCallback()
         repaint(headerArea);
     }
     presetBar.refresh();
-    if (jamPanel.isVisible())
+    const bool jamMode = processor.isJamMode();
+    if (jamMode != jamPanel.isVisible()) // a project or a jam loaded with Jam on or off
+        resized();
+    if (jamMode)
         jamPanel.refresh(static_cast<int>(frame.inputs.element), processor.isHostPlaying());
-    jamButton.setToggleState(jamPanel.isVisible() || processor.isJamming(), juce::dontSendNotification);
+    jamButton.setToggleState(jamMode, juce::dontSendNotification);
+    playStrip.setJamMode(jamMode);
 }
 
 void FrontPanel::paint(juce::Graphics& g)
@@ -390,7 +390,7 @@ void FrontPanel::paint(juce::Graphics& g)
                 juce::Rectangle<float>(10.0f, 10.0f).withPosition(tab.getRight() - 18.0f, tab.getY() + 8.0f),
                 active, kickTab ? colours::kickDeep : colours::factors[0]);
         // v1.8.0-rc.2: a tab that jams along shows "JAM" in its corner.
-        if (!active && ui::JamPanel::isOn(processor.getParameters().state, i))
+        if (!active && processor.isJamMode() && ui::JamPanel::isOn(processor.getParameters().state, i))
         {
             g.setColour(colours::accent);
             g.setFont(labelFont(8.5f));
@@ -497,6 +497,14 @@ void FrontPanel::resized()
 
     auto keys = area.removeFromBottom(keysHeight);
     area.removeFromBottom(rule);
+    // rc.3: the Jam mixer under the preset row, while JAM is on.
+    const bool jamMode = processor.isJamMode();
+    jamPanel.setVisible(jamMode);
+    if (jamMode)
+    {
+        jamPanel.setBounds(area.removeFromTop(ui::JamPanel::preferredHeight));
+        area.removeFromTop(rule);
+    }
     playArea = area.removeFromBottom(ui::PlayStrip::preferredHeight);
     playStrip.setBounds(playArea);
     area.removeFromBottom(rule);
@@ -531,7 +539,6 @@ void FrontPanel::resized()
     presetBar.setBounds(presetDisplay);
 
     seqEditor.setBounds(contentArea);
-    jamPanel.setBounds(contentArea);
     pageScroller.setBounds(contentArea);
 #if ELEMENTARY_IS_DEV
     labView.setBounds(contentArea);

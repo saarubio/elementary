@@ -41,11 +41,13 @@ PluginProcessor::PluginProcessor()
 void PluginProcessor::loadJamState()
 {
     const auto& state = parameters.state;
+    jamMode.store(static_cast<bool>(state.getProperty("ui.jam.mode", false)));
     for (int e = 0; e < numElements; ++e)
     {
         const auto key = [e](const char* what)
         { return juce::Identifier("ui.jam." + juce::String(what) + "." + juce::String(e)); };
-        jamOn[static_cast<size_t>(e)].store(static_cast<bool>(state.getProperty(key("on"), false)));
+        jamOn[static_cast<size_t>(e)].store(
+            static_cast<bool>(state.getProperty(key("on"), true))); // rc.3: all on
         jamGainDb[static_cast<size_t>(e)].store(static_cast<float>(state.getProperty(key("gain"), 0.0f)));
         elementOctave[static_cast<size_t>(e)].store(
             juce::jlimit(3, 6, static_cast<int>(state.getProperty(key("octave"), 4))));
@@ -59,75 +61,65 @@ void PluginProcessor::setJamSound(int element, const juce::ValueTree& sound)
     slot.loaded.store(true);
 }
 
-// v1.8.0-rc.2: the other ticked elements, each from its kept sound, added into main with the
-// mixer's levels; the one in front gets its own level too. Only while Cubase is stopped.
 void PluginProcessor::renderJam(juce::AudioBuffer<float>& main, const juce::MidiBuffer& keys,
                                 const dsp::Transport& transport)
 {
-    const int front = static_cast<int>(settings.element);
+    // Every ticked element plays: the one in front from the live knobs and the keys (plus the
+    // pattern editor's KEYS), the others from their kept sounds, with no keys (their latched keys
+    // keep their patterns going). During a tab change (front -1) nobody is in front for a moment.
+    const int front = jamFront.load() == static_cast<int>(settings.element) ? jamFront.load() : -1;
     const int numSamples = main.getNumSamples();
-    std::array<bool, numElements> plays{};
+    main.clear();
     bool any = false;
     for (int e = 0; e < numElements; ++e)
     {
         auto& slot = *jam[static_cast<size_t>(e)];
-        plays[static_cast<size_t>(e)] = !transport.playing && e != front &&
-                                        jamOn[static_cast<size_t>(e)].load() && slot.loaded.load() &&
-                                        numSamples <= slot.buffer.getNumSamples();
-        any = any || plays[static_cast<size_t>(e)];
-    }
-    jamming.store(any);
-    if (any) // the element in front, at its own level in the mix
-        main.applyGain(0, numSamples,
-                       juce::Decibels::decibelsToGain(jamGainDb[static_cast<size_t>(front)].load(), -60.0f));
-    for (int e = 0; e < numElements; ++e)
-    {
-        auto& slot = *jam[static_cast<size_t>(e)];
-        if (!plays[static_cast<size_t>(e)])
+        if (!jamOn[static_cast<size_t>(e)].load() || numSamples > slot.buffer.getNumSamples() ||
+            (e != front && !slot.loaded.load()))
         {
-            if (slot.wasPlaying) // it stops at once, and starts clean next time
-            {
-                slot.engine.reset();
-                slot.player.reset();
-                slot.clock.reset();
-                slot.wasPlaying = false;
-            }
+            slot.reset(); // ticked off: it stops (and starts clean when ticked again)
             continue;
         }
-        slot.wasPlaying = true;
-        // The same keys, at this element's octave (against the one in front).
-        const int shift = 12 * (elementOctave[static_cast<size_t>(e)].load() -
-                                elementOctave[static_cast<size_t>(front)].load());
+        any = true;
         slot.in.clear();
-        for (const auto metadata : keys)
+        if (e == front)
         {
-            auto message = metadata.getMessage();
-            if (message.isNoteOnOrOff())
-                message.setNoteNumber(juce::jlimit(0, 127, message.getNoteNumber() + shift));
-            slot.in.addEvent(message, metadata.samplePosition);
+            // The keys play the element in front (the keyboard is at its own octave).
+            slot.in.addEvents(keys, 0, numSamples, 0);
+            slot.settings = settings;
         }
-        slot.snapshot.read(slot.settings, transport.bpm, transport.ppqAtStart);
-        slot.settings.element = static_cast<choices::Element>(e);
+        else
+        {
+            slot.snapshot.read(slot.settings, transport.bpm, transport.ppqAtStart);
+            slot.settings.element = static_cast<choices::Element>(e);
+        }
+        const bool kick = e == static_cast<int>(choices::Element::kick);
         const dsp::KickTriggers* hits = nullptr;
-        if (e == static_cast<int>(choices::Element::kick))
+        if (kick && slot.settings.kickFromMidi)
         {
             slot.clock.process(slot.in, numSamples, transport.ppqAtStart, transport.bpm, sampleRate, false,
-                               slot.settings.kickFromMidi, slot.hits);
+                               true, slot.hits);
             slot.out.clear();
             hits = &slot.hits;
         }
         else
         {
             slot.player.process(slot.in, slot.out, numSamples, transport, slot.settings);
+            if (kick)
+                slot.out.clear();
+            else if (e == front && !auditionMidi.isEmpty())
+                slot.out.addEvents(auditionMidi, 0, numSamples, 0);
             hits = &slot.player.kickTriggers();
         }
         juce::AudioBuffer<float> view(slot.buffer.getArrayOfWritePointers(), 2, numSamples);
         view.clear();
         slot.engine.process(view, slot.out, slot.settings, transport, *hits, nullptr);
+        slot.playing = true;
         const float gain = juce::Decibels::decibelsToGain(jamGainDb[static_cast<size_t>(e)].load(), -60.0f);
         for (int c = 0; c < main.getNumChannels(); ++c)
             main.addFrom(c, 0, view, juce::jmin(c, 1), 0, numSamples, gain);
     }
+    jamming.store(any);
 }
 
 void PluginProcessor::patternsEdited()
@@ -272,52 +264,82 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     snapshot.read(settings, transport.bpm, transport.ppqAtStart);
     currentPpq.store(transport.ppqAtStart);
 
-    // v1.8: the Kick element plays only its kick, from the beat or from the notes; no voice hears
-    // the keys. The others: the play strip turns held keys into its pattern before the engine
-    // hears them, and Bassline and Acid dip their lows on each beat (Cubase's, or the pattern's).
-    const auto* hits = &patternPlayer.kickTriggers();
-    if (settings.element == choices::Element::kick)
-    {
-        kickClock.process(midi, numSamples, transport.ppqAtStart, transport.bpm, sampleRate,
-                          transport.playing, settings.kickFromMidi, beatTriggers);
-        hits = &beatTriggers;
-        patternMidi.clear();
-    }
-    else
-    {
-        patternPlayer.process(midi, patternMidi, numSamples, transport, settings);
-        if (!auditionMidi.isEmpty())
-            patternMidi.addEvents(auditionMidi, 0, numSamples, 0);
-        if (settings.dip.on && transport.playing)
-        {
-            kickClock.process({}, numSamples, transport.ppqAtStart, transport.bpm, sampleRate, true, false,
-                              beatTriggers);
-            hits = &beatTriggers;
-        }
-    }
+    auto main = getBusBuffer(buffer, false, 0);
 #if ELEMENTARY_IS_DEV
     const double renderStart = juce::Time::getMillisecondCounterHiRes();
 #endif
-    auto main = getBusBuffer(buffer, false, 0);
-    engine.process(main, patternMidi, settings, transport, *hits, nullptr);
-    renderJam(main, midi, transport);
+    // v1.8.0-rc.3, Jam (Cubase stopped): every element on its own player and engine, the one in
+    // front from the live knobs and the keys; nothing stops when you change tabs.
+    const bool jamNow = jamMode.load() && !transport.playing;
+    if (jamNow != wasJamMode)
+    {
+        // Into Jam or out of it (Saar: Jam off, everything stops): start clean either way.
+        engine.reset();
+        patternPlayer.reset();
+        kickClock.reset();
+        for (auto& slot : jam)
+            slot->reset();
+        wasJamMode = jamNow;
+    }
+    if (jamNow)
+    {
+        renderJam(main, midi, transport);
+    }
+    else
+    {
+        jamming.store(false);
+        // v1.8: the Kick element plays only its kick; no voice hears the keys. rc.3: from its
+        // pattern (SEQ, or Beat with Cubase stopped: every beat while a key is held or latched),
+        // from the notes (MIDI), or every beat with Cubase playing (Beat). The others: the play
+        // strip turns held keys into its pattern, and Bassline and Acid dip on each beat.
+        const auto* hits = &patternPlayer.kickTriggers();
+        const bool kick = settings.element == choices::Element::kick;
+        if (kick && (settings.kickFromMidi || (settings.kickBeat && transport.playing)))
+        {
+            kickClock.process(midi, numSamples, transport.ppqAtStart, transport.bpm, sampleRate,
+                              transport.playing, settings.kickFromMidi, beatTriggers);
+            hits = &beatTriggers;
+            patternMidi.clear();
+        }
+        else
+        {
+            patternPlayer.process(midi, patternMidi, numSamples, transport, settings);
+            if (kick)
+                patternMidi.clear(); // the kick's pattern makes hits, never notes
+            else if (!auditionMidi.isEmpty())
+                patternMidi.addEvents(auditionMidi, 0, numSamples, 0);
+            if (settings.dip.on && transport.playing)
+            {
+                kickClock.process({}, numSamples, transport.ppqAtStart, transport.bpm, sampleRate, true,
+                                  false, beatTriggers);
+                hits = &beatTriggers;
+            }
+        }
+        engine.process(main, patternMidi, settings, transport, *hits, nullptr);
+    }
     hostIsPlaying.store(transport.playing);
 #if ELEMENTARY_IS_DEV
     labTap.push(main, patternMidi, sampleRate,
                 (juce::Time::getMillisecondCounterHiRes() - renderStart) / 1000.0);
 #endif
-    playStep.store(patternPlayer.currentStep());
-    patternRunning.store(patternPlayer.isRunning());
-    playedRoot.store(patternPlayer.playedRoot());
-    gateStep.store(engine.gateStep());
-    filterEnvelopeNow.store(engine.filterEnvelopeNow());
+    // What the UI shows: the element in front (in Jam, its own player and engine).
+    const auto frontIndex =
+        static_cast<size_t>(juce::jlimit(0, numElements - 1, static_cast<int>(settings.element)));
+    auto& shownPlayer = jamNow ? jam[frontIndex]->player : patternPlayer;
+    auto& shownEngine = jamNow ? jam[frontIndex]->engine : engine;
+    shownScope.store(&shownEngine.kickScope());
+    playStep.store(shownPlayer.currentStep());
+    patternRunning.store(shownPlayer.isRunning());
+    playedRoot.store(shownPlayer.playedRoot());
+    gateStep.store(shownEngine.gateStep());
+    filterEnvelopeNow.store(shownEngine.filterEnvelopeNow());
     for (size_t i = 0; i < modulatorNow.size(); ++i)
     {
-        modulatorNow[i].store(engine.modulatorNow(static_cast<int>(i)));
-        modulatorPhaseNow[i].store(engine.modulatorPhaseNow(static_cast<int>(i)));
+        modulatorNow[i].store(shownEngine.modulatorNow(static_cast<int>(i)));
+        modulatorPhaseNow[i].store(shownEngine.modulatorPhaseNow(static_cast<int>(i)));
     }
-    pitchWheelShown.store(engine.pitchBend());
-    modWheelShown.store(engine.modWheel());
+    pitchWheelShown.store(shownEngine.pitchBend());
+    modWheelShown.store(shownEngine.modWheel());
 
     if (hostPlaying)
     {

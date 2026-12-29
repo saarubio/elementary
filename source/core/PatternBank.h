@@ -22,7 +22,7 @@ namespace elementary::patterns
 class PatternBank
 {
 public:
-    static constexpr int numElements = 4;
+    static constexpr int numElements = 5; // v1.8.0-rc.3: the Kick has patterns too
     static constexpr int numGenres = 3;
     static constexpr int numSlots = 3;
 
