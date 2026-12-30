@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The installer's layout (scripts/make-installer.sh fills in @VERSION@ and @LABEL@). -->
+<installer-gui-script minSpecVersion="2">
+    <title>Elementary @LABEL@</title>
+    <welcome file="welcome.html" mime-type="text/html"/>
+    <conclusion file="conclusion.html" mime-type="text/html"/>
+    <options customize="allow" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_localSystem="true"/>
+    <os-version min="11.0"/>
+    <choices-outline>
+        <line choice="vst3"/>
+        <line choice="app"/>
+    </choices-outline>
+    <choice id="vst3" title="Elementary VST3 plugin"
+            description="For Cubase, Ableton Live, Bitwig, Studio One, FL Studio, Reaper. Installs to /Library/Audio/Plug-Ins/VST3.">
+        <pkg-ref id="com.saarubio.elementary.pkg.vst3"/>
+    </choice>
+    <choice id="app" title="Elementary app"
+            description="Plays without a DAW: your computer keyboard or a MIDI keyboard. Installs to /Applications.">
+        <pkg-ref id="com.saarubio.elementary.pkg.app"/>
+    </choice>
+    <pkg-ref id="com.saarubio.elementary.pkg.vst3" version="@VERSION@" onConclusion="none">Elementary-VST3.pkg</pkg-ref>
+    <pkg-ref id="com.saarubio.elementary.pkg.app" version="@VERSION@" onConclusion="none">Elementary-App.pkg</pkg-ref>
+</installer-gui-script>

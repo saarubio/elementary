@@ -65,7 +65,7 @@ function(elementary_add_plugin)
         NEEDS_MIDI_OUTPUT           FALSE
         IS_MIDI_EFFECT              FALSE
         EDITOR_WANTS_KEYBOARD_FOCUS FALSE
-        COPY_PLUGIN_AFTER_BUILD     TRUE
+        COPY_PLUGIN_AFTER_BUILD     ${ELEMENTARY_COPY_AFTER_BUILD}
         VST3_CATEGORIES             Instrument Synth
         AU_MAIN_TYPE                kAudioUnitType_MusicDevice
         FORMATS                     VST3 AU Standalone

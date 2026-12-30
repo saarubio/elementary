@@ -2,6 +2,18 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.8.0-rc.6 (an installer for friends)
+
+- **`scripts/make-installer.sh`** builds `dist/Elementary-<version>-mac.pkg`: the stable
+  Elementary as a VST3 and the standalone app, universal (Apple Silicon and Intel), macOS 11 or
+  newer, ad-hoc signed (no Apple Developer ID yet). Each part can be unticked in the installer;
+  the bundles install exactly where they belong (not relocatable). Builds in `build-installer/`
+  and installs nothing on the Mac that builds it.
+- **`dist/HOW-TO-INSTALL.txt`** for friends: allowing an unsigned package (Sequoia: Open Anyway
+  in Privacy & Security; older: right-click, Open), where things go, how to remove them.
+- `ELEMENTARY_COPY_AFTER_BUILD` (CMake option, on by default) so the installer build doesn't
+  install into ~/Library.
+
 ## v1.8.0-rc.5 (Jam: taller tabs only in Jam; the square is ON)
 
 Saar on rc.4: "This is perfect!", and two changes:

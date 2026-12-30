@@ -13,6 +13,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(ELEMENTARY_BUILD_STABLE "Build the stable plugin (the one used in real tracks)" ON)
 option(ELEMENTARY_BUILD_DEV "Build the dev plugin (installs next to stable, safe to break)" ON)
+option(ELEMENTARY_COPY_AFTER_BUILD "Install the plugins into ~/Library after each build" ON)
 
 # JUCE, pinned to an exact tag so every build is reproducible.
 include(FetchContent)
