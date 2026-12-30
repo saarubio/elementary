@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elementary: a synth built around musical roles</title>
+<meta name="description" content="Elementary is a free synth for macOS: Bassline, Acid, Lead, Pad and Kick, each shaped with five Factors, with patterns and a Jam mode. VST3 and standalone app.">
+<meta property="og:title" content="Elementary">
+<meta property="og:description" content="A synth built around musical roles: Bassline, Acid, Lead, Pad and Kick.">
+<meta property="og:image" content="img/bassline.png">
+<link rel="icon" href="img/icon.png">
+<style>
+@font-face { font-family: "JB"; src: url("fonts/JetBrainsMono-Regular.ttf") format("truetype"); font-weight: 400; }
+@font-face { font-family: "JB"; src: url("fonts/JetBrainsMono-Bold.ttf") format("truetype"); font-weight: 700; }
+:root {
+  --panel: #ece8df; --paper: #f7f5ef; --ink: #16171b; --quiet: #5e5c55;
+  --lcd: #d3dbcb; --lcd-ink: #222a24; --shade: #b9c2b1; --led: #f08a4b; --blue: #2552d9;
+  --bass: #f3e37c; --acid: #a9ccef; --lead: #afe28c; --pad: #c9b6f2; --fx: #f5b07d; --kick: #ef6f5e;
+  --rule: 3px;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--panel); color: var(--ink); font: 15px/1.6 "JB", ui-monospace, Menlo, monospace; }
+a { color: inherit; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+.screw { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--ink); background: #d9d4c8; display: inline-block; position: relative; }
+.screw::after { content: ""; position: absolute; left: 1px; right: 1px; top: 4px; height: 2px; background: var(--ink); transform: rotate(-35deg); }
+
+/* Header strip, like the plugin's top row */
+header { border-bottom: var(--rule) solid var(--ink); background: var(--panel); position: sticky; top: 0; z-index: 10; }
+header .wrap { display: flex; align-items: center; gap: 18px; height: 64px; }
+.mark { font-weight: 700; letter-spacing: .32em; font-size: 18px; text-decoration: none; }
+nav { margin-left: auto; display: flex; gap: 6px; }
+nav a { text-decoration: none; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; font-weight: 700; padding: 8px 12px; border: 2px solid transparent; }
+nav a:hover { border-color: var(--ink); background: var(--paper); }
+
+/* Hero */
+.hero { padding: 72px 0 40px; }
+.hero .wrap { display: grid; grid-template-columns: 1.05fr 1fr; gap: 48px; align-items: center; }
+.word { font-weight: 700; font-size: clamp(38px, 6vw, 64px); letter-spacing: .3em; margin: 0; line-height: 1.1; }
+.bars { display: flex; gap: 4px; margin: 14px 0 28px; max-width: 420px; }
+.bars span { flex: 1; height: 8px; }
+.lede { font-size: 18px; max-width: 30em; margin: 0 0 30px; }
+.lede b { font-weight: 700; }
+.chip { display: inline-block; padding: 1px 8px; border: 2px solid var(--ink); font-weight: 700; font-size: 13px; }
+.download { display: inline-flex; align-items: center; gap: 14px; background: var(--ink); color: var(--paper); text-decoration: none; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; padding: 18px 26px; border: var(--rule) solid var(--ink); box-shadow: 6px 6px 0 rgba(22,23,27,.22); transition: transform .08s, box-shadow .08s; }
+.download:hover { transform: translate(-2px,-2px); box-shadow: 8px 8px 0 rgba(22,23,27,.22); }
+.download:active { transform: translate(3px,3px); box-shadow: 2px 2px 0 rgba(22,23,27,.22); }
+.led { width: 12px; height: 12px; background: var(--led); border: 2px solid var(--paper); flex: none; }
+.dl-meta { margin-top: 14px; font-size: 13px; color: var(--quiet); }
+.lcd { display: inline-flex; flex-wrap: wrap; gap: 6px 22px; align-items: baseline; background: var(--lcd); color: var(--lcd-ink); border: var(--rule) solid var(--ink); padding: 10px 16px; margin-bottom: 26px; font-size: 13px; }
+.lcd strong { font-size: 22px; white-space: nowrap; }
+.lcd span { white-space: nowrap; }
+.tag { font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; padding: 2px 7px; background: var(--led); color: var(--ink); border: 2px solid var(--ink); }
+.frame { border: var(--rule) solid var(--ink); background: var(--paper); box-shadow: 10px 10px 0 rgba(22,23,27,.18); line-height: 0; }
+.frame img { width: 100%; height: auto; display: block; }
+
+/* Sections */
+section { border-top: var(--rule) solid var(--ink); padding: 64px 0; }
+h2 { font-size: 13px; letter-spacing: .22em; text-transform: uppercase; margin: 0 0 8px; display: flex; align-items: center; gap: 12px; }
+h2::before { content: ""; width: 12px; height: 12px; background: var(--led); border: 2px solid var(--ink); }
+.title { font-size: 28px; font-weight: 700; margin: 0 0 28px; letter-spacing: .02em; }
+
+/* Element tabs over the gallery */
+.tabs { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 22px; }
+.tab { cursor: pointer; text-align: left; font: inherit; background: var(--paper); color: var(--ink); border: var(--rule) solid var(--ink); padding: 10px 40px 10px 14px; position: relative; min-width: 130px; }
+.tab b { display: block; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; }
+.tab small { font-size: 12px; }
+.tab::after { content: ""; position: absolute; right: 10px; top: 10px; width: 10px; height: 10px; background: #cbc7bc; }
+.tab[aria-selected="true"] { background: var(--ink); color: var(--paper); }
+.tab[aria-selected="true"]::after { background: var(--c, var(--bass)); }
+.tab.kick { background: var(--kick); }
+.tab.kick[aria-selected="true"] { background: var(--ink); color: var(--kick); }
+.caption { margin: 22px 0 0; max-width: 46em; }
+
+/* What's new */
+.notes { background: var(--paper); border: var(--rule) solid var(--ink); padding: 26px 30px; }
+.notes h3 { margin: 0 0 4px; font-size: 20px; }
+.notes .when { color: var(--quiet); font-size: 13px; margin-bottom: 18px; }
+.notes ul { padding-left: 20px; margin: 10px 0; }
+.notes li { margin: 6px 0; }
+.notes code { background: var(--lcd); padding: 0 4px; }
+.notes p { margin: 10px 0; }
+.older { margin-top: 18px; font-size: 13px; }
+
+/* Install */
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; counter-reset: s; }
+.step { background: var(--paper); border: var(--rule) solid var(--ink); padding: 22px; position: relative; }
+.step::before { counter-increment: s; content: counter(s); position: absolute; top: -3px; left: -3px; background: var(--ink); color: var(--paper); font-weight: 700; width: 34px; height: 34px; display: grid; place-items: center; }
+.step h3 { margin: 18px 0 8px; font-size: 16px; }
+.step p, .step li { font-size: 14px; }
+.step ul { padding-left: 18px; margin: 8px 0; }
+.note { margin-top: 18px; font-size: 13px; color: var(--quiet); max-width: 60em; }
+
+footer { border-top: var(--rule) solid var(--ink); padding: 28px 0 40px; font-size: 13px; }
+footer .wrap { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+footer .bars { margin: 0; width: 120px; }
+
+@media (max-width: 860px) {
+  .hero .wrap { grid-template-columns: 1fr; }
+  .steps { grid-template-columns: 1fr; }
+  nav { display: none; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <span class="screw" aria-hidden="true"></span>
+    <a class="mark" href="#">ELEMENTARY</a>
+    <nav>
+      <a href="#look">Look</a>
+      <a href="#new">What's new</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/saarubio/elementary">GitHub</a>
+    </nav>
+    <span class="screw" aria-hidden="true"></span>
+  </div>
+</header>
+
+<div class="hero">
+  <div class="wrap">
+    <div>
+      <h1 class="word">ELEMENTARY</h1>
+      <div class="bars" aria-hidden="true"><span style="background:var(--bass)"></span><span style="background:var(--acid)"></span><span style="background:var(--lead)"></span><span style="background:var(--pad)"></span><span style="background:var(--fx)"></span></div>
+      <p class="lede">A synth built around musical roles. Pick an element (<b>Bassline</b>, <b>Acid</b>, <b>Lead</b>, <b>Pad</b> or <b>Kick</b>), shape it with five Factors, play its patterns from one key, and press <b>JAM</b> to play them all together.</p>
+      <div class="lcd" id="lcd">
+        <span>LATEST <strong id="version">…</strong></span>
+        <span id="date"></span>
+        <span class="tag" id="testtag" hidden>Test version</span>
+      </div>
+      <div>
+        <a class="download" id="download" href="https://github.com/saarubio/elementary/releases">
+          <span class="led" aria-hidden="true"></span><span id="dl-label">Download for Mac</span>
+        </a>
+      </div>
+      <div class="dl-meta">macOS 11 or newer · Apple Silicon and Intel · VST3 plugin + app · <a href="#install">How to install</a></div>
+    </div>
+    <div class="frame"><img src="img/bassline.png" alt="Elementary playing a Bassline: five Factor faders, the filter and envelope displays, the synth knobs and the pattern strip" width="2520" height="1800"></div>
+  </div>
+</div>
+
+<section id="look">
+  <div class="wrap">
+    <h2>Look</h2>
+    <p class="title">Five elements, one panel</p>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" aria-selected="true" data-shot="bassline" style="--c:var(--bass)"><b>Bassline</b><small>rhythm</small></button>
+      <button class="tab" role="tab" aria-selected="false" data-shot="acid" style="--c:var(--acid)"><b>Acid</b><small>sequence</small></button>
+      <button class="tab kick" role="tab" aria-selected="false" data-shot="kick" style="--c:var(--bass)"><b>Kick</b><small>beat</small></button>
+      <button class="tab" role="tab" aria-selected="false" data-shot="jam" style="--c:var(--lead)"><b>Jam</b><small>all together</small></button>
+      <button class="tab" role="tab" aria-selected="false" data-shot="sequencer" style="--c:var(--pad)"><b>Sequencer</b><small>your patterns</small></button>
+    </div>
+    <div class="frame"><img id="shot" src="img/bassline.png" alt="" width="2520" height="1800"></div>
+    <p class="caption" id="caption"></p>
+  </div>
+</section>
+
+<section id="new">
+  <div class="wrap">
+    <h2>What's new</h2>
+    <p class="title">Latest release</p>
+    <div class="notes" id="notes"><p>Loading the latest release…</p></div>
+    <p class="older"><a href="https://github.com/saarubio/elementary/releases">All releases →</a></p>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <h2>Install</h2>
+    <p class="title">Three steps</p>
+    <div class="steps">
+      <div class="step">
+        <h3>Download and open</h3>
+        <p>Download the installer above and double-click it. This test version isn't signed by Apple yet, so macOS stops it the first time: click <b>Done</b>, not Move to Trash.</p>
+      </div>
+      <div class="step">
+        <h3>Allow it once</h3>
+        <ul>
+          <li><b>macOS 15 and newer:</b> System Settings › Privacy &amp; Security, scroll down, <b>Open Anyway</b>, then your password.</li>
+          <li><b>macOS 11 to 14:</b> right-click the installer, <b>Open</b>, then Open.</li>
+        </ul>
+      </div>
+      <div class="step">
+        <h3>Play</h3>
+        <p>In your DAW, rescan plugins (Cubase: Studio › VST Plug-in Manager › Rescan) and add <b>Elementary</b> as an instrument. Or open the Elementary app from Applications.</p>
+      </div>
+    </div>
+    <p class="note">It installs Elementary.vst3 in /Library/Audio/Plug-Ins/VST3 and Elementary.app in /Applications. To remove it, delete those two. Logic and GarageBand need the AU version, which isn't in this test yet: use the app. Feedback is welcome: what sounded good, what felt confusing, what broke (and in which DAW and macOS).</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="bars" aria-hidden="true"><span style="background:var(--bass)"></span><span style="background:var(--acid)"></span><span style="background:var(--lead)"></span><span style="background:var(--pad)"></span><span style="background:var(--fx)"></span></div>
+    <span>Elementary by Saar</span>
+    <a href="https://github.com/saarubio/elementary">Source on GitHub</a>
+    <span>Open source (AGPL-3.0)</span>
+  </div>
+</footer>
+
+<script>
+const repo = "saarubio/elementary";
+const captions = {
+  bassline: "Bassline: the rolling psy bass. Five Factor faders (Punch, Sub, Slide, Production, Mobile) move many knobs at once; the full synth sits under them.",
+  acid: "Acid: a 303-style line with its own Factors, accents and slides.",
+  kick: "Kick: its own element, from laser-sharp to deep. Pitch and amp drawn live, presets, and your own kicks saved.",
+  jam: "Jam: every element latched on one grid. Move between tabs and nothing stops; each tab holds its level, octave and on/off.",
+  sequencer: "Sequencer: draw notes, drag their length, 1/16 or 1/32, one or two bars, or play them in from your keyboard."
+};
+const shot = document.getElementById("shot"), caption = document.getElementById("caption");
+function show(name) {
+  document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", t.dataset.shot === name));
+  shot.src = "img/" + name + ".png";
+  shot.alt = caption.textContent = captions[name];
+}
+document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => show(t.dataset.shot)));
+show("bassline");
+
+// The newest release with a Mac installer: its link, version, date and notes.
+function esc(s) { return s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function inline(s) { return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>"); }
+function markdown(text) {
+  let html = "", list = false, para = [];
+  const flush = () => { if (para.length) { html += "<p>" + inline(para.join(" ")) + "</p>"; para = []; } };
+  for (const raw of text.replace(/\r/g, "").split("\n")) {
+    const line = raw.trimEnd();
+    const item = line.match(/^\s*[-*] (.*)/);
+    if (item) { flush(); if (!list) { html += "<ul>"; list = true; } html += "<li>" + inline(item[1]); continue; }
+    if (list && /^\s{2,}\S/.test(line)) { html += " " + inline(line.trim()); continue; }
+    if (list) { html += "</ul>"; list = false; }
+    const head = line.match(/^#{1,6} (.*)/);
+    if (head) { flush(); html += "<p><b>" + inline(head[1]) + "</b></p>"; continue; }
+    if (!line.trim()) { flush(); continue; }
+    para.push(line.trim());
+  }
+  flush(); if (list) html += "</ul>";
+  return html;
+}
+fetch("https://api.github.com/repos/" + repo + "/releases?per_page=15")
+  .then(r => r.ok ? r.json() : Promise.reject(r.status))
+  .then(releases => {
+    const release = releases.find(r => !r.draft && r.assets.some(a => a.name.endsWith(".pkg")));
+    if (!release) throw "none";
+    const pkg = release.assets.find(a => a.name.endsWith(".pkg"));
+    const version = release.tag_name.replace(/^v/, "");
+    const date = new Date(release.published_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+    document.getElementById("download").href = pkg.browser_download_url;
+    document.getElementById("dl-label").textContent = "Download " + version + " for Mac";
+    document.getElementById("version").textContent = version;
+    document.getElementById("date").textContent = date + " · " + (pkg.size / 1048576).toFixed(1) + " MB";
+    document.getElementById("testtag").hidden = !release.prerelease;
+    document.getElementById("notes").innerHTML =
+      "<h3>" + esc(release.name || version) + "</h3><div class=\"when\">" + date + "</div>" + markdown(release.body || "");
+  })
+  .catch(() => {
+    document.getElementById("version").textContent = "on GitHub";
+    document.getElementById("notes").innerHTML = "<p>See the <a href=\"https://github.com/" + repo + "/releases\">releases on GitHub</a>.</p>";
+  });
+</script>
+</body>
+</html>
