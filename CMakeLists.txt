@@ -13,6 +13,16 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(ELEMENTARY_BUILD_STABLE "Build the stable plugin (the one used in real tracks)" ON)
 option(ELEMENTARY_BUILD_DEV "Build the dev plugin (installs next to stable, safe to break)" ON)
+# The version as testers see it: the git tag at configure time (1.8.0-rc.10), else the version.
+execute_process(COMMAND git describe --tags --exact-match
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} OUTPUT_VARIABLE ELEMENTARY_TAG
+    OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+if(ELEMENTARY_TAG MATCHES "^v${PROJECT_VERSION}")
+    string(REGEX REPLACE "^v" "" ELEMENTARY_VERSION_LABEL "${ELEMENTARY_TAG}")
+else()
+    set(ELEMENTARY_VERSION_LABEL "${PROJECT_VERSION}")
+endif()
+
 option(ELEMENTARY_COPY_AFTER_BUILD "Install the plugins into ~/Library after each build" ON)
 
 # JUCE, pinned to an exact tag so every build is reproducible.

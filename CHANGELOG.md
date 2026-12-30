@@ -2,6 +2,15 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.8.0-rc.10 (install help; the build's own version shown)
+
+- **Install help** (HOW-TO-INSTALL.txt and the page): on macOS 15 and newer only Open Anyway in
+  Privacy & Security works (right-click › Open doesn't), the button shows for about an hour after
+  the blocked try; and the Terminal way for any macOS (`xattr -d com.apple.quarantine`, then
+  open). Saar used it.
+- **The plugin shows its release candidate** under the version in the header (v1.8.0 / rc.10),
+  taken from the git tag when the build is configured, so a tester can tell which build runs.
+
 ## v1.8.0-rc.9 (the page on Cloudflare Pages)
 
 - GitHub Pages builds stayed queued (no runner), so **`publish-release.sh` can publish the page

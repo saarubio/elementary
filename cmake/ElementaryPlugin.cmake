@@ -81,6 +81,7 @@ function(elementary_add_plugin)
     target_compile_definitions(${EP_TARGET}
         PUBLIC
             ELEMENTARY_IS_DEV=${EP_IS_DEV}
+            ELEMENTARY_VERSION_LABEL="${ELEMENTARY_VERSION_LABEL}"
             JUCE_WEB_BROWSER=0
             JUCE_USE_CURL=0
             JUCE_VST3_CAN_REPLACE_VST2=0)
