@@ -5,9 +5,9 @@
 #   scripts/publish-release.sh --skip-build  publish the installer already in dist/
 #
 # Run it on main with the version's tag on the last commit (the tag names the release).
-# It pushes main and the tag, publishes site/ (Cloudflare Pages, or GitHub Pages), builds the
-# installer, and creates the release "Elementary <version>" with the .pkg and HOW-TO-INSTALL.txt
-# (its notes: the version's CHANGELOG section; an -rc is marked as a test version). The page
+# It pushes main and the tag, builds the installer, creates the release "Elementary <version>"
+# with the .pkg and HOW-TO-INSTALL.txt (its notes: the version's CHANGELOG section; an -rc is
+# marked as a test version), then publishes site/ (Cloudflare Pages, or GitHub Pages). The page
 # finds the newest release by itself, so the page only changes when site/ does.
 #
 # The page on Cloudflare Pages (your own account), once:
@@ -56,13 +56,42 @@ if ! git push origin main "refs/tags/$tag"; then
     exit 1
 fi
 
-# 2. The page first, so it is up even before the installer is built.
+# 2. The installer.
+pkg="dist/Elementary-$label-mac.pkg"
+echo "== 2/4 The installer"
+if [[ "$build" == 1 ]]; then
+    scripts/make-installer.sh
+fi
+[[ -f "$pkg" && -f dist/HOW-TO-INSTALL.txt ]] || { echo "Missing $pkg (run without --skip-build)" >&2; exit 1; }
+
+# 3. The release, with this version's CHANGELOG section (without its title line) as notes.
+notes="$(mktemp)"
+trap 'rm -f "$notes"' EXIT
+awk -v head="## $tag " '
+    index($0, head) == 1 { on = 1; next }
+    on && /^## v/ { exit }
+    on { print }
+' CHANGELOG.md > "$notes"
+[[ -s "$notes" ]] || echo "Elementary $label." > "$notes"
+
+echo "== 3/4 Release $tag"
+flags=()
+[[ "$label" == *-* ]] && flags+=(--prerelease)
+if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+    gh release upload "$tag" "$pkg" dist/HOW-TO-INSTALL.txt --repo "$repo" --clobber
+    gh release edit "$tag" --repo "$repo" --notes-file "$notes" ${flags[@]+"${flags[@]}"}
+else
+    gh release create "$tag" "$pkg" dist/HOW-TO-INSTALL.txt --repo "$repo" \
+        --title "Elementary $label" --notes-file "$notes" --verify-tag ${flags[@]+"${flags[@]}"}
+fi
+
+# 4. The page last, so it never offers a version whose release isn't up yet.
 # The page goes to Cloudflare Pages when this repo names your Cloudflare account (see the top),
 # else to GitHub Pages.
 cfAccount="$(git config --get elementary.cloudflareAccount || true)"
 cfProject="$(git config --get elementary.cloudflareProject || echo elementary-synth)"
 if [[ -n "$cfAccount" ]]; then
-    echo "== 2/4 The page (site/ -> Cloudflare Pages, project $cfProject)"
+    echo "== 4/4 The page (site/ -> Cloudflare Pages, project $cfProject)"
     command -v npx >/dev/null || { echo "Needs Node for wrangler: brew install node" >&2; exit 1; }
     export CLOUDFLARE_ACCOUNT_ID="$cfAccount" # only ever this account, whatever else you can reach
     projects="$(npx --yes wrangler pages project list 2>/dev/null || true)"
@@ -73,42 +102,13 @@ if [[ -n "$cfAccount" ]]; then
         --commit-hash "$(git rev-parse HEAD)" --commit-message "$tag" --commit-dirty=true
     pageUrl="https://$cfProject.pages.dev/ (if the name was free; wrangler printed the address above)"
 else
-    echo "== 2/4 The page (site/ -> gh-pages)"
+    echo "== 4/4 The page (site/ -> gh-pages)"
     page="$(git commit-tree "$(git rev-parse HEAD:site)" -m "Page for $tag")"
     git push --force origin "$page:refs/heads/gh-pages"
     if ! gh api "repos/$repo/pages" >/dev/null 2>&1; then
         gh api -X POST "repos/$repo/pages" -f "source[branch]=gh-pages" -f "source[path]=/" >/dev/null
         echo "   GitHub Pages turned on: $pageUrl (the first build takes a minute or two)."
     fi
-fi
-
-# 3. The installer.
-pkg="dist/Elementary-$label-mac.pkg"
-echo "== 3/4 The installer"
-if [[ "$build" == 1 ]]; then
-    scripts/make-installer.sh
-fi
-[[ -f "$pkg" && -f dist/HOW-TO-INSTALL.txt ]] || { echo "Missing $pkg (run without --skip-build)" >&2; exit 1; }
-
-# 4. The release, with this version's CHANGELOG section (without its title line) as notes.
-notes="$(mktemp)"
-trap 'rm -f "$notes"' EXIT
-awk -v head="## $tag " '
-    index($0, head) == 1 { on = 1; next }
-    on && /^## v/ { exit }
-    on { print }
-' CHANGELOG.md > "$notes"
-[[ -s "$notes" ]] || echo "Elementary $label." > "$notes"
-
-echo "== 4/4 Release $tag"
-flags=()
-[[ "$label" == *-* ]] && flags+=(--prerelease)
-if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
-    gh release upload "$tag" "$pkg" dist/HOW-TO-INSTALL.txt --repo "$repo" --clobber
-    gh release edit "$tag" --repo "$repo" --notes-file "$notes" ${flags[@]+"${flags[@]}"}
-else
-    gh release create "$tag" "$pkg" dist/HOW-TO-INSTALL.txt --repo "$repo" \
-        --title "Elementary $label" --notes-file "$notes" --verify-tag ${flags[@]+"${flags[@]}"}
 fi
 
 echo
