@@ -22,6 +22,17 @@ scripts/build.sh all        # both
 The first build downloads JUCE into `.deps/`. Plugins install to
 `~/Library/Audio/Plug-Ins/`; in Cubase use Studio > VST Plug-in Manager > Rescan.
 
+## Installer (to share)
+
+```bash
+scripts/make-installer.sh   # -> dist/Elementary-<version>-mac.pkg + dist/HOW-TO-INSTALL.txt
+```
+
+One universal package (Apple Silicon and Intel, macOS 11+): the stable Elementary as a VST3
+(/Library/Audio/Plug-Ins/VST3) and the standalone app (/Applications). It builds in
+`build-installer/` and installs nothing on this Mac. Not signed by Apple yet: HOW-TO-INSTALL.txt
+tells friends how to allow it once.
+
 ## Two flavours
 
 | Plugin | Use | Plugin code |
