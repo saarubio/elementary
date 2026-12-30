@@ -14,3 +14,4 @@ xcuserdata/
 
 # Installer output
 dist/
+.wrangler/

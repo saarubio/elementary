@@ -2,6 +2,15 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.8.0-rc.11 (the page offers the newest release)
+
+- **The page's download was one version behind.** GitHub listed rc.10 after rc.9, and the page
+  took the first in the list. It now takes the latest published release.
+- **`publish-release.sh` publishes the page last**, after the release, so the page never offers
+  a version that isn't up yet.
+- The JAM button's tooltip describes the tab squares (it still spoke of the old mixer).
+- `.wrangler/` is ignored by git.
+
 ## v1.8.0-rc.10 (install help; the build's own version shown)
 
 - **Install help** (HOW-TO-INSTALL.txt and the page): on macOS 15 and newer only Open Anyway in

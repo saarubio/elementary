@@ -243,7 +243,10 @@ function markdown(text) {
 fetch("https://api.github.com/repos/" + repo + "/releases?per_page=15")
   .then(r => r.ok ? r.json() : Promise.reject(r.status))
   .then(releases => {
-    const release = releases.find(r => !r.draft && r.assets.some(a => a.name.endsWith(".pkg")));
+    // GitHub doesn't list them newest first (it put rc.10 after rc.9): take the latest published.
+    const release = releases
+      .filter(r => !r.draft && r.published_at && r.assets.some(a => a.name.endsWith(".pkg")))
+      .sort((a, b) => new Date(b.published_at) - new Date(a.published_at))[0];
     if (!release) throw "none";
     const pkg = release.assets.find(a => a.name.endsWith(".pkg"));
     const version = release.tag_name.replace(/^v/, "");

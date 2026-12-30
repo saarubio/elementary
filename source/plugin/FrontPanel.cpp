@@ -116,8 +116,9 @@ FrontPanel::FrontPanel(PluginProcessor& processorToEdit)
     // tabs only choose what you see and play, and a slim mixer under the preset row.
     addChildComponent(jamPanel);
     ui::giveLed(jamButton);
-    jamButton.setTooltip("Jam: every element plays on, latched, while you move between them (Cubase "
-                         "stopped); untick one in the mixer to stop it. Off: everything stops");
+    jamButton.setTooltip("Jam: every element plays on, latched, on one grid, while you move between them "
+                         "(Cubase stopped). The square in a tab turns that element on or off. Off: "
+                         "everything stops");
     jamButton.onClick = [this]
     {
         presetManager.setJamMode(!processor.isJamMode());
