@@ -21,20 +21,28 @@ PluginEditor::PluginEditor(PluginProcessor& processorToEdit)
     const double saved = processor.getParameters().state.getProperty(scaleProperty, 1.0);
     const double scale = juce::jlimit(minScale, maxScale, saved);
 
-    constexpr int w = FrontPanel::designWidth, h = FrontPanel::designHeight;
     setResizable(true, true);
+    fitPanel(scale);
+    panel.onDesignHeightChanged = [this]
+    { fitPanel(static_cast<double>(getWidth()) / FrontPanel::designWidth); };
+    constructed = true;
+}
+
+void PluginEditor::fitPanel(double scale)
+{
+    // rc.5: the panel is taller in Jam; the window keeps its scale and follows.
+    const int w = FrontPanel::designWidth, h = panel.getHeight();
     setResizeLimits(juce::roundToInt(w * minScale), juce::roundToInt(h * minScale),
                     juce::roundToInt(w * maxScale), juce::roundToInt(h * maxScale));
     getConstrainer()->setFixedAspectRatio(static_cast<double>(w) / h);
     setSize(juce::roundToInt(w * scale), juce::roundToInt(h * scale));
-    constructed = true;
 }
 
 void PluginEditor::resized()
 {
     const double scale = static_cast<double>(getWidth()) / FrontPanel::designWidth;
     panel.setTransform(juce::AffineTransform::scale(static_cast<float>(scale)));
-    panel.setBounds(0, 0, FrontPanel::designWidth, FrontPanel::designHeight);
+    panel.setBounds(0, 0, FrontPanel::designWidth, panel.getHeight());
     if (constructed)
         processor.getParameters().state.setProperty(scaleProperty, scale, nullptr);
 }

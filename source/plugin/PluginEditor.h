@@ -21,6 +21,7 @@ public:
     static constexpr double minScale = 0.7, maxScale = 1.6;
 
 private:
+    void fitPanel(double scale);
     PluginProcessor& processor;
     FrontPanel panel;
     bool constructed = false;

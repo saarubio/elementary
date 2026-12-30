@@ -11,9 +11,9 @@ namespace elementary::ui
 {
 
 // v1.8.0-rc.4, the Jam mixer, in the element tabs themselves (Saar), while JAM is on. In each tab
-// under its name: ON (playing in the jam: untick to silence it, tick again and it plays on), its
-// octave, and its level on a vertical fader. Lies over the header; clicks on a tab's empty part go
-// through to the tab.
+// under its name: its octave and its level on a vertical fader. Its ON is the square in the tab's
+// corner (rc.5; FrontPanel draws it and calls toggleOn). Lies over the header; clicks on a tab's empty part
+// go through to the tab.
 class JamPanel final : public juce::Component
 {
 public:
@@ -21,6 +21,7 @@ public:
 
     std::function<void(int element, int octave)> onOctave; // the keyboard follows the one in front
 
+    void toggleOn(int element); // rc.5: the tab's square (lit = in the jam)
     void setTabs(const std::array<juce::Rectangle<int>, PluginProcessor::numElements>& tabs);
     void refresh(int frontElement, bool cubasePlays);
     void paint(juce::Graphics& g) override;
@@ -40,7 +41,6 @@ public:
 private:
     struct Strip
     {
-        juce::TextButton jam{"ON"};
         juce::Slider level{juce::Slider::LinearBarVertical, juce::Slider::NoTextBox};
         juce::TextButton down{"-"}, up{"+"};
         juce::Rectangle<int> octaveText, levelText;

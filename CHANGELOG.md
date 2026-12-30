@@ -2,6 +2,16 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.8.0-rc.5 (Jam: taller tabs only in Jam; the square is ON)
+
+Saar on rc.4: "This is perfect!", and two changes:
+
+- **The tabs grow only in Jam.** Jam off, the window is back to 900 px high with the short
+  tabs; JAM on, the window grows by 64 px and the tabs hold the mixer. The window keeps its
+  scale.
+- **The square in each tab's corner is its ON in Jam** (yellow = playing in the jam; click it).
+  The ON buttons are gone. Out of Jam the square marks the element in front, as before.
+
 ## v1.8.0-rc.4 (Jam on one grid; the mixer in the tabs)
 
 Saar on rc.3: "much better", and: an element started later began on the key, off the beat.
