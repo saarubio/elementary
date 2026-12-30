@@ -47,6 +47,9 @@ public:
     void requestStop() noexcept { stopRequested.store(true); }
     void requestPlay() noexcept { playRequested.store(true); }
     bool isRunning() const noexcept { return running; }
+    // v1.8.0-rc.4, Jam: on the shared clock's grid even with the host stopped (as with Cubase
+    // playing), so an element started late joins where the loop is.
+    void setGridLocked(bool locked) noexcept { gridLocked = locked; }
 
     // The pattern step that last played (0..15), or -1 when idle. For the UI.
     int currentStep() const noexcept { return running ? lastPlayedStep : -1; }
@@ -127,6 +130,7 @@ private:
     std::array<bool, 128> directNotes{}; // notes passed through while the pattern was off
 
     bool running = false;
+    bool gridLocked = false;
     double anchor = 0.0; // grid origin in beats: 0 with the host, the first key when free-running
     std::int64_t lastStep = -1;
     int lastPlayedStep = -1;

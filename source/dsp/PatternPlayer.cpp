@@ -168,7 +168,7 @@ void PatternPlayer::process(const juce::MidiBuffer& in, juce::MidiBuffer& out, i
     {
         releaseAll(block, 0);
         const auto g = grid(settings);
-        if (transport.playing)
+        if (transport.playing || gridLocked)
         {
             anchor = 0.0;
             const auto index = fineIndexAt(g, transport.ppqAtStart);
@@ -628,7 +628,7 @@ void PatternPlayer::start(Block& block, int sample) noexcept
     const auto g = grid(*block.settings);
     const double now = beatsAt(block, sample);
 
-    if (!block.hostPlaying)
+    if (!block.hostPlaying && !gridLocked)
     {
         anchor = now; // free-running: the pattern starts on this key
         lastStep = -1;
@@ -639,6 +639,11 @@ void PatternPlayer::start(Block& block, int sample) noexcept
     // (the late-start window is a share of a 16th, as before; a 32nd's share of it)
     const auto index = fineIndexAt(g, now);
     const double into = (now - fineStart(g, index)) / (2.0 * (fineStart(g, index + 1) - fineStart(g, index)));
+    if (!block.hostPlaying && block.settings->play.latch) // rc.4, Jam latched: from the next step
+    {
+        lastStep = fineStart(g, index) >= now - 1.0e-9 ? index - 1 : index;
+        return;
+    }
     lastStep = into < lateStartWindow ? index - 1 : index; // a little late still plays this step, now
 }
 

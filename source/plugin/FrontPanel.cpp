@@ -7,7 +7,7 @@ namespace elementary
 namespace
 {
 
-constexpr int headerHeight = 76;
+constexpr int headerHeight = 140; // v1.8.0-rc.4: room for the Jam mixer in the tabs
 constexpr int presetHeight = 60;
 constexpr int keysHeight = 150;
 constexpr int keysPanelWidth = 300;
@@ -123,6 +123,19 @@ FrontPanel::FrontPanel(PluginProcessor& processorToEdit)
         resized();
     };
     addAndMakeVisible(jamButton);
+    jamsButton.setTooltip("Jams: load one, or save every element's sound, the patterns and the mix");
+    jamsButton.onClick = [this]
+    {
+        ui::JamPanel::showJamsMenu(jamsButton, presetManager,
+                                   [this]
+                                   {
+                                       processor.loadJamState();
+                                       if (jamPanel.onOctave)
+                                           jamPanel.onOctave(-1, 0);
+                                       resized();
+                                   });
+    };
+    addChildComponent(jamsButton);
     jamPanel.onOctave = [this](int element, int)
     {
         // The keyboard follows the element in front (all of them after a jam is loaded).
@@ -377,10 +390,8 @@ void FrontPanel::paint(juce::Graphics& g)
 
     for (int i = 0; i < 5; ++i) // v1.8: five, the Kick last
     {
-        auto tab = header.removeFromLeft(94).withSizeKeepingCentre(88, 52).toFloat();
-        tabAreas[static_cast<size_t>(i)] = tab.toNearestInt();
+        const auto tab = tabAreas[static_cast<size_t>(i)].toFloat();
         const bool active = i == static_cast<int>(frame.inputs.element);
-        const bool available = true;
         const bool kickTab = i == static_cast<int>(choices::Element::kick);
         // The Kick in its red (Saar: keep the red vibe).
         g.setColour(active ? colours::ink : (kickTab ? colours::kick : colours::paper));
@@ -389,17 +400,8 @@ void FrontPanel::paint(juce::Graphics& g)
         drawLed(g,
                 juce::Rectangle<float>(10.0f, 10.0f).withPosition(tab.getRight() - 18.0f, tab.getY() + 8.0f),
                 active, kickTab ? colours::kickDeep : colours::factors[0]);
-        // v1.8.0-rc.2: a tab that jams along shows "JAM" in its corner.
-        if (!active && processor.isJamMode() && ui::JamPanel::isOn(processor.getParameters().state, i))
-        {
-            g.setColour(colours::accent);
-            g.setFont(labelFont(8.5f));
-            g.drawText("JAM", tab.withTrimmedRight(8.0f).withTrimmedBottom(5.0f),
-                       juce::Justification::bottomRight);
-        }
-        auto text = tab.reduced(12.0f, 7.0f);
-        g.setColour(active ? (kickTab ? colours::kick : colours::panel)
-                           : colours::ink.withAlpha(available ? 1.0f : 0.45f));
+        auto text = tab.reduced(10.0f, 7.0f).withHeight(34.0f);
+        g.setColour(active ? (kickTab ? colours::kick : colours::panel) : colours::ink);
         g.setFont(labelFont(12.0f));
         g.drawText(elementTabs[i].name, text.removeFromTop(text.getHeight() / 2),
                    juce::Justification::bottomLeft);
@@ -497,14 +499,8 @@ void FrontPanel::resized()
 
     auto keys = area.removeFromBottom(keysHeight);
     area.removeFromBottom(rule);
-    // rc.3: the Jam mixer under the preset row, while JAM is on.
-    const bool jamMode = processor.isJamMode();
-    jamPanel.setVisible(jamMode);
-    if (jamMode)
-    {
-        jamPanel.setBounds(area.removeFromTop(ui::JamPanel::preferredHeight));
-        area.removeFromTop(rule);
-    }
+    jamPanel.setVisible(processor.isJamMode()); // rc.4: the Jam mixer lives in the tabs
+    jamsButton.setVisible(processor.isJamMode());
     playArea = area.removeFromBottom(ui::PlayStrip::preferredHeight);
     playStrip.setBounds(playArea);
     area.removeFromBottom(rule);
@@ -516,6 +512,20 @@ void FrontPanel::resized()
     keyboard.setBounds(keys.withTrimmedBottom(rule).withTrimmedRight(rule));
     keyboard.setKeyWidth(static_cast<float>(keyboard.getWidth()) / 29.0f); // C1..C5: 29 white keys
 
+    // The element tabs (in paint's order: screw, name, badge, rule, then the tabs).
+    {
+        auto row = headerArea.reduced(14, 0);
+        row.removeFromLeft(30 + 252 + 50 + 18);
+        for (auto& tab : tabAreas)
+            tab = row.removeFromLeft(94).withSizeKeepingCentre(88, headerHeight - 16);
+    }
+    jamPanel.setBounds(headerArea);
+    {
+        std::array<juce::Rectangle<int>, 5> local;
+        for (size_t i = 0; i < local.size(); ++i)
+            local[i] = tabAreas[i] - headerArea.getPosition();
+        jamPanel.setTabs(local);
+    }
     auto header = headerArea.reduced(14, 0);
     header.removeFromRight(26); // screw
     tempoPill.setBounds(header.removeFromRight(206).withSizeKeepingCentre(206, 52));
@@ -534,6 +544,7 @@ void FrontPanel::resized()
     if (PluginProcessor::isDevBuild)
         preset.removeFromRight(96); // the "View" label
     jamButton.setBounds(preset.removeFromRight(96).withSizeKeepingCentre(80, 42));
+    jamsButton.setBounds(preset.removeFromRight(96).withSizeKeepingCentre(80, 42));
     preset.removeFromRight(12);
     presetDisplay = preset.withSizeKeepingCentre(preset.getWidth(), 42);
     presetBar.setBounds(presetDisplay);

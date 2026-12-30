@@ -120,6 +120,7 @@ public:
     void setJamMode(bool on) noexcept { jamMode.store(on); }
     bool isJamMode() const noexcept { return jamMode.load(); }
     void setJamFront(int element) noexcept { jamFront.store(element); }
+    bool isJamOn(int element) const noexcept { return jamOn[static_cast<size_t>(element)].load(); }
     bool isHostPlaying() const noexcept { return hostIsPlaying.load(); }
     // The jam's ticks, levels and octaves, kept with the project as "ui.jam.<what>.<element>"
     // properties (never inside an element's preset), into the audio thread.
@@ -171,10 +172,15 @@ private:
         juce::MidiBuffer in, out;
         std::atomic<bool> loaded{false};
         bool playing = false;
-        void reset() noexcept // stops at once (only if it played)
+        void pause() noexcept // rc.4: silent, its player keeps its keys (only if it played)
         {
             if (!playing)
                 return;
+            engine.reset();
+            playing = false;
+        }
+        void reset() noexcept // stops at once, and forgets its keys (Jam on or off)
+        {
             engine.reset();
             player.reset();
             clock.reset();
@@ -188,7 +194,9 @@ private:
     std::atomic<bool> jamming{false}, hostIsPlaying{false};
     std::atomic<bool> jamMode{false}; // rc.3: JAM on
     bool wasJamMode = false;
-    std::atomic<int> jamFront{0}; // rc.3: the element in front (-1 while a tab changes)
+    std::atomic<int> jamFront{0};
+    double jamOrigin =
+        0.0; // rc.4: the jam's bar 1 on our clock // rc.3: the element in front (-1 while a tab changes)
     std::atomic<const dsp::KickScope*> shownScope{nullptr};
     void renderJam(juce::AudioBuffer<float>& main, const juce::MidiBuffer& keys,
                    const dsp::Transport& transport);
