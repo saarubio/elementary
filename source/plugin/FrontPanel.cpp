@@ -394,8 +394,17 @@ void FrontPanel::paint(juce::Graphics& g)
         drawTag(g, badge.removeFromTop(20).withSizeKeepingCentre(40, 18).toFloat(), "DEV", 9.5f);
     g.setColour(colours::quiet);
     g.setFont(font(9.5f));
-    g.drawText("v" + juce::String(JucePlugin_VersionString), badge,
-               PluginProcessor::isDevBuild ? juce::Justification::centredTop : juce::Justification::centred);
+    // rc.10: the release candidate under the version (from the git tag at build time), so a
+    // tester can tell which build they run.
+    const juce::String label(ELEMENTARY_VERSION_LABEL);
+    const auto stage = label.fromFirstOccurrenceOf("-", false, false);
+    const auto justification =
+        PluginProcessor::isDevBuild ? juce::Justification::centredTop : juce::Justification::centred;
+    if (stage.isEmpty())
+        g.drawText("v" + juce::String(JucePlugin_VersionString), badge, justification);
+    else
+        g.drawFittedText("v" + juce::String(JucePlugin_VersionString) + "\n" + stage, badge, justification, 2,
+                         1.0f);
     g.setColour(colours::ink);
     g.fillRect(header.removeFromLeft(18).withSizeKeepingCentre(rule, 44));
 

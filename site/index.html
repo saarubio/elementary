@@ -90,6 +90,7 @@ h2::before { content: ""; width: 12px; height: 12px; background: var(--led); bor
 .step h3 { margin: 18px 0 8px; font-size: 16px; }
 .step p, .step li { font-size: 14px; }
 .step ul { padding-left: 18px; margin: 8px 0; }
+.cmd { display: block; margin: 6px 0; padding: 6px 8px; background: var(--lcd); font-size: 12px; word-break: break-all; user-select: all; }
 .note { margin-top: 18px; font-size: 13px; color: var(--quiet); max-width: 60em; }
 
 footer { border-top: var(--rule) solid var(--ink); padding: 28px 0 40px; font-size: 13px; }
@@ -178,8 +179,9 @@ footer .bars { margin: 0; width: 120px; }
       <div class="step">
         <h3>Allow it once</h3>
         <ul>
-          <li><b>macOS 15 and newer:</b> System Settings › Privacy &amp; Security, scroll down, <b>Open Anyway</b>, then your password.</li>
+          <li><b>macOS 15 and newer:</b> System Settings › Privacy &amp; Security, scroll to the bottom, <b>Open Anyway</b>, then your password. (Right-click › Open no longer works there.)</li>
           <li><b>macOS 11 to 14:</b> right-click the installer, <b>Open</b>, then Open.</li>
+          <li><b>Or in Terminal</b>, on any macOS:<br><code class="cmd">xattr -d com.apple.quarantine ~/Downloads/Elementary-*-mac.pkg</code> then open it.</li>
         </ul>
       </div>
       <div class="step">

@@ -8,10 +8,15 @@ For Macs with Apple Silicon or Intel, macOS 11 or newer.
    This test version isn't signed by Apple yet, so macOS stops it the first time
    ("cannot be opened" / "Apple could not verify..."). Click Done (not Move to Trash), then:
 
-   - macOS 15 Sequoia and newer: open System Settings > Privacy & Security, scroll
-     down to "Elementary-...pkg was blocked", click Open Anyway, and confirm with
-     your password.
+   - macOS 15 Sequoia and newer (right-click > Open no longer works there): open
+     System Settings > Privacy & Security, scroll to the bottom, find
+     "Elementary-...pkg was blocked", click Open Anyway and confirm with your
+     password. The button shows for about an hour after the blocked try: if it
+     isn't there, double-click the .pkg again first.
    - macOS 11 to 14: right-click (Control-click) the .pkg, choose Open, then Open.
+   - Or, on any macOS, in Terminal (then the installer opens normally):
+       xattr -d com.apple.quarantine ~/Downloads/Elementary-*-mac.pkg
+       open ~/Downloads/Elementary-*-mac.pkg
 
 2. Follow the installer. It installs:
    - the VST3 plugin in /Library/Audio/Plug-Ins/VST3
