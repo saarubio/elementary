@@ -33,6 +33,7 @@ PluginProcessor::PluginProcessor()
                 if (const auto* parameter = parameters.getParameter(id))
                     slot->engine.setDestinationRange(d, parameter->getNormalisableRange());
         slot->player.setBank(&patternBank);
+        slot->player.setGridLocked(true); // rc.4: every jamming element on one grid
         jamGainDb[static_cast<size_t>(e)].store(0.0f);
         elementOctave[static_cast<size_t>(e)].store(4); // C2
     }
@@ -71,13 +72,41 @@ void PluginProcessor::renderJam(juce::AudioBuffer<float>& main, const juce::Midi
     const int numSamples = main.getNumSamples();
     main.clear();
     bool any = false;
+
+    // rc.4 (Saar: an element started late must join where the loop is): every jamming element runs
+    // on one grid, the jam's clock. The first key when nothing runs starts it (its bar 1, beat 1);
+    // an element started later joins at the place the loop has reached.
+    bool anyRunning = false;
+    for (const auto& slot : jam)
+        anyRunning = anyRunning || slot->player.isRunning();
+    if (!anyRunning)
+        for (const auto metadata : keys)
+            if (metadata.getMessage().isNoteOn())
+            {
+                jamOrigin =
+                    transport.ppqAtStart + metadata.samplePosition * transport.bpm / 60.0 / sampleRate;
+                break;
+            }
+    auto jamTransport = transport;
+    jamTransport.ppqAtStart -= jamOrigin;
+
+    // rc.4 (Saar): a note on an unticked element in front ticks it, and it plays.
+    if (front >= 0 && !jamOn[static_cast<size_t>(front)].load())
+        for (const auto metadata : keys)
+            if (metadata.getMessage().isNoteOn())
+            {
+                jamOn[static_cast<size_t>(front)].store(true);
+                break;
+            }
     for (int e = 0; e < numElements; ++e)
     {
         auto& slot = *jam[static_cast<size_t>(e)];
         if (!jamOn[static_cast<size_t>(e)].load() || numSamples > slot.buffer.getNumSamples() ||
             (e != front && !slot.loaded.load()))
         {
-            slot.reset(); // ticked off: it stops (and starts clean when ticked again)
+            // rc.4: ticked off, it falls silent but keeps its keys: ticked again, it plays on from
+            // where the loop is (its player re-locks to the grid).
+            slot.pause();
             continue;
         }
         any = true;
@@ -90,21 +119,21 @@ void PluginProcessor::renderJam(juce::AudioBuffer<float>& main, const juce::Midi
         }
         else
         {
-            slot.snapshot.read(slot.settings, transport.bpm, transport.ppqAtStart);
+            slot.snapshot.read(slot.settings, transport.bpm, jamTransport.ppqAtStart);
             slot.settings.element = static_cast<choices::Element>(e);
         }
         const bool kick = e == static_cast<int>(choices::Element::kick);
         const dsp::KickTriggers* hits = nullptr;
         if (kick && slot.settings.kickFromMidi)
         {
-            slot.clock.process(slot.in, numSamples, transport.ppqAtStart, transport.bpm, sampleRate, false,
+            slot.clock.process(slot.in, numSamples, jamTransport.ppqAtStart, transport.bpm, sampleRate, false,
                                true, slot.hits);
             slot.out.clear();
             hits = &slot.hits;
         }
         else
         {
-            slot.player.process(slot.in, slot.out, numSamples, transport, slot.settings);
+            slot.player.process(slot.in, slot.out, numSamples, jamTransport, slot.settings);
             if (kick)
                 slot.out.clear();
             else if (e == front && !auditionMidi.isEmpty())
@@ -113,7 +142,7 @@ void PluginProcessor::renderJam(juce::AudioBuffer<float>& main, const juce::Midi
         }
         juce::AudioBuffer<float> view(slot.buffer.getArrayOfWritePointers(), 2, numSamples);
         view.clear();
-        slot.engine.process(view, slot.out, slot.settings, transport, *hits, nullptr);
+        slot.engine.process(view, slot.out, slot.settings, jamTransport, *hits, nullptr);
         slot.playing = true;
         const float gain = juce::Decibels::decibelsToGain(jamGainDb[static_cast<size_t>(e)].load(), -60.0f);
         for (int c = 0; c < main.getNumChannels(); ++c)

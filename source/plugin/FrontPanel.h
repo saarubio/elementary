@@ -34,7 +34,7 @@ public:
     explicit FrontPanel(PluginProcessor& processor);
 
     static constexpr int designWidth = 1260;
-    static constexpr int designHeight = 900;
+    static constexpr int designHeight = 964; // rc.4: the header grew by 64 (the Perform faders did not)
     ~FrontPanel() override;
 
     void paint(juce::Graphics& g) override;
@@ -82,8 +82,8 @@ private:
     ui::PresetBar presetBar{presetManager};
     ui::PianoKeyboard keyboard;
     ui::KeysPanel keysPanel;
-    ui::JamPanel jamPanel{processor, presetManager}; // v1.8.0-rc.2
-    juce::TextButton jamButton{"JAM"};
+    ui::JamPanel jamPanel{processor, presetManager};       // v1.8.0-rc.2
+    juce::TextButton jamButton{"JAM"}, jamsButton{"JAMS"}; // rc.4: the jams menu (load, save)
 #if ELEMENTARY_IS_DEV
     lab::LabView labView;
 #endif

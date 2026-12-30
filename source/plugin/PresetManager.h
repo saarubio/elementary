@@ -66,6 +66,7 @@ private:
     void setCurrent(const juce::File& file, const juce::String& fingerprint, bool withKick);
     bool skipped(const juce::String& parameterId, bool withKick = true) const;
 
+    juce::ValueTree jamLatched(juce::ValueTree sound) const; // rc.4
     PluginProcessor& processor;
     presets::PresetLibrary library;
     juce::String baseline;        // the fingerprint of the loaded preset

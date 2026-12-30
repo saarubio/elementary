@@ -349,7 +349,7 @@ void PresetManager::switchElement(choices::Element element)
     const juce::File file(arriving.isValid() ? arriving.getProperty(presetFileProperty).toString()
                                              : juce::String());
     if (!arriving.isValid())
-        arriving = initialSound(element);
+        arriving = jamLatched(initialSound(element)); // rc.4: first visited in Jam, latched too
     if (auto saved = arriving.getChildWithProperty(idProperty, ids::genre); saved.isValid())
         saved.setProperty(valueProperty, genreNow, nullptr);
     // rc.3, Jam: the element left goes on playing from what it was left as; nobody is in front
@@ -378,8 +378,27 @@ void PresetManager::refreshJam()
         if (e == front)
             continue;
         const auto kept = memory.getChildWithProperty(elementProperty, e);
-        processor.setJamSound(e, kept.isValid() ? kept : initialSound(static_cast<choices::Element>(e)));
+        processor.setJamSound(e, kept.isValid() ? kept
+                                                : jamLatched(initialSound(static_cast<choices::Element>(e))));
     }
+}
+
+juce::ValueTree PresetManager::jamLatched(juce::ValueTree sound) const
+{
+    // In Jam every element is latched, an element never visited yet too (it starts from its
+    // initial sound). Its Latch can still be turned off in front of it, to play it live.
+    if (!processor.isJamMode())
+        return sound;
+    if (auto value = sound.getChildWithProperty(idProperty, ids::playLatch); value.isValid())
+        value.setProperty(valueProperty, 1.0f, nullptr);
+    else
+    {
+        juce::ValueTree child(parameterType);
+        child.setProperty(idProperty, ids::playLatch, nullptr);
+        child.setProperty(valueProperty, 1.0f, nullptr);
+        sound.appendChild(child, nullptr);
+    }
+    return sound;
 }
 
 void PresetManager::setJamMode(bool on)
@@ -395,19 +414,9 @@ void PresetManager::setJamMode(bool on)
             latch->setValueNotifyingHost(1.0f);
             latch->endChangeGesture();
         }
-        auto memory = state.getChildWithName(memoryType);
-        for (auto kept : memory)
-        {
-            if (auto value = kept.getChildWithProperty(idProperty, ids::playLatch); value.isValid())
-                value.setProperty(valueProperty, 1.0f, nullptr);
-            else
-            {
-                juce::ValueTree child(parameterType);
-                child.setProperty(idProperty, ids::playLatch, nullptr);
-                child.setProperty(valueProperty, 1.0f, nullptr);
-                kept.appendChild(child, nullptr);
-            }
-        }
+        processor.loadJamState(); // (Jam on, for jamLatched)
+        for (auto kept : state.getChildWithName(memoryType))
+            jamLatched(kept);
         refreshJam();
     }
     processor.loadJamState();

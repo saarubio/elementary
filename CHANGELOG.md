@@ -2,6 +2,25 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.8.0-rc.4 (Jam on one grid; the mixer in the tabs)
+
+Saar on rc.3: "much better", and: an element started later began on the key, off the beat.
+
+- **One grid for the jam.** The first key when nothing plays starts the jam's clock (its bar 1);
+  an element started later joins where the loop is, from the next step, in step with the
+  others. An element with Latch off (played live) still answers the key at once.
+- **The mixer is in the element tabs**, under each name: ON, its octave and its level on a
+  vertical fader, with the level in dB. The header row is taller for it (the window grew by 64
+  px); the Perform faders are as they were. The jams moved to a JAMS button next to JAM (load,
+  or "Save jam...").
+- **Unticked, an element falls silent but keeps its keys**: ticked again, it plays on at once,
+  on the grid, with no key.
+- **A note on an unticked element in front ticks it**, and it plays.
+- An element first visited in Jam is latched too (it started unlatched in rc.3).
+- Checked: an element started late on Lead (key at step 7.79) starts at step 8.00; unticked it
+  is silent, ticked again it plays on with no key; a key on an unticked element ticks it and it
+  plays; the rc.3 checks still pass.
+
 ## v1.8.0-rc.3 (Jam, simpler: a mode; the Kick's SEQ and Latch)
 
 Saar on rc.2: "super buggy": changing tabs sometimes stopped the jam, the volume and the knobs
