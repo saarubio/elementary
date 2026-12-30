@@ -45,18 +45,6 @@ JamPanel::JamPanel(PluginProcessor& processorToUse, PresetManager& presetsToUse)
     for (int e = 0; e < PluginProcessor::numElements; ++e)
     {
         auto& strip = strips[static_cast<size_t>(e)];
-        strip.jam.setClickingTogglesState(true);
-        strip.jam.setColour(juce::TextButton::buttonOnColourId, colours::paper);
-        strip.jam.setColour(juce::TextButton::textColourOnId, colours::ink);
-        giveLed(strip.jam);
-        strip.jam.setTooltip(
-            "On: this element plays in the jam. Off: it falls silent (on again: it plays on)");
-        strip.jam.onClick = [this, e]
-        {
-            processor.getParameters().state.setProperty(
-                key("on", e), strips[static_cast<size_t>(e)].jam.getToggleState(), nullptr);
-            changed();
-        };
         strip.level.setRange(-60.0, 6.0, 0.1);
         strip.level.setSkewFactorFromMidPoint(-12.0);
         strip.level.setDoubleClickReturnValue(true, 0.0);
@@ -84,8 +72,7 @@ JamPanel::JamPanel(PluginProcessor& processorToUse, PresetManager& presetsToUse)
                 changed();
             };
         }
-        for (auto* c :
-             std::initializer_list<juce::Component*>{&strip.jam, &strip.level, &strip.down, &strip.up})
+        for (auto* c : std::initializer_list<juce::Component*>{&strip.level, &strip.down, &strip.up})
             addAndMakeVisible(c);
     }
     neverTakeFocusDeep(*this);
@@ -96,12 +83,11 @@ void JamPanel::setTabs(const std::array<juce::Rectangle<int>, PluginProcessor::n
     for (size_t e = 0; e < strips.size(); ++e)
     {
         auto& strip = strips[e];
-        // Under the tab's name: ON, the octave and the level in dB on the left; the fader right.
+        // Under the tab's name: the octave and the level in dB on the left; the fader right.
         auto area = tabs[e].reduced(6, 6).withTrimmedTop(38);
         strip.level.setBounds(area.removeFromRight(18).reduced(0, 2));
         area.removeFromRight(4);
-        strip.jam.setBounds(area.removeFromTop(22));
-        area.removeFromTop(6);
+        area.removeFromTop(8);
         auto octaveRow = area.removeFromTop(20);
         strip.down.setBounds(octaveRow.removeFromLeft(16));
         strip.up.setBounds(octaveRow.removeFromRight(16));
@@ -110,6 +96,13 @@ void JamPanel::setTabs(const std::array<juce::Rectangle<int>, PluginProcessor::n
         strip.levelText = area.removeFromTop(14);
     }
     repaint();
+}
+
+void JamPanel::toggleOn(int element)
+{
+    auto state = processor.getParameters().state;
+    state.setProperty(key("on", element), !isOn(state, element), nullptr);
+    changed();
 }
 
 void JamPanel::changed()
@@ -127,7 +120,6 @@ void JamPanel::refresh(int frontElement, bool)
         if (processor.isJamOn(e) != isOn(state, e))
             state.setProperty(key("on", e), processor.isJamOn(e), nullptr);
         auto& strip = strips[static_cast<size_t>(e)];
-        strip.jam.setToggleState(isOn(state, e), juce::dontSendNotification);
         if (!strip.level.isMouseButtonDown())
             strip.level.setValue(gainDb(state, e), juce::dontSendNotification);
     }

@@ -7,7 +7,8 @@ namespace elementary
 namespace
 {
 
-constexpr int headerHeight = 140; // v1.8.0-rc.4: room for the Jam mixer in the tabs
+constexpr int headerHeight = 76;
+constexpr int jamHeaderHeight = headerHeight + FrontPanel::jamExtraHeight; // rc.5: the Jam mixer in the tabs
 constexpr int presetHeight = 60;
 constexpr int keysHeight = 150;
 constexpr int keysPanelWidth = 300;
@@ -120,7 +121,7 @@ FrontPanel::FrontPanel(PluginProcessor& processorToEdit)
     jamButton.onClick = [this]
     {
         presetManager.setJamMode(!processor.isJamMode());
-        resized();
+        fitToJam();
     };
     addAndMakeVisible(jamButton);
     jamsButton.setTooltip("Jams: load one, or save every element's sound, the patterns and the mix");
@@ -170,7 +171,7 @@ FrontPanel::FrontPanel(PluginProcessor& processorToEdit)
     const auto& state = processor.getParameters().state;
     const auto saved = state.getProperty(viewProperty).toString();
     savedScroll = static_cast<int>(state.getProperty(scrollProperty, 0));
-    setSize(designWidth, designHeight);
+    setSize(designWidth, designHeightFor(processor.isJamMode()));
     showView(saved == "lab" && PluginProcessor::isDevBuild ? View::lab : View::page);
     timerCallback();
     startTimerHz(30);
@@ -342,9 +343,19 @@ void FrontPanel::timerCallback()
     presetBar.refresh();
     const bool jamMode = processor.isJamMode();
     if (jamMode != jamPanel.isVisible()) // a project or a jam loaded with Jam on or off
-        resized();
+        fitToJam();
     if (jamMode)
+    {
         jamPanel.refresh(static_cast<int>(frame.inputs.element), processor.isHostPlaying());
+        int ticks = 0; // the tabs' squares follow (a note on an unticked element ticks it)
+        for (int i = 0; i < PluginProcessor::numElements; ++i)
+            ticks |= processor.isJamOn(i) ? 1 << i : 0;
+        if (ticks != shownJamTicks)
+        {
+            shownJamTicks = ticks;
+            repaint(headerArea);
+        }
+    }
     jamButton.setToggleState(jamMode, juce::dontSendNotification);
     playStrip.setJamMode(jamMode);
 }
@@ -397,9 +408,10 @@ void FrontPanel::paint(juce::Graphics& g)
         g.setColour(active ? colours::ink : (kickTab ? colours::kick : colours::paper));
         g.fillRect(tab);
         drawFrame(g, tab);
-        drawLed(g,
-                juce::Rectangle<float>(10.0f, 10.0f).withPosition(tab.getRight() - 18.0f, tab.getY() + 8.0f),
-                active, kickTab ? colours::kickDeep : colours::factors[0]);
+        // rc.5: in Jam the square is the element's ON (lit = playing in the jam; click it).
+        const bool lit = processor.isJamMode() ? processor.isJamOn(i) : active;
+        drawLed(g, ledArea(i).toFloat(), lit,
+                kickTab && !processor.isJamMode() ? colours::kickDeep : colours::factors[0]); // yellow = on
         auto text = tab.reduced(10.0f, 7.0f).withHeight(34.0f);
         g.setColour(active ? (kickTab ? colours::kick : colours::panel) : colours::ink);
         g.setFont(labelFont(12.0f));
@@ -441,8 +453,37 @@ juce::String FrontPanel::getTooltip()
     return {};
 }
 
+void FrontPanel::fitToJam()
+{
+    // rc.5 (Saar): the tabs are taller only in Jam; the window follows.
+    const int height = designHeightFor(processor.isJamMode());
+    if (getHeight() != height)
+    {
+        setSize(designWidth, height);
+        if (onDesignHeightChanged)
+            onDesignHeightChanged();
+    }
+    resized();
+    repaint();
+}
+
+juce::Rectangle<int> FrontPanel::ledArea(int element) const
+{
+    const auto tab = tabAreas[static_cast<size_t>(element)];
+    return {tab.getRight() - 18, tab.getY() + 8, 10, 10};
+}
+
 void FrontPanel::mouseDown(const juce::MouseEvent& e)
 {
+    // rc.5, Jam: the square in a tab's corner is its ON (lit = playing in the jam).
+    if (processor.isJamMode())
+        for (int i = 0; i <= static_cast<int>(choices::Element::kick); ++i)
+            if (ledArea(i).expanded(8).contains(e.getPosition()))
+            {
+                jamPanel.toggleOn(i);
+                repaint(headerArea);
+                return;
+            }
     // The element tabs (v1.2, Lead v1.4): each keeps its own sound, saved in the project.
     for (int i = 0; i <= static_cast<int>(choices::Element::kick); ++i)
         if (tabAreas[static_cast<size_t>(i)].contains(e.getPosition()))
@@ -492,7 +533,7 @@ bool FrontPanel::keyPressed(const juce::KeyPress& key)
 void FrontPanel::resized()
 {
     auto area = getLocalBounds();
-    headerArea = area.removeFromTop(headerHeight);
+    headerArea = area.removeFromTop(processor.isJamMode() ? jamHeaderHeight : headerHeight);
     area.removeFromTop(rule);
     presetArea = area.removeFromTop(presetHeight);
     area.removeFromTop(rule);
@@ -517,7 +558,7 @@ void FrontPanel::resized()
         auto row = headerArea.reduced(14, 0);
         row.removeFromLeft(30 + 252 + 50 + 18);
         for (auto& tab : tabAreas)
-            tab = row.removeFromLeft(94).withSizeKeepingCentre(88, headerHeight - 16);
+            tab = row.removeFromLeft(94).withSizeKeepingCentre(88, headerArea.getHeight() - 16);
     }
     jamPanel.setBounds(headerArea);
     {

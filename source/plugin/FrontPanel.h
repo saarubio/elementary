@@ -34,7 +34,11 @@ public:
     explicit FrontPanel(PluginProcessor& processor);
 
     static constexpr int designWidth = 1260;
-    static constexpr int designHeight = 964; // rc.4: the header grew by 64 (the Perform faders did not)
+    static constexpr int designHeight = 900; // Jam off
+    static constexpr int jamExtraHeight =
+        64; // rc.5: the element tabs grow in Jam (the Perform faders do not)
+    static int designHeightFor(bool jam) noexcept { return designHeight + (jam ? jamExtraHeight : 0); }
+    std::function<void()> onDesignHeightChanged; // the editor resizes its window
     ~FrontPanel() override;
 
     void paint(juce::Graphics& g) override;
@@ -46,6 +50,9 @@ public:
     juce::String getTooltip() override;                 // the element tabs say when they arrive
 
 private:
+    void fitToJam();
+    int shownJamTicks = -1;
+    juce::Rectangle<int> ledArea(int element) const;
     void timerCallback() override;
     // v1.3.1 (Saar: going to the Synth page was friction): one page that scrolls, the Perform
     // view on top and the Synth section under it (v1.6: always open). The play strip and
