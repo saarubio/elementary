@@ -41,7 +41,8 @@ Tag the version on main, then:
 scripts/publish-release.sh   # builds the installer, pushes, creates the GitHub release, updates the page
 ```
 
-The page (`site/`, served by GitHub Pages from the `gh-pages` branch) reads the newest release
+The page (`site/`, on Cloudflare Pages when `git config elementary.cloudflareAccount` names the
+account, else GitHub Pages from the `gh-pages` branch; see the script's header) reads the newest release
 from GitHub, so its download button and "What's new" follow each release by themselves. The
 screenshots in `site/img` are the stable plugin at 2x.
 

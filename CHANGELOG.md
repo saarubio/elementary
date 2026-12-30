@@ -2,6 +2,13 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.8.0-rc.9 (the page on Cloudflare Pages)
+
+- GitHub Pages builds stayed queued (no runner), so **`publish-release.sh` can publish the page
+  to Cloudflare Pages** with wrangler, pinned to the account named in this clone's git config
+  (`elementary.cloudflareAccount`, never committed), project `elementary-synth` by default. It
+  creates the project the first time. Without that setting it uses GitHub Pages as before.
+
 ## v1.8.0-rc.8 (open source; publishing fixed)
 
 - **Open source** under the GNU AGPL v3 (`LICENSE`), as Saar decided; the page says so.
