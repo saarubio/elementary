@@ -33,6 +33,18 @@ One universal package (Apple Silicon and Intel, macOS 11+): the stable Elementar
 `build-installer/` and installs nothing on this Mac. Not signed by Apple yet: HOW-TO-INSTALL.txt
 tells friends how to allow it once.
 
+## Publishing a version
+
+Tag the version on main, then:
+
+```bash
+scripts/publish-release.sh   # builds the installer, pushes, creates the GitHub release, updates the page
+```
+
+The page (`site/`, served by GitHub Pages from the `gh-pages` branch) reads the newest release
+from GitHub, so its download button and "What's new" follow each release by themselves. The
+screenshots in `site/img` are the stable plugin at 2x.
+
 ## Two flavours
 
 | Plugin | Use | Plugin code |
