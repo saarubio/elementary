@@ -2,6 +2,18 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.8.0-rc.7 (a web page with the download)
+
+- **`site/`**: one page in the plugin's look (the cream panel, the Factor colours, JetBrains
+  Mono): the download button for the newest release with its version, date and size, a test
+  version tag on release candidates, screenshots by element (Bassline, Acid, Kick, Jam, the
+  sequencer), the release notes, and the install steps for an unsigned package. It reads the
+  releases from GitHub, so publishing a version updates it.
+- **`scripts/publish-release.sh`**: for the tagged version on main: builds the installer (or
+  `--skip-build`), pushes main and the tags, creates or updates the GitHub release with the
+  .pkg and HOW-TO-INSTALL.txt (notes from this CHANGELOG; an -rc is a pre-release), puts `site/`
+  on `gh-pages` and turns GitHub Pages on the first time. Stops if the repo is still private.
+
 ## v1.8.0-rc.6 (an installer for friends)
 
 - **`scripts/make-installer.sh`** builds `dist/Elementary-<version>-mac.pkg`: the stable
