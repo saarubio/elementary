@@ -59,3 +59,9 @@ Both install side by side, so experiments never touch your projects.
 - [DAW compatibility rules](docs/DAW_COMPATIBILITY.md)
 - [Code standards](docs/CODE_STANDARDS.md)
 - [Changelog](CHANGELOG.md)
+
+## License
+
+Elementary is open source under the [GNU AGPL v3](LICENSE), the licence JUCE is free under.
+Copyright (C) 2026 Saar. The JetBrains Mono fonts are under the SIL Open Font License
+(resources/fonts/OFL.txt).

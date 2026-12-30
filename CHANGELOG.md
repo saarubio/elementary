@@ -2,6 +2,13 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.8.0-rc.8 (open source; publishing fixed)
+
+- **Open source** under the GNU AGPL v3 (`LICENSE`), as Saar decided; the page says so.
+- **`scripts/publish-release.sh`** pushes main and only this version's tag (old tags can't block
+  it), then the page, then builds the installer and makes the release, so the page is up even if
+  the build fails. A failed push says to run `gh auth setup-git`. Steps are numbered.
+
 ## v1.8.0-rc.7 (a web page with the download)
 
 - **`site/`**: one page in the plugin's look (the cream panel, the Factor colours, JetBrains

@@ -5,10 +5,10 @@
 #   scripts/publish-release.sh --skip-build  publish the installer already in dist/
 #
 # Run it on main with the version's tag on the last commit (the tag names the release).
-# It pushes main and the tags, creates the release "Elementary <version>" with the .pkg and
-# HOW-TO-INSTALL.txt (its notes: the version's CHANGELOG section; an -rc is marked as a
-# test version), and puts site/ on the gh-pages branch. The page finds the newest release
-# by itself, so the page only changes when site/ does.
+# It pushes main and the tag, puts site/ on the gh-pages branch (GitHub Pages), builds the
+# installer, and creates the release "Elementary <version>" with the .pkg and HOW-TO-INSTALL.txt
+# (its notes: the version's CHANGELOG section; an -rc is marked as a test version). The page
+# finds the newest release by itself, so the page only changes when site/ does.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -38,13 +38,35 @@ if [[ "$visibility" != PUBLIC ]]; then
     exit 1
 fi
 
+owner="${repo%%/*}"
+name="${repo#*/}"
+pageUrl="https://$(echo "$owner" | tr '[:upper:]' '[:lower:]').github.io/$name/"
+
+# 1. The code: main and this version's tag (only this tag, so old tags can't block it).
+echo "== 1/4 Pushing main and $tag to $repo"
+if ! git push origin main "refs/tags/$tag"; then
+    echo "The push failed. If it asked for a password: gh auth setup-git, then run this again." >&2
+    exit 1
+fi
+
+# 2. The page first, so it is up even before the installer is built.
+echo "== 2/4 The page (site/ -> gh-pages)"
+page="$(git commit-tree "$(git rev-parse HEAD:site)" -m "Page for $tag")"
+git push --force origin "$page:refs/heads/gh-pages"
+if ! gh api "repos/$repo/pages" >/dev/null 2>&1; then
+    gh api -X POST "repos/$repo/pages" -f "source[branch]=gh-pages" -f "source[path]=/" >/dev/null
+    echo "   GitHub Pages turned on: $pageUrl (the first build takes a minute or two)."
+fi
+
+# 3. The installer.
 pkg="dist/Elementary-$label-mac.pkg"
+echo "== 3/4 The installer"
 if [[ "$build" == 1 ]]; then
     scripts/make-installer.sh
 fi
 [[ -f "$pkg" && -f dist/HOW-TO-INSTALL.txt ]] || { echo "Missing $pkg (run without --skip-build)" >&2; exit 1; }
 
-# The release notes: this version's CHANGELOG section, without its title line.
+# 4. The release, with this version's CHANGELOG section (without its title line) as notes.
 notes="$(mktemp)"
 trap 'rm -f "$notes"' EXIT
 awk -v head="## $tag " '
@@ -54,10 +76,7 @@ awk -v head="## $tag " '
 ' CHANGELOG.md > "$notes"
 [[ -s "$notes" ]] || echo "Elementary $label." > "$notes"
 
-echo "== Pushing main and the tags to $repo"
-git push origin main --tags
-
-echo "== Release $tag"
+echo "== 4/4 Release $tag"
 flags=()
 [[ "$label" == *-* ]] && flags+=(--prerelease)
 if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
@@ -68,17 +87,7 @@ else
         --title "Elementary $label" --notes-file "$notes" --verify-tag ${flags[@]+"${flags[@]}"}
 fi
 
-echo "== The page (site/ -> gh-pages)"
-page="$(git commit-tree "$(git rev-parse HEAD:site)" -m "Page for $tag")"
-git push --force origin "$page:refs/heads/gh-pages"
-if ! gh api "repos/$repo/pages" >/dev/null 2>&1; then
-    gh api -X POST "repos/$repo/pages" -f "source[branch]=gh-pages" -f "source[path]=/" >/dev/null
-    echo "   GitHub Pages turned on (the first build takes a minute or two)."
-fi
-
-owner="${repo%%/*}"
-name="${repo#*/}"
 echo
 echo "Published $tag:"
-echo "   Page:     https://$(echo "$owner" | tr '[:upper:]' '[:lower:]').github.io/$name/"
+echo "   Page:     $pageUrl"
 echo "   Release:  https://github.com/$repo/releases/tag/$tag"
