@@ -2,6 +2,14 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.8.0-rc.13 (signing really signs)
+
+- **`make-installer.sh` didn't sign rc.12**: it took the first Developer ID identity before
+  looking for the Installer one, found none and fell back to ad hoc. It now looks for each kind,
+  prints both before signing, and rc.13 is the first signed and notarized installer.
+- **`setup-signing.sh request` makes one request per certificate** (Apple takes a request only
+  once), copied to the Desktop; `import` imports each key with its certificate and cleans up.
+
 ## v1.8.0-rc.12 (signed and notarized installer)
 
 - **`scripts/setup-signing.sh`** sets up your Apple Developer ID once per Mac, from the command
