@@ -59,9 +59,16 @@ done
 
 # Signing: with your Developer ID (scripts/setup-signing.sh, once) the package is signed and
 # notarized by Apple and opens with a double-click; without it, ad hoc (friends allow it once).
-identity() { security find-identity -v "$@" 2>/dev/null | sed -n 's/.*"\(Developer ID [^"]*\)".*/\1/p' | head -n 1; }
-appIdentity="$(identity -p codesigning | grep "^Developer ID Application" || true)"
-pkgIdentity="$(identity | grep "^Developer ID Installer" || true)"
+# The first identity of a kind (rc.13: the kind is picked before the first, not after).
+identity() { # kind, policy...
+    local kind="$1"
+    shift
+    security find-identity -v "$@" 2>/dev/null |
+        sed -n "s/.*\"\($kind: [^\"]*\)\".*/\1/p" | head -n 1
+}
+appIdentity="$(identity "Developer ID Application" -p codesigning)"
+pkgIdentity="$(identity "Developer ID Installer")"
+echo "== Signing identities: ${appIdentity:-none} / ${pkgIdentity:-none}"
 notaryProfile="elementary-notary"
 signed=0
 [[ -n "$appIdentity" && -n "$pkgIdentity" ]] && signed=1
