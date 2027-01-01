@@ -41,6 +41,7 @@ void Engine::prepare(double newSampleRate)
     fxTopLeft.assign(static_cast<size_t>(chunkSize), 0.0f);
     fxTopRight.assign(static_cast<size_t>(chunkSize), 0.0f);
     masterGain.reset(sampleRate, 0.05);
+    acidCeiling.reset(sampleRate, 0.05);
     kick.prepare(sampleRate);
     kickDucker.prepare(sampleRate);
     kickBuffer.assign(chunkSize, 0.0f);
@@ -116,10 +117,19 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
     const float gainTarget = settings.gainDb <= -48.0f
                                  ? 0.0f
                                  : juce::Decibels::decibelsToGain(settings.gainDb + settings.factorTrimDb);
+    // Acid's peak ceiling: full scale with Gain at its default (-6 dB), and it moves with Gain,
+    // so Gain changes the level and never the tone.
+    const float ceilingTarget = juce::Decibels::decibelsToGain(settings.gainDb + 6.0f, -42.0f);
     if (firstChunk)
+    {
         masterGain.setCurrentAndTargetValue(gainTarget);
+        acidCeiling.setCurrentAndTargetValue(ceilingTarget);
+    }
     else
+    {
         masterGain.setTargetValue(gainTarget);
+        acidCeiling.setTargetValue(ceilingTarget);
+    }
 
     // v1.1: with routes on knobs, chunks follow a fixed grid in song time (not the host's
     // blocks), so real time and an offline export move the knobs at the same moments.
@@ -127,8 +137,7 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
         settings.evolveCutoff > 0.0f || settings.evolveDecay > 0.0f || settings.padSweep > 0.0f ||
         settings.padVowelSweep > 0.0f ||
         std::any_of(settings.routes.begin(), settings.routes.end(),
-                    [](const RouteSettings& r)
-                    {
+                    [](const RouteSettings& r) {
                         return r.isActive() &&
                                modulation::destinationAt(r.destination).speed == modulation::Speed::perChunk;
                     });
@@ -270,16 +279,22 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
                 left[static_cast<size_t>(i)] += kickBuffer[static_cast<size_t>(i)];
                 right[static_cast<size_t>(i)] += kickBuffer[static_cast<size_t>(i)];
             }
+            float outLeft = left[static_cast<size_t>(i)] * gain;
+            float outRight = right[static_cast<size_t>(i)] * gain;
+            const float ceiling = acidCeiling.getNextValue();
+            if (settings.element == choices::Element::acid)
+            {
+                outLeft = acidPeak(outLeft, ceiling);
+                outRight = acidPeak(outRight, ceiling);
+            }
             if (numChannels >= 2)
             {
-                buffer.setSample(0, chunkStart + i, left[static_cast<size_t>(i)] * gain);
-                buffer.setSample(1, chunkStart + i, right[static_cast<size_t>(i)] * gain);
+                buffer.setSample(0, chunkStart + i, outLeft);
+                buffer.setSample(1, chunkStart + i, outRight);
             }
             else if (numChannels == 1)
             {
-                buffer.setSample(0, chunkStart + i,
-                                 0.5f * (left[static_cast<size_t>(i)] + right[static_cast<size_t>(i)]) *
-                                     gain);
+                buffer.setSample(0, chunkStart + i, 0.5f * (outLeft + outRight));
             }
         }
     }

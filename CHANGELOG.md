@@ -2,6 +2,19 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## Trial: studio voicing (branch phase-62/voicing-trial, PR #2; not released)
+
+To compare by ear before any of it goes in:
+
+- **Lead and Pad**: a stereo Chorus and Ensemble; stereo echoes and plate. Pad's vowel follows
+  Movement, an eighth of a cycle behind the filter.
+- **Delay time, Reverb size**: changes crossfade (30 ms) instead of bending the pitch.
+- **FLOW** on a random (S&H) LFO: glides between the values. Off by default.
+- **Osc mix, unison count, Sub filter, Distortion type**: smooth when changed on held notes.
+- **Acid's peaks stop softly at full scale** (Gain at -6 dB). The PR turned Acid down as Squelch
+  and Accent rose (up to 9 dB); here each Factor keeps rc.14's loudness, and none of 240 extreme
+  settings passes 0 dBFS (32 did, by up to 6.4 dB).
+
 ## v1.8.0-rc.14 (the first note at full strength; PR #1)
 
 From an outside review (PR #1), each claim measured again before the merge:

@@ -119,7 +119,7 @@ public:
                 slowPhase -= juce::MathConstants<double>::twoPi;
             if (fastPhase >= juce::MathConstants<double>::twoPi)
                 fastPhase -= juce::MathConstants<double>::twoPi;
-            if (balance == 0.0f)
+            if (juce::exactlyEqual(balance, 0.0f))
             {
                 tone.reset();
                 continue;
@@ -142,8 +142,7 @@ public:
                 // while each side hears its own source, including the detuned outer voices.
                 const auto fast = static_cast<float>(fastPhase);
                 const float span = (0.3f + 1.5f * d) * juce::jmin(1.0f, 0.65f / hz);
-                const auto tap = [&](float offset)
-                {
+                const auto tap = [&](float offset) {
                     return ms * (11.0f + span * std::sin(slow + offset) +
                                  (0.02f + 0.08f * d) * std::sin(fast + offset));
                 };

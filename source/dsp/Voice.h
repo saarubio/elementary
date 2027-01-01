@@ -44,7 +44,7 @@ struct VoiceContext
 // A route can still open a pair with both level knobs down.
 inline std::array<float, 2> oscillatorBalance(float a, float b, float offset) noexcept
 {
-    if (offset == 0.0f)
+    if (juce::exactlyEqual(offset, 0.0f))
         return {a, b};
     const float x = juce::jlimit(0.0f, 1.0f, a - offset);
     const float y = juce::jlimit(0.0f, 1.0f, b + offset);
@@ -190,7 +190,7 @@ private:
             auto& v = stack[i];
             if (target[i] > 0.0f)
             {
-                if (v.body.getCurrentValue() + v.outer.getCurrentValue() == 0.0f)
+                if (v.body.getCurrentValue() + v.outer.getCurrentValue() <= 0.0f)
                 {
                     // A newly audible oscillator starts in tune, never gliding up from zero.
                     v.ratio.setCurrentAndTargetValue(ratioTarget[i]);
@@ -214,7 +214,7 @@ private:
         {
             const float body = v.body.getNextValue();
             const float outer = v.outer.getNextValue();
-            if (body + outer == 0.0f)
+            if (body + outer <= 0.0f)
                 continue;
             v.oscillator.setIncrement(baseIncrement * v.ratio.getNextValue());
             const float sample = v.oscillator.next(wave);

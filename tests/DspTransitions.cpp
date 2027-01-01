@@ -189,7 +189,7 @@ void stereoEffects(int rate)
     const auto repeat = static_cast<size_t>(rate / 10);
     expect(wetL[repeat] > 0.8f && std::abs(wetR[repeat] + wetL[repeat]) < 1.0e-7f,
            "straight delay keeps side", rate);
-    expect(wetL[repeat - 1] == 0.0f, "echo starts on time", rate);
+    expect(juce::exactlyEqual(wetL[repeat - 1], 0.0f), "echo starts on time", rate);
 
     PlateReverb plate;
     plate.prepare(rate);
@@ -203,7 +203,7 @@ void stereoEffects(int rate)
     wetR.assign(size, 0.0f);
     r[0] = 1.0f;
     delay.process(l.data(), r.data(), wetL.data(), wetR.data(), count, 0.1, 0.6f, 1.0f, true, duck.data());
-    expect(wetL[repeat] > 0.8f && wetR[repeat] == 0.0f && wetR[repeat * 2] > 0.01f,
+    expect(wetL[repeat] > 0.8f && juce::exactlyEqual(wetR[repeat], 0.0f) && wetR[repeat * 2] > 0.01f,
            "ping-pong alternates left then right", rate);
 
     StereoChorus chorus;
@@ -215,7 +215,7 @@ void stereoEffects(int rate)
     r.assign(size, 0.0f);
     l[0] = 1.0f;
     chorus.process(l.data(), r.data(), count, 0.7f, 0.6f, 1.0f, choices::ChorusMode::ensemble);
-    expect(peak(l) > 0.02f && peak(r) == 0.0f, "ensemble preserves a hard pan", rate);
+    expect(peak(l) > 0.02f && juce::exactlyEqual(peak(r), 0.0f), "ensemble preserves a hard pan", rate);
 }
 
 void voiceMotion(int rate)
@@ -332,7 +332,15 @@ void levelAndTiming(int rate)
     acid.element = choices::Element::acid;
     expect(std::abs(factors::evaluate(acid).trimDb - 0.275f) < 1.0e-5f, "Acid Init trim", rate);
     acid.factors = {1.0f, 1.0f, 0.3f, 0.5f, 0.4f};
-    expect(factors::evaluate(acid).trimDb <= -8.0f, "hot Acid headroom", rate);
+    expect(factors::evaluate(acid).trimDb > -2.0f, "hot Acid is not turned down", rate);
+
+    // Its peaks stop at full scale instead, softly (Gain at its default, -6 dB).
+    Render hot(rate);
+    hot.settings.element = choices::Element::acid;
+    hot.settings.gainDb = -6.0f;
+    hot.settings.factorTrimDb = 12.0f;
+    const float hotPeak = peak(hot.run(rate / 8, Event::on));
+    expect(hotPeak > 0.7f && hotPeak <= 1.0f, "hot Acid peak ceiling", rate);
 
     Envelope env;
     env.setSampleRate(rate);
@@ -352,7 +360,8 @@ void levelAndTiming(int rate)
     Render render(rate);
     render.settings.gainDb = -48.0f;
     render.settings.factorTrimDb = 5.0f;
-    expect(peak(render.run(rate / 16, Event::on)) == 0.0f, "mute survives positive trim", rate);
+    expect(juce::exactlyEqual(peak(render.run(rate / 16, Event::on)), 0.0f), "mute survives positive trim",
+           rate);
     render.settings.gainDb = -47.0f;
     render.settings.factorTrimDb = -6.0f;
     expect(peak(render.run(rate / 8)) > 1.0e-6f, "quiet notes survive negative trim", rate);

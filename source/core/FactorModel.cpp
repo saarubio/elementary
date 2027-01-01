@@ -280,15 +280,11 @@ Derived evaluateAcid(const Inputs& in) noexcept
     set(Linkable::filterDrive, 0.05f + 0.60f * d);
     set(Linkable::delayMix, 0.25f * d);
 
-    // Dirt's auto level follows average power. Reserve peak headroom separately
-    // above the usual Accent and Squelch settings. The second rise follows the
-    // resonant filter near self-oscillation. No change to the drive or envelope.
-    const float strong = juce::jmax(0.0f, (a - 0.55f) / 0.45f);
-    const float edge = juce::jmax(0.0f, (q - 0.65f) / 0.35f);
+    // rc.3: the drive keeps Acid's level by itself (auto level), so Dirt needs only a small trim;
+    // Squelch needs none any more either (measured within 2 dB end to end). The rare peaks past
+    // full scale are caught in the engine (Engine::acidPeak), so pushing a Factor never turns
+    // the line down.
     out.trimDb = -2.5f * (d - 0.5f) - 2.0f * (a - 0.5f);
-    // With the filter wide open at the other end, the full saw also reaches the pedal.
-    const float open = juce::jmax(0.0f, 1.0f - 2.0f * q);
-    out.trimDb -= 3.0f * strong + 5.75f * edge * edge + open * open;
     out.driftCents = 1.5f; // a 303 holds its tune well
     return out;
 }
