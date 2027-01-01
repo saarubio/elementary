@@ -2,6 +2,20 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.8.0-rc.14 (the first note at full strength; PR #1)
+
+From an outside review (PR #1), each claim measured again before the merge:
+
+- **The first note after loading was too quiet.** The gains faded in from zero on a fresh engine:
+  the first kick lost 18.5 dB in its first 10 ms, Acid 30 dB, Lead 38 dB. Now a cold start plays
+  the same attack as a warm one.
+- **Delay and Reverb no longer replay an old tail** when their Mix comes back from zero.
+- **Distortion's Mix** leaves and enters its bypass with a 5 ms crossfade instead of a click.
+- Everything else keeps its level within 0.2 dB.
+- **`tests/DspTransitions.cpp`**: a small offline check of exactly these, off by default
+  (`-DELEMENTARY_BUILD_DSP_TESTS=ON`, then `ctest`). Saar agreed to keep it in the repo.
+- The page's install steps: the installer is signed and notarized, so just double-click.
+
 ## v1.8.0-rc.13 (signing really signs)
 
 - **`make-installer.sh` didn't sign rc.12**: it took the first Developer ID identity before

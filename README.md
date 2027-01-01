@@ -30,8 +30,16 @@ scripts/make-installer.sh   # -> dist/Elementary-<version>-mac.pkg + dist/HOW-TO
 
 One universal package (Apple Silicon and Intel, macOS 11+): the stable Elementary as a VST3
 (/Library/Audio/Plug-Ins/VST3) and the standalone app (/Applications). It builds in
-`build-installer/` and installs nothing on this Mac. Not signed by Apple yet: HOW-TO-INSTALL.txt
-tells friends how to allow it once.
+`build-installer/` and installs nothing on this Mac. Signed and notarized when
+`scripts/setup-signing.sh` has been run once on this Mac; otherwise HOW-TO-INSTALL.txt tells
+friends how to allow it.
+
+## DSP checks (optional)
+
+```bash
+cmake -S . -B build-review -DELEMENTARY_BUILD_DSP_TESTS=ON -DELEMENTARY_COPY_AFTER_BUILD=OFF
+cmake --build build-review --target ElementaryDspTests && ctest --test-dir build-review
+```
 
 ## Publishing a version
 
