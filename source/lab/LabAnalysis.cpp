@@ -119,9 +119,11 @@ struct TruePeakKernel
 const TruePeakKernel truePeakKernel;
 
 // A clean test voice: one saw (or sine), filter wide open, nothing else.
-dsp::EngineSettings cleanVoice(dsp::EngineSettings s, choices::OscWave wave)
+dsp::EngineSettings cleanVoice(choices::OscWave wave)
 {
-    s.osc1 = {};
+    // Build the reference explicitly. Patch vibrato, saturation, splits and
+    // moving formants used to appear as false sidebands in the saw test.
+    dsp::EngineSettings s;
     s.osc1.wave = wave;
     s.osc1.level = 1.0f;
     s.osc2.level = 0.0f;
@@ -727,7 +729,7 @@ std::vector<TestResult> LabAnalysis::runSelfTests(const dsp::EngineSettings& cur
     {
         const int note = 100;
         const double f0 = 440.0 * std::pow(2.0, (note - 69) / 12.0);
-        const auto wave = renderNote(cleanVoice(current, choices::OscWave::saw), note, 40000, rate);
+        const auto wave = renderNote(cleanVoice(choices::OscWave::saw), note, 40000, rate);
         constexpr int order = 14, size = 1 << order;
         juce::dsp::FFT fft(order);
         juce::dsp::WindowingFunction<float> window(
@@ -784,7 +786,7 @@ std::vector<TestResult> LabAnalysis::runSelfTests(const dsp::EngineSettings& cur
 
     // 4. Zipper: jump the master gain by 24 dB mid-note; the change must glide, not step.
     {
-        const auto clean = cleanVoice(current, choices::OscWave::sine);
+        const auto clean = cleanVoice(choices::OscWave::sine);
         const auto wave = renderNote(clean, 69, 24000, rate, [](dsp::EngineSettings& s, int done)
                                      { s.gainDb = done >= 14336 ? -24.0f : 0.0f; });
         auto worst = [&wave](size_t from, size_t to)
