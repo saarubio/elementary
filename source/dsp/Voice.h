@@ -39,6 +39,23 @@ struct VoiceContext
     float cutoffCeiling = 1.0f; // v1.6: where a per-note route on Cutoff tops out (the element's)
 };
 
+// Preserve the two knob levels at rest. In motion follow the original linear balance,
+// correcting the power dip between unrelated waves. Keep the old unity limit per oscillator.
+// A route can still open a pair with both level knobs down.
+inline std::array<float, 2> oscillatorBalance(float a, float b, float offset) noexcept
+{
+    if (offset == 0.0f)
+        return {a, b};
+    const float x = juce::jlimit(0.0f, 1.0f, a - offset);
+    const float y = juce::jlimit(0.0f, 1.0f, b + offset);
+    const float power = x * x + y * y;
+    const float original = a * a + b * b;
+    if (power >= original || power < 1.0e-12f)
+        return {x, y};
+    const float scale = std::sqrt(original / power);
+    return {juce::jmin(1.0f, x * scale), juce::jmin(1.0f, y * scale)};
+}
+
 // Up to ten detuned copies of one oscillator, spread across the stereo field.
 //
 // The Smooth unison (v1.3, 1 to 10 voices): measured with the unison harness, even spacing makes
@@ -55,6 +72,18 @@ public:
     static constexpr int maxVoices = 10;
     static constexpr int supersawVoices = 7;
 
+    void prepare(double oscillatorRate) noexcept
+    {
+        baseWidth.reset(oscillatorRate, 0.010);
+        for (auto& v : stack)
+        {
+            v.ratio.reset(oscillatorRate, 0.020);
+            v.pan.reset(oscillatorRate, 0.020);
+            v.body.reset(oscillatorRate, 0.020);
+            v.outer.reset(oscillatorRate, 0.020);
+        }
+    }
+
     // Free: random phases, every note slightly different, like analog.
     // Reset: the centre voice starts exactly at startPhase and the others at fixed offsets, so
     // every note starts identically. Returns the centre voice's phase.
@@ -65,14 +94,15 @@ public:
         {
             const auto i = static_cast<size_t>(k);
             const double phase = toStart ? startPhase + static_cast<double>(offsets[i]) : random.nextDouble();
-            oscillators[i].reset(phase);
-            gain[i] = target[i]; // a new note starts with the stack as it is set, no fade-in
-            ratio[i] = ratioTarget[i];
-            pan[i] = panTarget[i];
+            auto& v = stack[i];
+            v.oscillator.reset(phase);
+            for (auto* ramp : {&v.body, &v.outer, &v.ratio, &v.pan})
+                ramp->setCurrentAndTargetValue(ramp->getTargetValue());
         }
+        baseWidth.setCurrentAndTargetValue(baseWidth.getTargetValue());
         for (auto& f : lowCut)
             f = {};
-        const double centre = toStart ? startPhase : oscillators[static_cast<size_t>(centreVoice)].phaseNow();
+        const double centre = toStart ? startPhase : stack[centreVoice].oscillator.phaseNow();
         return centre - std::floor(centre);
     }
 
@@ -80,7 +110,7 @@ public:
     void configure(const OscillatorSettings& s) noexcept
     {
         wave = s.wave;
-        baseWidth = s.width;
+        baseWidth.setTargetValue(s.width);
         configureSmooth(s);
     }
 
@@ -115,7 +145,9 @@ private:
         const bool supersaw = wave == choices::OscWave::supersaw;
         voices = supersaw ? supersawVoices : juce::jlimit(1, maxVoices, s.voices);
         const auto& place = positions(voices);
+        const auto previousCentre = centreVoice;
         centreVoice = 0;
+        std::array<float, maxVoices> ratioTarget{}, target{}, panTarget{};
         float nearest = 2.0f;
         for (int k = 0; k < maxVoices; ++k)
         {
@@ -140,7 +172,7 @@ private:
             if (std::abs(position) < nearest)
             {
                 nearest = std::abs(position);
-                centreVoice = k;
+                centreVoice = i;
             }
             // Pairs from the outside in go to opposite sides, flipping each pair, so both ears get
             // flat and sharp voices alike.
@@ -149,58 +181,56 @@ private:
             const float side = (k < partner) == even ? -1.0f : 1.0f;
             panTarget[i] = voices == 1 ? 0.0f : side * std::abs(position);
         }
-        // The steady low end: the voice nearest the centre (an even count: the inner pair) keeps
-        // its fundamental, the others go through the low cut.
-        for (int k = 0; k < voices; ++k)
+        // Keep the sounding centre oscillator when the count changes. Otherwise a new
+        // fundamental can arrive in opposite phase and hollow out a sustained bass.
+        if (previousCentre != centreVoice)
+            std::swap(stack[previousCentre], stack[centreVoice]);
+        for (size_t i = 0; i < stack.size(); ++i)
         {
-            const float position = supersaw ? (k == 3 ? 0.0f : 1.0f) : place[static_cast<size_t>(k)];
-            core[static_cast<size_t>(k)] = std::abs(position) <= nearest + 0.06f;
+            auto& v = stack[i];
+            if (target[i] > 0.0f)
+            {
+                if (v.body.getCurrentValue() + v.outer.getCurrentValue() == 0.0f)
+                {
+                    // A newly audible oscillator starts in tune, never gliding up from zero.
+                    v.ratio.setCurrentAndTargetValue(ratioTarget[i]);
+                    v.pan.setCurrentAndTargetValue(panTarget[i]);
+                }
+                v.ratio.setTargetValue(ratioTarget[i]);
+                v.pan.setTargetValue(panTarget[i]);
+            }
+            const bool body = supersaw ? i == 3 : std::abs(place[i]) <= nearest + 0.06f;
+            v.body.setTargetValue(body ? target[i] : 0.0f);
+            v.outer.setTargetValue(body ? 0.0f : target[i]);
         }
-        // Equal loudness at every count: a voice through the low cut keeps about 42% of a saw's
-        // power (measured: without this, 3 voices or more were 2 to 3 dB quieter than 1 or 2).
-        float power = 0.0f;
-        for (int k = 0; k < voices; ++k)
-        {
-            const auto i = static_cast<size_t>(k);
-            power += target[i] * target[i] * (core[i] ? 1.0f : 0.42f);
-        }
-        normalisation = 1.0f / std::sqrt(power);
     }
 
     void nextSmooth(float baseIncrement, float widthOffset, float& left, float& right) noexcept
     {
-        const float width = juce::jlimit(0.0f, 1.0f, baseWidth + widthOffset);
-        // About 20 ms (at the oscillators' doubled rate) for a voice to fade in or out.
-        constexpr float glide = 0.0005f;
+        const float width = juce::jlimit(0.0f, 1.0f, baseWidth.getNextValue() + widthOffset);
         float coreLeft = 0.0f, coreRight = 0.0f, sideLeft = 0.0f, sideRight = 0.0f;
-        for (int k = 0; k < maxVoices; ++k)
+        float power = 0.0f;
+        for (auto& v : stack)
         {
-            const auto i = static_cast<size_t>(k);
-            gain[i] += (target[i] - gain[i]) * glide;
-            if (gain[i] < 1.0e-5f && target[i] <= 0.0f)
-            {
-                gain[i] = 0.0f;
+            const float body = v.body.getNextValue();
+            const float outer = v.outer.getNextValue();
+            if (body + outer == 0.0f)
                 continue;
-            }
-            ratio[i] += (ratioTarget[i] - ratio[i]) * glide;
-            pan[i] += (panTarget[i] - pan[i]) * glide;
-            oscillators[i].setIncrement(baseIncrement * ratio[i]);
-            const float sample = oscillators[i].next(wave) * gain[i];
-            // Equal-power pan around the centre.
-            const float angle = (pan[i] * width + 1.0f) * 0.25f * juce::MathConstants<float>::pi;
+            v.oscillator.setIncrement(baseIncrement * v.ratio.getNextValue());
+            const float sample = v.oscillator.next(wave);
+            const float angle =
+                (v.pan.getNextValue() * width + 1.0f) * 0.25f * juce::MathConstants<float>::pi;
             const float l = sample * std::cos(angle) * juce::MathConstants<float>::sqrt2;
             const float r = sample * std::sin(angle) * juce::MathConstants<float>::sqrt2;
-            if (core[i])
-            {
-                coreLeft += l;
-                coreRight += r;
-            }
-            else
-            {
-                sideLeft += l;
-                sideRight += r;
-            }
+            coreLeft += l * body;
+            coreRight += r * body;
+            sideLeft += l * outer;
+            sideRight += r * outer;
+            // The outer high-pass keeps about 42% of a saw's power. Follow the actual
+            // gains during the transition so the first sample never sees the final trim.
+            power += body * body + 0.42f * outer * outer;
         }
+        const float normalisation = 1.0f / std::sqrt(juce::jmax(1.0f, power));
         if (std::abs(baseIncrement - lowCutIncrement) > lowCutIncrement * 1.0e-3f)
             setLowCut(baseIncrement);
         left = (coreLeft +
@@ -263,18 +293,19 @@ private:
     static constexpr float supersawOffsets[supersawVoices] = {-0.11002313f, -0.06288439f, -0.01952356f, 0.0f,
                                                               0.01991221f,  0.06216538f,  0.10745242f};
 
-    std::array<Oscillator, maxVoices> oscillators;
-    std::array<float, maxVoices> ratio{}, gain{};
-    std::array<float, maxVoices> ratioTarget{}, target{}, pan{}, panTarget{};
-    std::array<bool, maxVoices> core{};
+    struct Lane
+    {
+        Oscillator oscillator;
+        juce::SmoothedValue<float> ratio, pan, body, outer;
+    };
+    std::array<Lane, maxVoices> stack;
+    juce::SmoothedValue<float> baseWidth;
     std::array<HighPass, 4> lowCut{}; // two sections, left and right
     LowCutCoefficients lowCutCoefficients;
     float lowCutIncrement = -1.0f;
     choices::OscWave wave = choices::OscWave::saw;
     int voices = 1;
-    int centreVoice = 0;
-    float baseWidth = 0.6f;
-    float normalisation = 1.0f;
+    size_t centreVoice = 0;
 };
 
 class Voice
@@ -292,6 +323,9 @@ public:
     void prepare(double newSampleRate, juce::uint32 seed)
     {
         sampleRate = newSampleRate;
+        osc1.prepare(2.0 * sampleRate);
+        osc2.prepare(2.0 * sampleRate);
+        subSend.reset(sampleRate, 0.010);
         amp.setSampleRate(sampleRate);
         filterEnvelope.setSampleRate(sampleRate);
         modEnvelope.setSampleRate(sampleRate);
@@ -338,6 +372,7 @@ public:
             decimatorLeft.reset();
             decimatorRight.reset();
             cutoff.setCurrentAndTargetValue(s.cutoffHz);
+            subSend.setCurrentAndTargetValue(s.subThroughFilter ? 1.0f : 0.0f);
             levels = {s.osc1.level, s.osc2.level, s.subLevel, s.noiseLevel};
         }
 
@@ -349,10 +384,12 @@ public:
         if (!wasActive || s.osc1.resetPhase)
         {
             const double zero1 = zeroCrossingPhase(s.osc1.wave);
-            const double osc1Phase =
-                osc1.resetPhases(random, s.osc1.resetPhase, startPhase(s.osc1) + zero1) - zero1;
-            // The sub is locked to Osc 1's centre voice: at the same point of its own (slower) cycle.
-            sub.reset(osc1Phase * subRatioFor(s) + zeroCrossingPhase(toOscWave(s.subWave)));
+            // Divide the phase before wrapping. A saw crosses zero halfway through its
+            // cycle. Wrapping it first flips a -1 octave sine sub at that point.
+            const double start = startPhase(s.osc1);
+            const double centre = osc1.resetPhases(random, s.osc1.resetPhase, start + zero1);
+            const double reference = s.osc1.resetPhase ? start : centre - zero1;
+            sub.reset(reference * subRatioFor(s) + zeroCrossingPhase(toOscWave(s.subWave)));
         }
         if (!wasActive || s.osc2.resetPhase)
             osc2.resetPhases(random, s.osc2.resetPhase, startPhase(s.osc2) + zeroCrossingPhase(s.osc2.wave));
@@ -441,6 +478,7 @@ public:
         const float osc1Ratio = std::exp2(osc1Offset / 12.0f);
         const float osc2Ratio = std::exp2(osc2Offset / 12.0f);
         const float subRatio = subRatioFor(s);
+        subSend.setTargetValue(s.subThroughFilter ? 1.0f : 0.0f);
         const auto subShape = toOscWave(s.subWave);
         const bool glides = s.glideMs > 0.5f && (s.voiceMode != choices::VoiceMode::poly ||
                                                  s.element == choices::Element::lead); // v1.4: poly glide
@@ -617,8 +655,8 @@ public:
             // Oscillators, noise and filter run at twice the host rate, then are decimated:
             // neither the waveforms nor the filter's saturation fold back as aliasing.
             const float halfIncrement = 0.5f * 440.0f * std::exp2((pitch - 69.0f) / 12.0f) * invSampleRate;
-            const float level1 = juce::jlimit(0.0f, 1.0f, levels[0] - oscMix);
-            const float level2 = juce::jlimit(0.0f, 1.0f, levels[1] + oscMix);
+            const auto [level1, level2] = oscillatorBalance(levels[0], levels[1], oscMix);
+            const float send = subSend.getNextValue();
             // Noise at twice the rate spreads over twice the bandwidth: sqrt(2) keeps its level.
             const float noiseGain = juce::jlimit(0.0f, 1.0f, noiseLevel) * juce::MathConstants<float>::sqrt2;
             sub.setIncrement(halfIncrement * osc1Ratio * subRatio);
@@ -631,16 +669,13 @@ public:
                 // v1.6: the sub goes through the filter, or (Saar) joins after it, so the lows stay
                 // solid while the filter sweeps the oscillators.
                 const float subNow = sub.next(subShape) * levels[2];
-                const float centre =
-                    (s.subThroughFilter ? subNow : 0.0f) + noise.next(s.noiseType) * noiseGain;
+                const float centre = subNow * send + noise.next(s.noiseType) * noiseGain;
                 fastLeft[k] = osc1Left * level1 + osc2Left * level2 + centre;
                 fastRight[k] = osc1Right * level1 + osc2Right * level2 + centre;
                 filter.process(fastLeft[k], fastRight[k]);
-                if (!s.subThroughFilter)
-                {
-                    fastLeft[k] += subNow;
-                    fastRight[k] += subNow;
-                }
+                // Complementary gains keep the sub at unity when the filter is transparent.
+                fastLeft[k] += subNow * (1.0f - send);
+                fastRight[k] += subNow * (1.0f - send);
             }
             const float outLeft = decimatorLeft.process(fastLeft[0], fastLeft[1]);
             const float outRight = decimatorRight.process(fastRight[0], fastRight[1]);
@@ -698,6 +733,7 @@ private:
     float vibratoPhase = 0.0f; // v1.4
     UnisonOscillator osc1, osc2;
     Oscillator sub;
+    juce::SmoothedValue<float> subSend;
     HalfBandDecimator decimatorLeft, decimatorRight;
     NoiseSource noise;
     StereoFilter filter;
