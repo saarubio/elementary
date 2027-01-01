@@ -41,18 +41,22 @@ public:
         drive.reset(sampleRate, 0.05);
         tone.reset(sampleRate, 0.05);
         mix.reset(sampleRate, 0.05);
+        alignment.reset(sampleRate, 0.005);
         reset();
     }
 
     void reset() noexcept
     {
-        if (oversampler != nullptr)
-            oversampler->reset();
-        channels = {};
-        inputPower = wetPower = dryPower = 0.0f;
-        drive.setCurrentAndTargetValue(drive.getTargetValue());
-        tone.setCurrentAndTargetValue(tone.getTargetValue());
-        mix.setCurrentAndTargetValue(mix.getTargetValue());
+        clearSignal();
+        prime(drive.getTargetValue(), tone.getTargetValue(), mix.getTargetValue());
+    }
+
+    void prime(float driveTarget, float toneTarget, float mixTarget) noexcept
+    {
+        drive.setCurrentAndTargetValue(driveTarget);
+        tone.setCurrentAndTargetValue(toneTarget);
+        mix.setCurrentAndTargetValue(mixTarget >= bypassThreshold ? mixTarget : 0.0f);
+        alignment.setCurrentAndTargetValue(mixTarget >= bypassThreshold ? 1.0f : 0.0f);
     }
 
     void process(float* left, float* right, int num, choices::DistType type, float driveTarget,
@@ -60,8 +64,11 @@ public:
     {
         drive.setTargetValue(driveTarget);
         tone.setTargetValue(toneTarget);
-        mix.setTargetValue(mixTarget);
-        if (!mix.isSmoothing() && mixTarget < 0.0005f)
+        const bool enabled = mixTarget >= bypassThreshold;
+        mix.setTargetValue(enabled ? mixTarget : 0.0f);
+        if (enabled)
+            alignment.setTargetValue(1.0f);
+        else if (!alignment.isSmoothing() && alignment.getCurrentValue() <= 0.0f)
         {
             drive.skip(num);
             tone.skip(num);
@@ -117,15 +124,42 @@ public:
             const float m = mix.getNextValue();
             const float makeUp = (1.0f + 0.15f * drives[static_cast<size_t>(i)]) *
                                  std::sqrt((dryPower + floor) / (wetPower + floor)) / normalise;
-            left[i] = cl + (wl * makeUp - cl) * m;
-            right[i] = cr + (wr * makeUp - cr) * m;
+            // Mix glides between two phase-matched signals. True bypass has no IIR delay,
+            // so fade that path separately, starting the return on the exact last Mix sample.
+            if (!enabled && !mix.isSmoothing())
+                alignment.setTargetValue(0.0f);
+            const float aligned = alignment.getNextValue();
+            const float processedLeft = cl + (wl * makeUp - cl) * m;
+            const float processedRight = cr + (wr * makeUp - cr) * m;
+            if (aligned >= 1.0f)
+            {
+                left[i] = processedLeft;
+                right[i] = processedRight;
+            }
+            else if (aligned > 0.0f)
+            {
+                left[i] += (processedLeft - left[i]) * aligned;
+                right[i] += (processedRight - right[i]) * aligned;
+            }
         }
+        if (!enabled && !alignment.isSmoothing() && alignment.getCurrentValue() <= 0.0f)
+            clearSignal();
     }
 
     // Drive's gain in dB: 0 to +40.
     static float driveDb(float driveAmount) noexcept { return 40.0f * driveAmount; }
 
 private:
+    static constexpr float bypassThreshold = 0.0005f;
+
+    void clearSignal() noexcept
+    {
+        if (oversampler != nullptr)
+            oversampler->reset();
+        channels = {};
+        inputPower = wetPower = dryPower = 0.0f;
+    }
+
     struct OnePole
     {
         float state = 0.0f;
@@ -277,7 +311,7 @@ private:
     std::vector<float> gains, drives; // per sample: the input gain, and Drive (v1.6)
     std::array<Channel, 2> channels{};
     float follow = 0.0f, inputPower = 0.0f, wetPower = 0.0f, dryPower = 0.0f;
-    juce::SmoothedValue<float> drive, tone, mix;
+    juce::SmoothedValue<float> drive, tone, mix, alignment;
 };
 
 } // namespace elementary::dsp

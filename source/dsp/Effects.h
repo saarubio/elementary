@@ -154,6 +154,12 @@ public:
         inputPower = outputPower = 0.0f;
     }
 
+    void prime(float driveAmount, float driveBoost) noexcept
+    {
+        amount.setCurrentAndTargetValue(driveAmount);
+        boost.setCurrentAndTargetValue(driveBoost);
+    }
+
     // autoLevel (v1.2.0-rc.3, Acid): the drive works on the line at a fixed reference level,
     // whatever its own level, and gives it back as loud as it came in (a little louder with
     // Amount). So the knobs set how distorted it is, not how loud: Acid V's "Auto".
@@ -293,6 +299,8 @@ public:
         lowPass.reset();
         bandPass.reset();
     }
+
+    void prime(float target) noexcept { amount.setCurrentAndTargetValue(target); }
 
     void process(float* left, float* right, int num, float target) noexcept
     {
@@ -453,6 +461,13 @@ public:
                     f.reset();
         for (auto& g : gains)
             g.setCurrentAndTargetValue(g.getTargetValue());
+    }
+
+    void prime(float lowDb, float midDb, float highDb) noexcept
+    {
+        gains[0].setCurrentAndTargetValue(bandGain(lowDb));
+        gains[1].setCurrentAndTargetValue(bandGain(midDb));
+        gains[2].setCurrentAndTargetValue(bandGain(highDb));
     }
 
     // The gain a band's knob gives: the dB itself above zero and down to about -6, then a fade to

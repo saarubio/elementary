@@ -85,6 +85,8 @@ public:
         lastMix = 0.0f;
     }
 
+    void prime(float mix) noexcept { lastMix = mix; }
+
     void process(float* l, float* r, int num, float rateHz, float depth, float mix) noexcept
     {
         if (mix < 0.0005f && lastMix < 0.0005f)
@@ -213,6 +215,8 @@ public:
         position = -1.0f;
         sinceUpdate = 0;
     }
+
+    void prime(float mix) noexcept { lastMix = mix; }
 
     // Vowel 0..1 (oo, oh, ah, eh, ee), mix 0..1. Mix 0 is a true bypass.
     void process(float* l, float* r, int num, float vowel, float mix) noexcept
@@ -363,14 +367,15 @@ public:
     }
     void reset() noexcept
     {
-        std::fill(buffer.begin(), buffer.end(), 0.0f);
-        writeIndex = 0;
+        // Like the plate's delay lines, invalidate the samples without clearing the buffer.
+        writeIndex = validSamples = 0;
         phase = 0.0f;
     }
     float process(float x) noexcept
     {
         buffer[static_cast<size_t>(writeIndex)] = x;
         writeIndex = writeIndex + 1 == static_cast<int>(buffer.size()) ? 0 : writeIndex + 1;
+        validSamples = juce::jmin(validSamples + 1, static_cast<int>(buffer.size()));
         phase += 1.0f / window;
         if (phase >= 1.0f)
             phase -= 1.0f;
@@ -393,12 +398,14 @@ private:
         const int i0 = static_cast<int>(position) % length;
         const int i1 = i0 + 1 == length ? 0 : i0 + 1;
         const float fraction = position - std::floor(position);
-        return buffer[static_cast<size_t>(i0)] +
-               fraction * (buffer[static_cast<size_t>(i1)] - buffer[static_cast<size_t>(i0)]);
+        // Before the first wrap only [0, validSamples) has been written since reset.
+        const float a = i0 < validSamples ? buffer[static_cast<size_t>(i0)] : 0.0f;
+        const float b = i1 < validSamples ? buffer[static_cast<size_t>(i1)] : 0.0f;
+        return a + fraction * (b - a);
     }
 
     std::vector<float> buffer;
-    int writeIndex = 0;
+    int writeIndex = 0, validSamples = 0;
     float window = 2000.0f, phase = 0.0f;
 };
 

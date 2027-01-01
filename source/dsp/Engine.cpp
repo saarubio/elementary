@@ -59,6 +59,7 @@ void Engine::prepare(double newSampleRate)
 
 void Engine::reset() noexcept
 {
+    firstChunk = true;
     voices.reset();
     accentSmoothed = 1.0f;
     lastDelayMix = lastReverbMix = 0.0f;
@@ -107,8 +108,11 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
     const int numChannels = buffer.getNumChannels();
     const double ppqPerSample = transport.bpm / 60.0 / sampleRate;
 
-    masterGain.setTargetValue(
-        juce::Decibels::decibelsToGain(settings.gainDb + settings.factorTrimDb, -48.0f));
+    const auto gainTarget = juce::Decibels::decibelsToGain(settings.gainDb + settings.factorTrimDb, -48.0f);
+    if (firstChunk)
+        masterGain.setCurrentAndTargetValue(gainTarget);
+    else
+        masterGain.setTargetValue(gainTarget);
 
     // v1.1: with routes on knobs, chunks follow a fixed grid in song time (not the host's
     // blocks), so real time and an offline export move the knobs at the same moments.
@@ -692,6 +696,28 @@ void Engine::applyEffects(int length, double bpm, const EngineSettings& settings
     float* l = left.data();
     float* r = right.data();
 
+    // A first note at sample zero should have the same attack as one after silent pre-roll.
+    // Use the actual first cell, including its modulation. Later changes keep their ramps.
+    if (firstChunk)
+    {
+        drive.prime(settings.driveAmount, settings.driveBoost);
+        distortion.prime(settings.distDrive, settings.distTone, settings.distMix);
+        mobile.prime(settings.mobileAmount);
+        isolator.prime(settings.eqLowDb, settings.eqMidDb, settings.eqHighDb);
+        vowel.prime(settings.vowelMix);
+        ensemble.prime(settings.chorusMix);
+        if (settings.chorusMode == choices::ChorusMode::chorus)
+        {
+            chorus.setRate(settings.chorusRateHz);
+            chorus.setDepth(settings.chorusDepth);
+            chorus.setMix(settings.chorusMix);
+            chorus.reset();
+        }
+        lastDelayMix = settings.delayMix;
+        lastReverbMix = settings.reverbMix;
+        firstChunk = false;
+    }
+
     const bool acid = settings.element == choices::Element::acid;
     lowCut.process(l, r, length, settings.lowCutHz); // v1.5: off (0 Hz) unless set
     // rc.7: below the FX split the lows go around the effects, clean, and join again before the EQ.
@@ -782,30 +808,34 @@ void Engine::applySpaceBlend(int length, double delaySeconds, const EngineSettin
         }
     };
 
-    if (settings.delayMix > 0.0005f || lastDelayMix > 0.0005f)
+    // Once fully dry, discard the inaudible tail. Freezing a delay line here would play
+    // part of the previous phrase when Mix comes back up. Keep processing through the fade.
+    const float delayTarget = settings.delayMix > 0.0005f ? settings.delayMix : 0.0f;
+    if (delayTarget > 0.0f || lastDelayMix > 0.0f)
     {
         std::fill(wetLeft.begin(), wetLeft.begin() + length, 0.0f);
         std::fill(wetRight.begin(), wetRight.begin() + length, 0.0f);
         delay.process(dryLeft.data(), dryRight.data(), wetLeft.data(), wetRight.data(), length, delaySeconds,
                       settings.delayFeedback, 1.0f, settings.delayPingPong, ducker.data());
-        blend(lastDelayMix, settings.delayMix);
+        blend(lastDelayMix, delayTarget);
+        if (lastDelayMix <= 0.0f)
+            delay.reset();
         std::copy(l, l + length, dryLeft.begin()); // the reverb hears the echoes too
         std::copy(r, r + length, dryRight.begin());
     }
-    else
-        lastDelayMix = settings.delayMix;
 
-    if (settings.reverbMix > 0.0005f || lastReverbMix > 0.0005f)
+    const float reverbTarget = settings.reverbMix > 0.0005f ? settings.reverbMix : 0.0f;
+    if (reverbTarget > 0.0f || lastReverbMix > 0.0f)
     {
         std::fill(wetLeft.begin(), wetLeft.begin() + length, 0.0f);
         std::fill(wetRight.begin(), wetRight.begin() + length, 0.0f);
         reverb.process(dryLeft.data(), dryRight.data(), wetLeft.data(), wetRight.data(), length,
                        settings.reverbSize, settings.reverbDamping, settings.reverbPreDelayMs, 1.0f,
                        ducker.data());
-        blend(lastReverbMix, settings.reverbMix);
+        blend(lastReverbMix, reverbTarget);
+        if (lastReverbMix <= 0.0f)
+            reverb.reset();
     }
-    else
-        lastReverbMix = settings.reverbMix;
 }
 
 double Engine::tailSeconds(const EngineSettings& settings) const noexcept

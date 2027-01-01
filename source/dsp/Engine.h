@@ -137,6 +137,7 @@ private:
     VowelFilter vowel;
     Ensemble ensemble;
     juce::SmoothedValue<float> masterGain;
+    bool firstChunk = true;
 
     std::vector<float> left, right, dryLeft, dryRight, wetLeft, wetRight, accentGain, accentWeight;
     float lastDelayMix = 0.0f, lastReverbMix = 0.0f;       // v1.3.2: Blend glides between chunks

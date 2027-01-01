@@ -60,3 +60,16 @@ if(ELEMENTARY_BUILD_DEV)
         BUNDLE_ID    com.saarubio.elementary-dev
         IS_DEV       1)
 endif()
+
+option(ELEMENTARY_BUILD_DSP_TESTS "Build offline DSP checks without installing a plugin" OFF)
+if(ELEMENTARY_BUILD_DSP_TESTS)
+    enable_testing()
+    add_executable(ElementaryDspTests
+        tests/DspTransitions.cpp
+        source/dsp/Engine.cpp
+        source/core/FactorModel.cpp)
+    target_include_directories(ElementaryDspTests PRIVATE source)
+    target_compile_definitions(ElementaryDspTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries(ElementaryDspTests PRIVATE juce::juce_dsp juce::juce_recommended_warning_flags)
+    add_test(NAME DspTransitions COMMAND ElementaryDspTests)
+endif()
