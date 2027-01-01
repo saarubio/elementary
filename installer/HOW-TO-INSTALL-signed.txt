@@ -1,0 +1,21 @@
+Elementary @LABEL@ for Mac (test version)
+==========================================
+
+For Macs with Apple Silicon or Intel, macOS 11 or newer.
+
+1. Double-click Elementary-@LABEL@-mac.pkg. It is signed and notarized by Apple,
+   so it opens like any installer.
+
+2. Follow the installer. It installs:
+   - the VST3 plugin in /Library/Audio/Plug-Ins/VST3
+   - the Elementary app in /Applications
+
+3. In your DAW, rescan plugins (Cubase: Studio > VST Plug-in Manager > Rescan)
+   and add Elementary as an instrument. Logic and GarageBand can't load it yet
+   (they need the AU version): use the app instead.
+
+To remove it: delete /Library/Audio/Plug-Ins/VST3/Elementary.vst3 and
+/Applications/Elementary.app. Your own presets are in ~/Music/Elementary.
+
+Feedback welcome: what sounded good, what felt confusing, what broke (and in
+which DAW / macOS).
