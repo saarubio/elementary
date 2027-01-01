@@ -5,8 +5,9 @@
 #   scripts/make-installer.sh           -> dist/Elementary-<version>-mac.pkg
 #   scripts/make-installer.sh --clean   start the installer build from scratch
 #
-# The package is not signed by Apple (no Developer ID yet), so macOS asks each friend to
-# allow it once: dist/HOW-TO-INSTALL.txt says how. Send both files.
+# With your Developer ID set up (scripts/setup-signing.sh, once) it is signed and notarized
+# by Apple and opens with a double-click. Without it, it is signed ad hoc and macOS asks each
+# friend to allow it once: dist/HOW-TO-INSTALL.txt says how.
 #
 # It builds the stable Elementary (no Lab, no DEV tag) in build-installer/, apart from your
 # day-to-day build, and installs nothing on this Mac.
@@ -22,7 +23,7 @@ for arg in "$@"; do
     esac
 done
 
-for tool in cmake pkgbuild productbuild codesign lipo plutil; do
+for tool in cmake pkgbuild productbuild codesign lipo plutil security xcrun; do
     command -v "$tool" >/dev/null || { echo "Missing $tool (Xcode command-line tools, cmake)" >&2; exit 1; }
 done
 
@@ -56,13 +57,31 @@ for binary in "$vst3/Contents/MacOS/Elementary" "$app/Contents/MacOS/Elementary"
     echo "   $(basename "$(dirname "$(dirname "$(dirname "$binary")")")"): $archs"
 done
 
-echo "== Signing ad hoc (Apple Silicon needs a signature; this is not an Apple Developer ID)"
+# Signing: with your Developer ID (scripts/setup-signing.sh, once) the package is signed and
+# notarized by Apple and opens with a double-click; without it, ad hoc (friends allow it once).
+identity() { security find-identity -v "$@" 2>/dev/null | sed -n 's/.*"\(Developer ID [^"]*\)".*/\1/p' | head -n 1; }
+appIdentity="$(identity -p codesigning | grep "^Developer ID Application" || true)"
+pkgIdentity="$(identity | grep "^Developer ID Installer" || true)"
+notaryProfile="elementary-notary"
+signed=0
+[[ -n "$appIdentity" && -n "$pkgIdentity" ]] && signed=1
+
 rm -rf "$stage"
 mkdir -p "$stage/vst3" "$stage/app" "$stage/packages"
 cp -R "$vst3" "$stage/vst3/"
 cp -R "$app" "$stage/app/"
-codesign --force --deep --sign - "$stage/vst3/Elementary.vst3"
-codesign --force --deep --sign - "$stage/app/Elementary.app"
+if [[ "$signed" == 1 ]]; then
+    echo "== Signing with $appIdentity (hardened runtime)"
+    codesign --force --timestamp --options runtime --sign "$appIdentity" "$stage/vst3/Elementary.vst3"
+    codesign --force --timestamp --options runtime --entitlements installer/app.entitlements \
+        --sign "$appIdentity" "$stage/app/Elementary.app"
+    codesign --verify --strict --deep "$stage/vst3/Elementary.vst3"
+    codesign --verify --strict --deep "$stage/app/Elementary.app"
+else
+    echo "== Signing ad hoc (no Developer ID in the keychain: scripts/setup-signing.sh sets it up)"
+    codesign --force --deep --sign - "$stage/vst3/Elementary.vst3"
+    codesign --force --deep --sign - "$stage/app/Elementary.app"
+fi
 
 # A component package per part. Not relocatable: the installer must put them exactly where
 # they belong, not "update" a copy it finds elsewhere on the disk.
@@ -90,9 +109,31 @@ done
 mkdir -p "$dist"
 out="$dist/Elementary-$label-mac.pkg"
 rm -f "$out"
+sign=()
+[[ "$signed" == 1 ]] && sign=(--sign "$pkgIdentity" --timestamp)
 productbuild --distribution "$build/distribution.xml" --resources "$build/resources" \
-    --package-path "$stage/packages" "$out"
-sed "s/@LABEL@/$label/g" installer/HOW-TO-INSTALL.txt > "$dist/HOW-TO-INSTALL.txt"
+    --package-path "$stage/packages" ${sign[@]+"${sign[@]}"} "$out"
+
+howTo=installer/HOW-TO-INSTALL.txt
+if [[ "$signed" == 1 ]]; then
+    if xcrun notarytool history --keychain-profile "$notaryProfile" >/dev/null 2>&1; then
+        echo "== Notarizing with Apple (usually a minute or two)"
+        result="$(xcrun notarytool submit "$out" --keychain-profile "$notaryProfile" --wait 2>&1 || true)"
+        printf '%s\n' "$result"
+        if ! grep -q "status: Accepted" <<<"$result"; then
+            id="$(sed -n 's/^ *id: \([0-9a-f-]*\).*/\1/p' <<<"$result" | head -n 1)"
+            echo "Apple did not accept it. Its log: xcrun notarytool log $id --keychain-profile $notaryProfile" >&2
+            exit 1
+        fi
+        xcrun stapler staple "$out"
+        spctl --assess --type install -vv "$out"
+        howTo=installer/HOW-TO-INSTALL-signed.txt
+    else
+        echo "== Not notarized: no notary credentials (scripts/setup-signing.sh notary)." >&2
+        echo "   Signed but not notarized, macOS still blocks it once: the unsigned steps apply." >&2
+    fi
+fi
+sed "s/@LABEL@/$label/g" "$howTo" > "$dist/HOW-TO-INSTALL.txt"
 
 echo
 echo "Done:"

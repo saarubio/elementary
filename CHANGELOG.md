@@ -2,6 +2,19 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.8.0-rc.12 (signed and notarized installer)
+
+- **`scripts/setup-signing.sh`** sets up your Apple Developer ID once per Mac, from the command
+  line except Apple's two web steps: `request` (a key and a certificate request, in
+  ~/.elementary-signing), `import` (the two downloaded certificates, the key and Apple's
+  intermediate into the login keychain, then the files are deleted), `notary` (the
+  notarization login, stored in the keychain by notarytool), `check`.
+- **`make-installer.sh` signs and notarizes** when they are there: the plugin and the app with
+  the Developer ID Application certificate and the hardened runtime (the app may use an audio
+  input), the package with the Developer ID Installer certificate, then Apple's notary service,
+  stapling and a Gatekeeper check. The install note then says: just double-click. Without
+  them it builds the ad-hoc package as before.
+
 ## v1.8.0-rc.11 (the page offers the newest release)
 
 - **The page's download was one version behind.** GitHub listed rc.10 after rc.9, and the page
