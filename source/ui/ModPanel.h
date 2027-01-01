@@ -44,9 +44,10 @@ private:
     {
         std::unique_ptr<Menu> shape, rate;
         std::unique_ptr<Knob> phase;
-        std::unique_ptr<juce::TextButton> retrigger, unipolar, perNote; // perNote: an envelope's NOTE (v1.6)
+        std::unique_ptr<juce::TextButton> retrigger, unipolar, flow,
+            perNote; // perNote: an envelope's NOTE (v1.6)
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> retriggerAttachment,
-            unipolarAttachment, perNoteAttachment;
+            unipolarAttachment, flowAttachment, perNoteAttachment;
         juce::Rectangle<int> controls;                 // v1.6: where a velocity row says what it is
         std::array<std::unique_ptr<Knob>, 4> envelope; // attack, decay, sustain, release
         juce::Rectangle<int> bounds, badge, bypass, tags, add, removeArea; // bypass: v1.4.1

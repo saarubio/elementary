@@ -60,82 +60,112 @@ private:
     Biquad left, right;
 };
 
-// The string-machine ensemble (Solina style): three modulated delay lines on the same signal, each
-// moved by a slow and a fast LFO a third of a cycle apart from the others, so the pitch wobbles
-// average out into a thick, still shimmer instead of a seasick chorus. Rate sets the slow LFO,
-// Depth both; Mix is an equal-power dry/wet blend (100% = all ensemble, as on the machines).
-class Ensemble
+// Both flavours read the same two continuously fed lines. Switching modes can then
+// crossfade without bringing an old note back. No feedback or change of dry latency.
+class StereoChorus
 {
 public:
     void prepare(double newSampleRate)
     {
         sampleRate = newSampleRate;
-        buffer.assign(static_cast<size_t>(std::ceil(0.040 * sampleRate)) + 4, 0.0f);
-        mixSlew = static_cast<float>(1.0 / (0.01 * sampleRate));
+        buffer.assign(static_cast<size_t>(std::ceil(0.020 * sampleRate)) + 4, {});
         tone.setCutoff(9000.0, sampleRate);
+        mix.reset(sampleRate, 0.010);
+        ensemble.reset(sampleRate, 0.020);
+        rate.reset(sampleRate, 0.050);
+        depth.reset(sampleRate, 0.100);
         reset();
     }
 
     void reset() noexcept
     {
-        std::fill(buffer.begin(), buffer.end(), 0.0f);
+        std::fill(buffer.begin(), buffer.end(), Frame{});
         writeIndex = 0;
         slowPhase = fastPhase = 0.0;
         tone.reset();
-        lastMix = 0.0f;
+        first = true;
     }
 
-    void prime(float mix) noexcept { lastMix = mix; }
-
-    void process(float* l, float* r, int num, float rateHz, float depth, float mix) noexcept
+    void process(float* l, float* r, int num, float rateHz, float amount, float blend,
+                 choices::ChorusMode mode) noexcept
     {
-        if (mix < 0.0005f && lastMix < 0.0005f)
+        const auto set = [this](juce::SmoothedValue<float>& control, float value)
         {
-            lastMix = 0.0f;
-            // Keep the line filled, so turning the mix up never starts from silence.
-            for (int i = 0; i < num; ++i)
-                write(0.5f * (l[i] + r[i]));
-            return;
-        }
-        const double slowStep =
-            juce::MathConstants<double>::twoPi * juce::jlimit(0.05f, 5.0f, rateHz) / sampleRate;
-        const double fastStep = juce::MathConstants<double>::twoPi * 6.3 / sampleRate;
-        const auto ms = static_cast<float>(0.001 * sampleRate);
-        const float d = juce::jlimit(0.0f, 1.0f, depth);
-        const float centre = 11.0f * ms;
-        // rc.2 (Saar: Width sounded dirty): measured, the rc.1 depths swung the pitch about 16 cents
-        // each way. Now at most about 6 cents (slow) and 4 cents (fast): lush, not seasick.
-        const float slowDepth = (0.3f + 1.5f * d) * ms;
-        const float fastDepth = (0.02f + 0.08f * d) * ms;
-        constexpr float third = juce::MathConstants<float>::twoPi / 3.0f;
+            if (first)
+                control.setCurrentAndTargetValue(value);
+            else
+                control.setTargetValue(value);
+        };
+        set(mix, juce::jlimit(0.0f, 1.0f, blend));
+        set(ensemble, mode == choices::ChorusMode::ensemble ? 1.0f : 0.0f);
+        set(rate, juce::jlimit(0.05f, 5.0f, rateHz));
+        set(depth, juce::jlimit(0.0f, 1.0f, amount));
+        first = false;
 
+        const double step = juce::MathConstants<double>::twoPi / sampleRate;
+        const auto ms = static_cast<float>(0.001 * sampleRate);
+        constexpr float third = juce::MathConstants<float>::twoPi / 3.0f;
         for (int i = 0; i < num; ++i)
         {
-            write(0.5f * (l[i] + r[i]));
-            slowPhase += slowStep;
-            fastPhase += fastStep;
-            if (slowPhase > juce::MathConstants<double>::twoPi)
+            buffer[writeIndex] = {l[i], r[i]};
+            writeIndex = writeIndex + 1 == buffer.size() ? 0 : writeIndex + 1;
+            const float hz = rate.getNextValue();
+            const float d = depth.getNextValue();
+            const float strings = ensemble.getNextValue();
+            const float balance = mix.getNextValue();
+            slowPhase += step * hz;
+            fastPhase += step * 6.3;
+            if (slowPhase >= juce::MathConstants<double>::twoPi)
                 slowPhase -= juce::MathConstants<double>::twoPi;
-            if (fastPhase > juce::MathConstants<double>::twoPi)
+            if (fastPhase >= juce::MathConstants<double>::twoPi)
                 fastPhase -= juce::MathConstants<double>::twoPi;
-            const auto slow = static_cast<float>(slowPhase);
-            const auto fast = static_cast<float>(fastPhase);
-            std::array<float, 3> tap{};
-            for (size_t k = 0; k < 3; ++k)
+            if (balance == 0.0f)
             {
-                const float offset = third * static_cast<float>(k);
-                tap[k] =
-                    read(centre + slowDepth * std::sin(slow + offset) + fastDepth * std::sin(fast + offset));
+                tone.reset();
+                continue;
             }
-            // Two of the three lines on each side, the middle one shared: wide, and still whole in mono.
-            const float wetLeft = 0.5f * (tap[0] + tap[1]);
-            const float wetRight = 0.5f * (tap[1] + tap[2]);
-            // v1.6: Mix moves at a fixed rate (10 ms end to end), whatever the host's block size.
-            lastMix += juce::jlimit(-mixSlew, mixSlew, mix - lastMix);
-            const float angle = lastMix * juce::MathConstants<float>::halfPi;
-            const float dry = std::cos(angle), wet = std::sin(angle);
-            l[i] = l[i] * dry + tone.processLeft(wetLeft) * wet;
-            r[i] = r[i] * dry + tone.processRight(wetRight) * wet;
+
+            const auto slow = static_cast<float>(slowPhase);
+            float wetLeft = 0.0f, wetRight = 0.0f;
+            if (strings < 1.0f)
+            {
+                // 90 degrees between ears opens a mono lead without inverting one side.
+                // Pitch excursion follows rate times delay swing. Limit their product
+                // so a fast rate adds animation without bending a held chord out of tune.
+                const float swing = ms * d * juce::jmin(4.0f, 2.0f / hz);
+                wetLeft = read(0, 7.0f * ms + swing * std::sin(slow));
+                wetRight = read(1, 7.0f * ms + swing * std::cos(slow));
+            }
+            if (strings > 0.0f)
+            {
+                // Original three phases and 6.3 Hz flutter. Share the middle timing,
+                // while each side hears its own source, including the detuned outer voices.
+                const auto fast = static_cast<float>(fastPhase);
+                const float span = (0.3f + 1.5f * d) * juce::jmin(1.0f, 0.65f / hz);
+                const auto tap = [&](float offset)
+                {
+                    return ms * (11.0f + span * std::sin(slow + offset) +
+                                 (0.02f + 0.08f * d) * std::sin(fast + offset));
+                };
+                const float middle = tap(third);
+                const float a = tone.processLeft(0.5f * (read(0, tap(0.0f)) + read(0, middle)));
+                const float b = tone.processRight(0.5f * (read(1, middle) + read(1, tap(2.0f * third))));
+                wetLeft += strings * (a - wetLeft);
+                wetRight += strings * (b - wetRight);
+            }
+            else
+                tone.reset();
+
+            // Preserve Chorus's linear law and Ensemble's equal-power law at the endpoints.
+            float dry = 1.0f - balance, wet = balance;
+            if (strings > 0.0f && balance < 1.0f)
+            {
+                const float angle = balance * juce::MathConstants<float>::halfPi;
+                dry += strings * (std::cos(angle) - dry);
+                wet += strings * (std::sin(angle) - wet);
+            }
+            l[i] = l[i] * dry + wetLeft * wet;
+            r[i] = r[i] * dry + wetRight * wet;
         }
     }
 
@@ -144,47 +174,40 @@ private:
     struct Tone
     {
         float a = 1.0f, yl = 0.0f, yr = 0.0f;
-        void setCutoff(double hz, double rate) noexcept
+        void setCutoff(double hz, double lineRate) noexcept
         {
-            a = static_cast<float>(1.0 - std::exp(-juce::MathConstants<double>::twoPi * hz / rate));
+            a = static_cast<float>(1.0 - std::exp(-juce::MathConstants<double>::twoPi * hz / lineRate));
         }
         float processLeft(float x) noexcept { return yl += a * (x - yl); }
         float processRight(float x) noexcept { return yr += a * (x - yr); }
         void reset() noexcept { yl = yr = 0.0f; }
     };
 
-    void write(float x) noexcept
+    // Four-point cubic interpolation keeps moving taps from darkening at half samples.
+    float read(size_t channel, float delay) const noexcept
     {
-        buffer[static_cast<size_t>(writeIndex)] = x;
-        writeIndex = writeIndex + 1 == static_cast<int>(buffer.size()) ? 0 : writeIndex + 1;
+        const size_t size = buffer.size();
+        const float bounded = delay >= 2.0f ? juce::jmin(delay, static_cast<float>(size - 3)) : 2.0f;
+        const auto whole = static_cast<size_t>(bounded);
+        const float t = bounded - static_cast<float>(whole);
+        const auto at = [&](size_t ago)
+        {
+            const auto index = writeIndex >= ago ? writeIndex - ago : writeIndex + size - ago;
+            return buffer[index][channel];
+        };
+        const float a = at(whole - 1), b = at(whole), c = at(whole + 1), d = at(whole + 2);
+        return b + 0.5f * t *
+                       ((c - a) + t * ((2.0f * a - 5.0f * b + 4.0f * c - d) + t * (3.0f * (b - c) + d - a)));
     }
 
-    float read(float delaySamples) const noexcept
-    {
-        // v1.6 (Saar's loud white noise): the read position was worked out in float. Just behind
-        // the write point, writeIndex - delay + length rounded up to exactly length, and the read
-        // went one sample past the end of the buffer: whatever memory lay there (sometimes huge,
-        // sometimes not a number) went into the echo or the reverb and rang until it died away.
-        // Now the whole samples are counted in integers, and a delay that is not a number reads 1.
-        const auto length = static_cast<int>(buffer.size());
-        const float delay =
-            delaySamples >= 1.0f ? juce::jmin(delaySamples, static_cast<float>(length - 2)) : 1.0f;
-        const int whole = static_cast<int>(delay);
-        const float fraction = delay - static_cast<float>(whole);
-        int newer = writeIndex - whole; // the sample whole samples back
-        if (newer < 0)
-            newer += length;
-        const int older = newer == 0 ? length - 1 : newer - 1; // one further back
-        return buffer[static_cast<size_t>(newer)] +
-               fraction * (buffer[static_cast<size_t>(older)] - buffer[static_cast<size_t>(newer)]);
-    }
-
+    using Frame = std::array<float, 2>;
     double sampleRate = 44100.0;
-    std::vector<float> buffer;
-    int writeIndex = 0;
+    std::vector<Frame> buffer;
+    size_t writeIndex = 0;
     double slowPhase = 0.0, fastPhase = 0.0;
     Tone tone;
-    float lastMix = 0.0f, mixSlew = 0.002f;
+    juce::SmoothedValue<float> mix, ensemble, rate, depth;
+    bool first = true;
 };
 
 // The choir: a formant (vowel) filter. Three band-passes per side at a sung vowel's formants,
@@ -280,11 +303,10 @@ private:
     {
         float g = 0.1f, k = 0.2f, a1 = 1.0f, a2 = 0.0f, a3 = 0.0f;
         std::array<float, 2> s1{}, s2{};
-        void set(double sampleRate, float hz, float q) noexcept
+        void set(double rate, float hz, float q) noexcept
         {
             g = static_cast<float>(std::tan(juce::MathConstants<double>::pi *
-                                            juce::jlimit(20.0, sampleRate * 0.45, static_cast<double>(hz)) /
-                                            sampleRate));
+                                            juce::jlimit(20.0, rate * 0.45, static_cast<double>(hz)) / rate));
             k = 1.0f / q;
             a1 = 1.0f / (1.0f + g * (g + k));
             a2 = g * a1;

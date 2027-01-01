@@ -17,7 +17,11 @@ namespace elementary::dsp
 class Envelope
 {
 public:
-    void setSampleRate(double newSampleRate) noexcept { sampleRate = newSampleRate; }
+    void setSampleRate(double newSampleRate) noexcept
+    {
+        sampleRate = newSampleRate;
+        sustainSlew = 1.0 - std::exp(-1.0 / (0.002 * sampleRate));
+    }
 
     // curve (v0.11) bends decay and release: 0 = exponential (snappy, analog), 1 = nearly
     // straight, so the fall is heard for the whole time shown. Either way the stage still
@@ -61,7 +65,7 @@ public:
     }
 
     bool isActive() const noexcept { return stage != Stage::idle; }
-    float current() const noexcept { return level; }
+    float current() const noexcept { return static_cast<float>(level); }
 
     float next() noexcept
     {
@@ -71,22 +75,31 @@ public:
             break;
         case Stage::attack:
             level = attackBase + level * attackCoefficient;
-            if (level >= 1.0f)
+            if (level >= 1.0 - 1.0e-12)
             {
                 level = 1.0f;
                 stage = Stage::decay;
             }
             break;
         case Stage::decay:
+            if (sustain > level)
+            {
+                // An automated Sustain can jump above the decaying envelope.
+                // In that case glide up from the current level.
+                stage = Stage::sustain;
+                break;
+            }
             level = decayBase + level * decayCoefficient;
-            if (level <= sustain)
+            if (level <= sustain + 1.0e-12)
             {
                 level = sustain;
                 stage = Stage::sustain;
             }
             break;
         case Stage::sustain:
-            level = sustain;
+            level += sustainSlew * (sustain - level);
+            if (std::abs(sustain - level) < 1.0e-8)
+                level = sustain;
             break;
         case Stage::release:
             level = releaseBase + level * releaseCoefficient;
@@ -97,7 +110,7 @@ public:
             }
             break;
         }
-        return level;
+        return static_cast<float>(level);
     }
 
 private:
@@ -112,10 +125,10 @@ private:
 
     // Per-sample coefficient so the curve covers its distance in timeMs. targetRatio is how
     // far past the target it aims, as a share of the distance: larger = straighter.
-    float coefficientFor(float timeMs, float targetRatio) const noexcept
+    double coefficientFor(float timeMs, double targetRatio) const noexcept
     {
         const double samples = juce::jmax(1.0, static_cast<double>(timeMs) * 0.001 * sampleRate);
-        return static_cast<float>(std::exp(-std::log((1.0 + targetRatio) / targetRatio) / samples));
+        return std::exp(-std::log((1.0 + targetRatio) / targetRatio) / samples);
     }
 
     void updateBases() noexcept
@@ -125,20 +138,22 @@ private:
         releaseBase = releaseAim * (1.0f - releaseCoefficient);
     }
 
-    static constexpr float attackTargetRatio = 0.3f;
+    static constexpr double attackTargetRatio = 0.3;
     // 0.03: about 3.5 time constants per stage, so the audible fall fills the stated time
     // (0.0001, used before v0.6, finished 90% of a decay in a quarter of the time shown).
     static constexpr float exponentialFallRatio = 0.03f;
-    float fallRatio = exponentialFallRatio;
+    double fallRatio = exponentialFallRatio;
 
     double sampleRate = 44100.0;
     Stage stage = Stage::idle;
-    float level = 0.0f;
-    float sustain = 1.0f;
-    float attackCoefficient = 0.0f, attackBase = 0.0f;
-    float decayCoefficient = 0.0f, decayBase = 0.0f;
-    float releaseCoefficient = 0.0f, releaseBase = 0.0f;
-    float attackAim = 1.0f + attackTargetRatio, releaseAim = 0.0f;
+    // At 192 kHz a ten-second decay can advance by less than one float
+    // ULP near Sustain. Keep the integrator and its coefficients in double.
+    double level = 0.0, sustainSlew = 0.01;
+    double sustain = 1.0f;
+    double attackCoefficient = 0.0f, attackBase = 0.0f;
+    double decayCoefficient = 0.0f, decayBase = 0.0f;
+    double releaseCoefficient = 0.0f, releaseBase = 0.0f;
+    double attackAim = 1.0f + attackTargetRatio, releaseAim = 0.0f;
 };
 
 } // namespace elementary::dsp

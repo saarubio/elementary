@@ -128,7 +128,8 @@ ParameterSnapshot::ParameterSnapshot(const Lookup& lookup)
                                               get(ids::modEnvelopeSustain[i]),
                                               get(ids::modEnvelopeRelease[i]),
                                               get(ids::modBypass[i]),
-                                              get(ids::modPerNote[i])};
+                                              get(ids::modPerNote[i]),
+                                              get(ids::lfoFlow[i])};
     for (int i = 0; i < modulation::numRoutes; ++i)
         routes[static_cast<size_t>(i)] = {get(ids::routeSource[i]), get(ids::routeTarget[i]),
                                           get(ids::routeDepth[i]), get(ids::routeSmooth[i])};
@@ -289,6 +290,7 @@ void ParameterSnapshot::read(dsp::EngineSettings& s, double bpm, double ppq) con
         m.type = asEnum<modulation::Type>(v.type);
         m.lfo.shape = asEnum<LfoShape>(v.shape);
         m.lfo.beats = beatsFor(lfoRates, v.rate);
+        m.lfo.flow = asFloat(v.flow) >= 0.5f;
         m.lfo.retrigger = asFloat(v.retrigger) >= 0.5f;
         m.lfo.phase = asFloat(v.phase) / 360.0f;
         m.lfo.unipolar = asFloat(v.unipolar) >= 0.5f;
@@ -466,6 +468,7 @@ void ParameterSnapshot::applyFactors(dsp::EngineSettings& s, double bpm, double 
     s.play.slideUse = anyLinked ? derived.slideUse : 1.0f;
     s.evolveCutoff = isFactorDriven(Linkable::cutoff) ? derived.evolve : 0.0f;
     s.evolveDecay = isFactorDriven(Linkable::filterEnvDecay) ? derived.evolve : 0.0f;
+    s.padVowelSweep = isFactorDriven(Linkable::vowelPosition) ? derived.sweep : 0.0f;
     s.padSweep = isFactorDriven(Linkable::cutoff) ? derived.sweep : 0.0f;
 }
 
