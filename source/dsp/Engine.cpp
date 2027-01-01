@@ -21,6 +21,8 @@ void Engine::prepare(double newSampleRate)
     drive.prepare(sampleRate);
     mobile.prepare(sampleRate);
     chorus.prepare(sampleRate);
+    biasLeft.setCutoff(5.0, sampleRate);
+    biasRight.setCutoff(5.0, sampleRate);
     delay.prepare(sampleRate, 6.0);
     reverb.prepare(sampleRate);
     ducker.prepare(sampleRate, chunkSize);
@@ -73,6 +75,8 @@ void Engine::reset() noexcept
     drive.reset();
     mobile.reset();
     chorus.reset();
+    biasLeft.reset();
+    biasRight.reset();
     delay.reset();
     reverb.reset();
     ducker.reset();
@@ -107,7 +111,11 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
     const int numChannels = buffer.getNumChannels();
     const double ppqPerSample = transport.bpm / 60.0 / sampleRate;
 
-    const auto gainTarget = juce::Decibels::decibelsToGain(settings.gainDb + settings.factorTrimDb, -48.0f);
+    // The endpoint belongs to the Gain knob. A Factor trim must neither unmute
+    // that endpoint nor silence a quiet patch just above it.
+    const float gainTarget = settings.gainDb <= -48.0f
+                                 ? 0.0f
+                                 : juce::Decibels::decibelsToGain(settings.gainDb + settings.factorTrimDb);
     if (firstChunk)
         masterGain.setCurrentAndTargetValue(gainTarget);
     else
@@ -789,6 +797,14 @@ void Engine::applyEffects(int length, double bpm, const EngineSettings& settings
     else
         equaliser.process(l, r, length, settings.eqLowDb, settings.eqMidDb, settings.eqHighDb);
     lowMono.process(l, r, length, settings.lowMonoHz);
+    // The nonlinear filter and the asymmetric drive can each leave a DC offset.
+    // Remove it after the bands rejoin, before the dry kick. At 50 Hz this costs
+    // about 0.04 dB. The kick transient and its separate output stay untouched.
+    for (int i = 0; i < length; ++i)
+    {
+        l[i] -= biasLeft.process(l[i]);
+        r[i] -= biasRight.process(r[i]);
+    }
 }
 
 // Blend (v1.3.2, Saar: our 100% wet sounded like 50% elsewhere; measured: at 100% the effect sat

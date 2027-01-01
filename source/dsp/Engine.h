@@ -127,6 +127,7 @@ private:
     Drive drive;
     Mobile mobile;
     StereoChorus chorus;
+    space::OnePoleLowPass biasLeft, biasRight;
     EchoDelay delay;
     PlateReverb reverb;
     SpaceDucker ducker;
