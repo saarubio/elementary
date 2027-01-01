@@ -20,9 +20,7 @@ void Engine::prepare(double newSampleRate)
 
     drive.prepare(sampleRate);
     mobile.prepare(sampleRate);
-    chorus.prepare({sampleRate, static_cast<juce::uint32>(chunkSize), 2});
-    chorus.setCentreDelay(7.0f);
-    chorus.setFeedback(0.0f);
+    chorus.prepare(sampleRate);
     delay.prepare(sampleRate, 6.0);
     reverb.prepare(sampleRate);
     ducker.prepare(sampleRate, chunkSize);
@@ -32,7 +30,6 @@ void Engine::prepare(double newSampleRate)
     lowMono.prepare(sampleRate);
     lowCut.prepare(sampleRate);
     vowel.prepare(sampleRate);
-    ensemble.prepare(sampleRate);
     gate.prepare(sampleRate);
     duck.prepare(sampleRate);
     roll.prepare(sampleRate);
@@ -82,7 +79,6 @@ void Engine::reset() noexcept
     lowMono.reset();
     lowCut.reset();
     vowel.reset();
-    ensemble.reset();
     gate.reset();
     duck.reset();
     roll.reset();
@@ -705,14 +701,6 @@ void Engine::applyEffects(int length, double bpm, const EngineSettings& settings
         mobile.prime(settings.mobileAmount);
         isolator.prime(settings.eqLowDb, settings.eqMidDb, settings.eqHighDb);
         vowel.prime(settings.vowelMix);
-        ensemble.prime(settings.chorusMix);
-        if (settings.chorusMode == choices::ChorusMode::chorus)
-        {
-            chorus.setRate(settings.chorusRateHz);
-            chorus.setDepth(settings.chorusDepth);
-            chorus.setMix(settings.chorusMix);
-            chorus.reset();
-        }
         lastDelayMix = settings.delayMix;
         lastReverbMix = settings.reverbMix;
         firstChunk = false;
@@ -751,17 +739,8 @@ void Engine::applyEffects(int length, double bpm, const EngineSettings& settings
     mobile.process(l, r, length, settings.mobileAmount);
     vowel.process(l, r, length, settings.vowelPosition, settings.vowelMix); // v1.5: Mix 0 = off
 
-    if (settings.chorusMode == choices::ChorusMode::ensemble)
-        ensemble.process(l, r, length, settings.chorusRateHz, settings.chorusDepth, settings.chorusMix);
-    else if (settings.chorusMix > 0.0005f)
-    {
-        chorus.setRate(settings.chorusRateHz);
-        chorus.setDepth(settings.chorusDepth);
-        chorus.setMix(settings.chorusMix);
-        float* channels[] = {l, r};
-        juce::dsp::AudioBlock<float> block(channels, 2, static_cast<size_t>(length));
-        chorus.process(juce::dsp::ProcessContextReplacing<float>(block));
-    }
+    chorus.process(l, r, length, settings.chorusRateHz, settings.chorusDepth, settings.chorusMix,
+                   settings.chorusMode);
 
     std::copy(l, l + length, dryLeft.begin());
     std::copy(r, r + length, dryRight.begin());

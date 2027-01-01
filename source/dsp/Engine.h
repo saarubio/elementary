@@ -125,7 +125,7 @@ private:
 
     Drive drive;
     Mobile mobile;
-    juce::dsp::Chorus<float> chorus;
+    StereoChorus chorus;
     EchoDelay delay;
     PlateReverb reverb;
     SpaceDucker ducker;
@@ -135,7 +135,6 @@ private:
     LowMono lowMono;
     LowCutFilter lowCut; // v1.5 (Pad)
     VowelFilter vowel;
-    Ensemble ensemble;
     juce::SmoothedValue<float> masterGain;
     bool firstChunk = true;
 
