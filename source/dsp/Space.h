@@ -65,8 +65,8 @@ public:
     }
     void reset() noexcept
     {
-        std::fill(buffer.begin(), buffer.end(), 0.0f);
-        writeIndex = 0;
+        // A bypass may reset a six-second line on the audio thread. Invalidate it in O(1).
+        writeIndex = validSamples = 0;
     }
     float read(float delaySamples) const noexcept
     {
@@ -80,22 +80,26 @@ public:
             delaySamples >= 1.0f ? juce::jmin(delaySamples, static_cast<float>(length - 2)) : 1.0f;
         const int whole = static_cast<int>(delay);
         const float fraction = delay - static_cast<float>(whole);
+        if (whole > validSamples)
+            return 0.0f;
         int newer = writeIndex - whole; // the sample whole samples back
         if (newer < 0)
             newer += length;
         const int older = newer == 0 ? length - 1 : newer - 1; // one further back
-        return buffer[static_cast<size_t>(newer)] +
-               fraction * (buffer[static_cast<size_t>(older)] - buffer[static_cast<size_t>(newer)]);
+        const float a = buffer[static_cast<size_t>(newer)];
+        const float b = whole < validSamples ? buffer[static_cast<size_t>(older)] : 0.0f;
+        return a + fraction * (b - a);
     }
     void write(float x) noexcept
     {
+        validSamples = juce::jmin(validSamples + 1, static_cast<int>(buffer.size()));
         buffer[static_cast<size_t>(writeIndex)] = x;
         writeIndex = writeIndex + 1 == static_cast<int>(buffer.size()) ? 0 : writeIndex + 1;
     }
 
 private:
     std::vector<float> buffer;
-    int writeIndex = 0;
+    int writeIndex = 0, validSamples = 0;
 };
 
 } // namespace space
