@@ -61,6 +61,9 @@ void Engine::reset() noexcept
     accentSmoothed = 1.0f;
     lastDelayMix = lastReverbMix = 0.0f;
     noteStartPpq = 0.0;
+    lastVelocity = 0.8f;
+    for (auto& lfo : lfos)
+        lfo.reset();
     expectedSongSample = -1000;
     routeState.fill(0.0f);
     routeKey.fill(-1);
@@ -114,14 +117,17 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
     // blocks), so real time and an offline export move the knobs at the same moments.
     const bool onGrid =
         settings.evolveCutoff > 0.0f || settings.evolveDecay > 0.0f || settings.padSweep > 0.0f ||
+        settings.padVowelSweep > 0.0f ||
         std::any_of(settings.routes.begin(), settings.routes.end(),
-                    [](const RouteSettings& r) {
+                    [](const RouteSettings& r)
+                    {
                         return r.isActive() &&
                                modulation::destinationAt(r.destination).speed == modulation::Speed::perChunk;
                     });
     const auto computed = static_cast<juce::int64>(std::llround(transport.ppqAtStart / ppqPerSample));
     // Steady playback continues the count exactly; a jump (locate, loop) starts it from the position.
-    songSample = std::abs(computed - expectedSongSample) <= 2 ? expectedSongSample : computed;
+    const bool jumped = firstChunk || std::abs(computed - expectedSongSample) > 2;
+    songSample = jumped ? computed : expectedSongSample;
     expectedSongSample = songSample + numSamples;
 
     auto event = midi.cbegin();
@@ -130,7 +136,7 @@ void Engine::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& m
         const auto cellOffset =
             static_cast<int>(((songSample + chunkStart) % cellSize + cellSize) % cellSize);
         length = juce::jmin(onGrid ? cellSize - cellOffset : chunkSize, numSamples - chunkStart);
-        newCell = !onGrid || cellOffset == 0;
+        newCell = !onGrid || cellOffset == 0 || (jumped && chunkStart == 0);
         const double ppqAtChunk = transport.ppqAtStart + chunkStart * ppqPerSample;
 
         std::fill(left.begin(), left.begin() + length, 0.0f);
@@ -378,20 +384,26 @@ void Engine::computeModulation(int length, double ppqAtChunk, double ppqPerSampl
         {
             const auto& lfo = modulator.lfo;
             double anchor = startPpqBefore;
+            int held = heldNotes;
             int next = 0;
             for (int i = 0; i < length; ++i)
             {
                 const double ppq = ppqAtChunk + i * ppqPerSample;
                 for (; next < numEvents && events[static_cast<size_t>(next)].position <= i; ++next)
+                {
                     if (events[static_cast<size_t>(next)].on)
                     {
                         anchor = ppq;
-                        if (lfo.retrigger)
+                        if (lfo.retrigger && held == 0)
                             lfos[m].restart();
+                        ++held;
                     }
+                    else
+                        held = juce::jmax(0, held - 1);
+                }
                 // Always advance the LFO so its smoothing stays continuous.
-                const float value =
-                    lfos[m].valueAt(lfo.retrigger ? ppq - anchor : ppq, lfo.beats, lfo.shape, lfo.phase);
+                const float value = lfos[m].valueAt(lfo.retrigger ? ppq - anchor : ppq, lfo.beats, lfo.shape,
+                                                    lfo.phase, lfo.flow, m);
                 raw[static_cast<size_t>(i)] = value;
                 // Unipolar swings one way, from the knob up; bipolar both ways around it.
                 swing[static_cast<size_t>(i)] = lfo.unipolar ? 0.5f + 0.5f * value : value;
@@ -521,6 +533,8 @@ bool Engine::applyChunkModulation(int length, double ppqAtChunk, const EngineSet
         evolveCell[0] = factors::evolveOctaves(ppqAtChunk, settings.evolveCutoff, 0);
         evolveCell[1] = factors::evolveOctaves(ppqAtChunk, settings.evolveDecay, 1);
         sweepCell = factors::sweepAt(ppqAtChunk, settings.padSweepBars);
+        if (settings.padVowelSweep > 0.0f)
+            vowelCell = factors::sweepAt(ppqAtChunk - 0.5 * settings.padSweepBars, settings.padSweepBars);
     }
     bool evolved = false;
     if (settings.evolveCutoff > 0.0f || settings.evolveDecay > 0.0f)
@@ -545,6 +559,18 @@ bool Engine::applyChunkModulation(int length, double ppqAtChunk, const EngineSet
         const float low = knob - settings.padSweep * juce::jmax(0.0f, knob - floor);
         const float high = knob + settings.padSweep * 0.5f * juce::jmax(0.0f, ceiling - knob);
         chunkSettings.cutoffHz = choices::cutoffKnob::fromNormal(low + sweepCell * (high - low));
+        evolved = true;
+    }
+    if (settings.padVowelSweep > 0.0f)
+    {
+        if (!evolved)
+            chunkSettings = settings;
+        // Let the choir open a little behind the strings. The two links are
+        // independent, so a manual Vowel or Cutoff stays where the player put it.
+        const float swing = 2.0f * vowelCell - 1.0f;
+        const float base = settings.vowelPosition;
+        const float travel = juce::jmin(0.24f, swing < 0.0f ? base : 1.0f - base);
+        chunkSettings.vowelPosition = base + settings.padVowelSweep * swing * travel;
         evolved = true;
     }
     // The knob routes: the modulator's value at the start of the grid cell, as a share of the

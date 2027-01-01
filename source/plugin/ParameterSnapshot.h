@@ -40,7 +40,8 @@ private:
     };
     struct ModulatorValues
     {
-        Value type, shape, rate, retrigger, phase, unipolar, attack, decay, sustain, release, bypass, perNote;
+        Value type, shape, rate, retrigger, phase, unipolar, attack, decay, sustain, release, bypass, perNote,
+            flow;
     };
     struct RouteValues
     {

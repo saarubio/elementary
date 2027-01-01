@@ -174,9 +174,9 @@ private:
     struct Tone
     {
         float a = 1.0f, yl = 0.0f, yr = 0.0f;
-        void setCutoff(double hz, double rate) noexcept
+        void setCutoff(double hz, double lineRate) noexcept
         {
-            a = static_cast<float>(1.0 - std::exp(-juce::MathConstants<double>::twoPi * hz / rate));
+            a = static_cast<float>(1.0 - std::exp(-juce::MathConstants<double>::twoPi * hz / lineRate));
         }
         float processLeft(float x) noexcept { return yl += a * (x - yl); }
         float processRight(float x) noexcept { return yr += a * (x - yr); }

@@ -302,7 +302,8 @@ double PatternPlayer::lengthAt(const EngineSettings& s, double beats, float velo
         if (modulator.type == modulation::Type::lfo)
         {
             const auto& lfo = modulator.lfo;
-            const float raw = Lfo::rawAt(lfo.retrigger ? 0.0 : beats, lfo.beats, lfo.shape, lfo.phase);
+            const float raw = Lfo::rawAt(lfo.retrigger ? 0.0 : beats, lfo.beats, lfo.shape, lfo.phase,
+                                         lfo.flow, static_cast<size_t>(route.source - 1));
             swing = lfo.unipolar ? 0.5f + 0.5f * raw : raw;
         }
         else if (modulator.type == modulation::Type::velocity)

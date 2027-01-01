@@ -93,6 +93,7 @@ private:
     juce::int64 songSample = 0, expectedSongSample = -1000; // the knob-route grid (v1.1)
     bool newCell = true;
     std::array<float, 2> evolveCell{}; // Acid's Evolve held for the grid cell (octaves)
+    float vowelCell = 0.0f;
     float sweepCell = 0.0f;            // v1.5.0-rc.2: Pad's Movement sweep, 0..1, held for the cell
     // rc.2 smoothing: where each route has got to, and what it was connected to (a new
     // connection starts where its modulator is, not from an old route's value).

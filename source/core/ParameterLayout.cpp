@@ -477,6 +477,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.addBool(ids::playRoll, "Roll", false);
     b.addBool(ids::envSync, "Decay in 16ths", true);
 
+    b.setVersion(ids::introducedIn_1_9);
+    for (int i = 0; i < ids::numModSlots; ++i)
+        b.addBool(ids::lfoFlow[i], "LFO " + juce::String(i + 1) + " S&H Flow", false);
+
     return b.take();
 }
 
