@@ -29,6 +29,23 @@ enum class SubWave
     saw // v1.7.0-rc.13 (Saar)
 };
 inline const juce::StringArray subWaveNames{"Sine", "Square", "Triangle", "Saw"};
+// Maps a sub-oscillator wave to the matching oscillator shape.
+inline OscWave toOscWave(SubWave wave) noexcept
+{
+    switch (wave)
+    {
+    case SubWave::square:
+        return OscWave::square;
+    case SubWave::triangle:
+        return OscWave::triangle;
+    case SubWave::saw:
+        return OscWave::saw;
+    case SubWave::sine:
+        break;
+    }
+    return OscWave::sine;
+}
+
 inline const juce::StringArray subOctaveNames{"-1 oct", "-2 oct"};
 
 enum class NoiseType
