@@ -51,6 +51,7 @@ public:
 
 private:
     void fitToJam();
+    void toggleJamPlay(); // rc.17
     int shownJamTicks = -1;
     juce::Rectangle<int> ledArea(int element) const;
     void timerCallback() override;
@@ -91,6 +92,7 @@ private:
     ui::KeysPanel keysPanel;
     ui::JamPanel jamPanel{processor, presetManager};       // v1.8.0-rc.2
     juce::TextButton jamButton{"JAM"}, jamsButton{"JAMS"}; // rc.4: the jams menu (load, save)
+    ui::TransportButton jamPlay;                           // rc.17: pause the jam, or back to the last one
 #if ELEMENTARY_IS_DEV
     lab::LabView labView;
 #endif

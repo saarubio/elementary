@@ -125,6 +125,9 @@ FrontPanel::FrontPanel(PluginProcessor& processorToEdit)
         fitToJam();
     };
     addAndMakeVisible(jamButton);
+    jamPlay.pauses = true;
+    jamPlay.onClick = [this] { toggleJamPlay(); };
+    addAndMakeVisible(jamPlay);
     jamsButton.setTooltip("Jams: load one, or save every element's sound, the patterns and the mix");
     jamsButton.onClick = [this]
     {
@@ -358,6 +361,14 @@ void FrontPanel::timerCallback()
         }
     }
     jamButton.setToggleState(jamMode, juce::dontSendNotification);
+    const bool jamPlays = processor.isJamPlaying() && !processor.isHostPlaying();
+    jamPlay.setEnabled(jamPlays || presetManager.canResumeJam());
+    if (jamPlay.playing != jamPlays)
+    {
+        jamPlay.playing = jamPlays;
+        jamPlay.repaint();
+    }
+    jamPlay.setTooltip(jamPlays ? "Pause the jam" : "Play the last jam again, where you left it");
     playStrip.setJamMode(jamMode);
 }
 
@@ -463,6 +474,15 @@ juce::String FrontPanel::getTooltip()
     return {};
 }
 
+void FrontPanel::toggleJamPlay()
+{
+    if (processor.isJamPlaying())
+        presetManager.pauseJam();
+    else
+        presetManager.resumeJam();
+    fitToJam();
+}
+
 void FrontPanel::fitToJam()
 {
     // rc.5 (Saar): the tabs are taller only in Jam; the window follows.
@@ -534,7 +554,10 @@ bool FrontPanel::keyPressed(const juce::KeyPress& key)
     if (key == juce::KeyPress::spaceKey &&
         processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone)
     {
-        processor.releaseLatch();
+        if (processor.isJamMode())
+            toggleJamPlay();
+        else
+            processor.releaseLatch();
         return true;
     }
     return false;
@@ -594,7 +617,9 @@ void FrontPanel::resized()
     preset.removeFromLeft(100);
     if (PluginProcessor::isDevBuild)
         preset.removeFromRight(96); // the "View" label
-    jamButton.setBounds(preset.removeFromRight(96).withSizeKeepingCentre(80, 42));
+    auto jamArea = preset.removeFromRight(124).withSizeKeepingCentre(108, 42);
+    jamPlay.setBounds(jamArea.removeFromRight(31));
+    jamButton.setBounds(jamArea.withTrimmedRight(-rule)); // one button in two halves
     jamsButton.setBounds(preset.removeFromRight(96).withSizeKeepingCentre(80, 42));
     preset.removeFromRight(12);
     presetDisplay = preset.withSizeKeepingCentre(preset.getWidth(), 42);

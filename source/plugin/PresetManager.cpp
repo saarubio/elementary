@@ -402,9 +402,54 @@ juce::ValueTree PresetManager::jamLatched(juce::ValueTree sound) const
     return sound;
 }
 
+namespace
+{
+juce::Identifier jamKeysProperty(int element)
+{
+    return juce::Identifier("jam.keys." + juce::String(element));
+}
+} // namespace
+
+void PresetManager::rememberJamKeys()
+{
+    if (!processor.isJamPlaying())
+        return; // paused already: what it paused stays remembered
+    auto& state = processor.getParameters().state;
+    for (int e = 0; e < PluginProcessor::numElements; ++e)
+        state.setProperty(jamKeysProperty(e), processor.jamKeys(e), nullptr);
+}
+
+void PresetManager::pauseJam()
+{
+    rememberJamKeys();
+    for (int e = 0; e < PluginProcessor::numElements; ++e)
+        processor.setJamKeys(e, {});
+}
+
+void PresetManager::resumeJam()
+{
+    if (!canResumeJam())
+        return;
+    if (!processor.isJamMode())
+        setJamMode(true);
+    for (int e = 0; e < PluginProcessor::numElements; ++e)
+        processor.setJamKeys(e, processor.getParameters().state.getProperty(jamKeysProperty(e)).toString());
+}
+
+bool PresetManager::canResumeJam() const
+{
+    const auto& state = processor.getParameters().state;
+    for (int e = 0; e < PluginProcessor::numElements; ++e)
+        if (state.getProperty(jamKeysProperty(e)).toString().isNotEmpty())
+            return !processor.isHostPlaying(); // the jam rests while Cubase plays
+    return false;
+}
+
 void PresetManager::setJamMode(bool on)
 {
     auto& state = processor.getParameters().state;
+    if (!on)
+        pauseJam();
     state.setProperty("ui.jam.mode", on, nullptr);
     if (on)
     {
@@ -433,10 +478,6 @@ juce::String PresetManager::nextJamName() const
 namespace
 {
 const juce::Identifier jamFileProperty{"ui.jamFile"}; // with the project, never inside a jam
-juce::Identifier jamKeysProperty(int element)
-{
-    return juce::Identifier("jam.keys." + juce::String(element));
-}
 } // namespace
 
 juce::File PresetManager::currentJam() const
@@ -461,7 +502,8 @@ bool PresetManager::saveJam(const juce::String& name)
         state.removeChild(tempo, nullptr);
     processor.getPatternBank().writeTo(state);
     // rc.15 (Saar: the last arp state too): what each element plays from, so it comes back playing.
-    if (processor.isJamMode())
+    // (Paused: what it was playing.)
+    if (processor.isJamPlaying())
         for (int e = 0; e < PluginProcessor::numElements; ++e)
             state.setProperty(jamKeysProperty(e), processor.jamKeys(e), nullptr);
     const auto file = library.fileFor("Jams", name);
@@ -494,9 +536,14 @@ bool PresetManager::loadJam(const juce::File& file)
     state.setProperty(jamFileProperty, file.getFullPathName(), nullptr);
     refreshJam();
     // With Cubase playing the jam rests: its keys would only start when Cubase stops.
-    if (loaded->hasProperty(jamKeysProperty(0)) && !processor.isHostPlaying())
+    if (loaded->hasProperty(jamKeysProperty(0)))
         for (int e = 0; e < PluginProcessor::numElements; ++e)
-            processor.setJamKeys(e, loaded->getProperty(jamKeysProperty(e)).toString());
+        {
+            const auto keys = loaded->getProperty(jamKeysProperty(e)).toString();
+            state.setProperty(jamKeysProperty(e), keys, nullptr);
+            if (!processor.isHostPlaying())
+                processor.setJamKeys(e, keys);
+        }
     processor.loadJamState();
     return true;
 }

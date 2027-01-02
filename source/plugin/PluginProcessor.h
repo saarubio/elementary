@@ -123,6 +123,11 @@ public:
     bool isJamOn(int element) const noexcept { return jamOn[static_cast<size_t>(element)].load(); }
     // rc.15: the keys each element plays from, to keep with a saved jam, and back.
     juce::String jamKeys(int element) const { return jam[static_cast<size_t>(element)]->player.heldKeys(); }
+    bool isJamPlaying() const // an element in the jam plays, or will when it is ticked
+    {
+        return isJamMode() &&
+               std::any_of(jam.begin(), jam.end(), [](const auto& slot) { return slot->player.holdsKeys(); });
+    }
     void setJamKeys(int element, const juce::String& keys)
     {
         jam[static_cast<size_t>(element)]->player.requestKeys(keys);

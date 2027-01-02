@@ -19,6 +19,7 @@ public:
     {
     }
     bool playing = false;
+    bool pauses = false; // rc.17, Jam: two bars instead of the stop square
     void paintButton(juce::Graphics& g, bool over, bool down) override;
 };
 
