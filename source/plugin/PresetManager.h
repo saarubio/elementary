@@ -50,6 +50,7 @@ public:
     // kick and the jam's mix, in ~/Music/Elementary/Presets/Jams.
     juce::Array<juce::File> listJams() const { return library.list("Jams"); }
     juce::String nextJamName() const; // "Jam #1", "Jam #2"...
+    juce::File currentJam() const;    // rc.15: the jam last loaded or saved; none: an empty file
     bool saveJam(const juce::String& name);
     bool loadJam(const juce::File& file);
     bool kickElement() const; // Bassline or Acid: the elements with a kick

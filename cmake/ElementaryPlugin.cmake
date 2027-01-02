@@ -20,6 +20,7 @@ set(ELEMENTARY_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/../source/plugin/FrontPanel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/plugin/PluginEditor.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/plugin/PresetManager.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../source/ui/About.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/Controls.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/EnvelopeEditor.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/KeysPanel.cpp
@@ -36,6 +37,16 @@ set(ELEMENTARY_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/JamPanel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/SynthView.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../source/ui/Theme.cpp)
+
+# Which build this is, for the About box (its one file, so a new commit rebuilds only that).
+execute_process(COMMAND git log -1 --format=%h
+    WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR} OUTPUT_VARIABLE ELEMENTARY_BUILD_COMMIT
+    OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+execute_process(COMMAND git log -1 --format=%cs
+    WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR} OUTPUT_VARIABLE ELEMENTARY_BUILD_DATE
+    OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/../source/ui/About.cpp PROPERTIES COMPILE_DEFINITIONS
+    "ELEMENTARY_BUILD_COMMIT=\"${ELEMENTARY_BUILD_COMMIT}\";ELEMENTARY_BUILD_DATE=\"${ELEMENTARY_BUILD_DATE}\"")
 
 # The Lab (measurements and visuals) is compiled into Elementary Dev only: the stable
 # plugin used in real tracks never contains it.

@@ -2,6 +2,7 @@
 
 #include "core/Choices.h"
 #include "core/FactorModel.h"
+#include "core/Levels.h"
 #include "core/ModRouting.h"
 #include "core/ParameterIds.h"
 
@@ -156,7 +157,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     b.addInt(ids::osc1Octave, "Osc 1 Octave", -3, 3, 0);
     b.addInt(ids::osc1Semi, "Osc 1 Semi", -12, 12, 0);
     b.addFloat(ids::osc1Fine, "Osc 1 Fine", Range(-100.0f, 100.0f), 0.0f, formatCents);
-    b.addFloat(ids::osc1Level, "Osc 1 Level", Range(0.0f, 1.0f), 0.8f, formatPercent);
+    b.addFloat(ids::osc1Level, "Osc 1 Level", Range(0.0f, 1.0f), levels::knobFor(0.8f), formatPercent);
     b.addFloat(ids::osc1Detune, "Osc 1 Detune", Range(0.0f, 100.0f), 15.0f, formatCents);
     b.addFloat(ids::osc1Width, "Osc 1 Width", Range(0.0f, 1.0f), 0.6f, formatPercent);
 

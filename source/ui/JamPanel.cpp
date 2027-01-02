@@ -159,17 +159,22 @@ void JamPanel::showJamsMenu(juce::Component& target, PresetManager& presets, std
 {
     const auto jams = presets.listJams();
     juce::PopupMenu menu;
-    menu.addSectionHeader("Jams: every element's sound, the patterns and the mix");
+    const auto current = presets.currentJam();
+    menu.addSectionHeader("Jams: every element's sound, the patterns, the mix and what plays");
     if (jams.isEmpty())
         menu.addItem(-1, "No jams saved yet", false);
     for (int i = 0; i < jams.size(); ++i)
-        menu.addItem(100 + i, jams[i].getFileNameWithoutExtension());
+        menu.addItem(100 + i, presets::PresetLibrary::nameOf(jams[i]), true, jams[i] == current);
     menu.addSeparator();
-    menu.addItem(1, "Save jam...");
+    menu.addItem(2,
+                 current == juce::File() ? juce::String("Save")
+                                         : "Save \"" + presets::PresetLibrary::nameOf(current) + "\"",
+                 current != juce::File());
+    menu.addItem(1, "Save as...");
     juce::Component::SafePointer<juce::Component> safe(&target);
     menu.showMenuAsync(
         juce::PopupMenu::Options().withTargetComponent(&target),
-        [safe, &presets, jams, afterLoad](int result)
+        [safe, &presets, jams, current, afterLoad](int result)
         {
             if (safe == nullptr || result == 0)
                 return;
@@ -179,6 +184,8 @@ void JamPanel::showJamsMenu(juce::Component& target, PresetManager& presets, std
                     afterLoad();
                 return;
             }
+            if (result == 2)
+                presets.saveJam(presets::PresetLibrary::nameOf(current));
             if (result != 1)
                 return;
             auto* window = new juce::AlertWindow(

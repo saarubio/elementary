@@ -264,7 +264,9 @@ void voiceMotion(int rate)
     const auto middle = oscillatorBalance(1.0f, 0.0f, 0.5f);
     expect(std::abs(middle[0] * middle[0] + middle[1] * middle[1] - 1.0f) < 1.0e-5f,
            "oscillator midpoint power", rate);
-    expect(oscillatorBalance(0.7f, 0.2f, 0.0f) == std::array{0.7f, 0.2f}, "resting balance", rate);
+    const auto resting = oscillatorBalance(0.7f, 0.2f, 0.0f);
+    expect(std::abs(resting[0] - 0.49f) < 1.0e-6f && std::abs(resting[1] - 0.04f) < 1.0e-6f,
+           "resting balance", rate);
 }
 
 Samples automate(int rate, int block)

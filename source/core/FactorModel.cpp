@@ -1,5 +1,6 @@
 #include "core/FactorModel.h"
 
+#include "core/Levels.h"
 #include "core/ParameterIds.h"
 
 #include <cmath>
@@ -369,7 +370,7 @@ Derived evaluateLead(const Inputs& in) noexcept
     set(Linkable::osc1Voices, std::round(voices));
     set(Linkable::osc1Detune, 6.0f + 22.0f * s);
     set(Linkable::osc1Width, 0.3f + 0.7f * s);
-    set(Linkable::osc2Level, 0.5f * juce::jmax(0.0f, s - 0.3f) / 0.7f);
+    set(Linkable::osc2Level, levels::knobFor(0.5f * juce::jmax(0.0f, s - 0.3f) / 0.7f));
 
     // Bite: the filter opens from a soft 800 Hz to about 11 kHz (the genre sets where it
     // starts), with a little resonance, filter drive and tube drive for edge.
@@ -494,10 +495,10 @@ Derived evaluatePad(const Inputs& in) noexcept
         0.85f * juce::jlimit(0.0f, 1.0f, (t - 0.1f) / 0.4f) - 0.8f * juce::jmax(0.0f, t - 0.5f));
     set(Linkable::vowelPosition, t <= 0.5f ? 0.3f + 0.4f * t : 0.5f + 0.9f * (t - 0.5f));
     set(Linkable::noiseLevel, 0.02f + 0.14f * t);
-    set(Linkable::osc2Level, 0.15f + 0.45f * t);
+    set(Linkable::osc2Level, levels::knobFor(0.15f + 0.45f * t));
     // rc.2 (Saar: not full enough, hardly any bass): the sub an octave down under every note, the
     // recipe's "cellos": the body of the strings, thinning as the tone rises into air.
-    set(Linkable::subLevel, 0.45f - 0.30f * t);
+    set(Linkable::subLevel, levels::knobFor(0.45f - 0.30f * t, choices::OscWave::triangle));
 
     // Width: Smooth unison from 3 voices to 7, stereo spread opening with it, the ensemble deeper
     // into the mix. rc.2 (Saar: Width sounded dirty): the width comes from the spread, not from
@@ -649,7 +650,7 @@ Derived evaluate(const Inputs& in) noexcept
     set(Linkable::filterDrive, voicing.driveBase + 0.35f * (1.0f - pr));
 
     // Sub: weight, trimmed back as Mobile adds audible harmonics (saves headroom).
-    set(Linkable::subLevel, 0.9f * s * (1.0f - 0.3f * m));
+    set(Linkable::subLevel, levels::knobFor(0.9f * s * (1.0f - 0.3f * m), choices::OscWave::sine));
 
     // Slide: glide as a fraction of a 16th so it scales with tempo; legato above zero.
     set(Linkable::glide, sl * 0.6f * sixteenthMs);

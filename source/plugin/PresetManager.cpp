@@ -2,6 +2,7 @@
 
 #include "core/Choices.h"
 #include "core/FactorModel.h"
+#include "core/Levels.h"
 #include "core/ParameterIds.h"
 #include "core/PatternBank.h"
 #include "core/StateSerializer.h"
@@ -205,7 +206,7 @@ juce::ValueTree PresetManager::initialSound(choices::Element element) const
         // The 303 recipe: one saw into the Diode 18 filter, mono, no sub; the amp holds while
         // the filter's decay does the talking. The SEQ is on: hold a key and the line plays.
         addValue(sound, ids::osc1Wave, static_cast<float>(choices::OscWave::saw));
-        addValue(sound, ids::osc1Level, 0.85f);
+        addValue(sound, ids::osc1Level, levels::knobFor(0.85f));
         addValue(sound, ids::osc2Level, 0.0f);
         addValue(sound, ids::subLevel, 0.0f);
         addValue(sound, ids::noiseLevel, 0.0f);
@@ -227,7 +228,7 @@ juce::ValueTree PresetManager::initialSound(choices::Element element) const
         // up for the layer, an open 24 dB ladder, poly (Saar) with the Expression's glide, a
         // ping-pong delay at a dotted 8th into the hall, Mix as Blend. The SEQ is on: hold a key.
         addValue(sound, ids::osc1Wave, static_cast<float>(choices::OscWave::saw));
-        addValue(sound, ids::osc1Level, 0.8f);
+        addValue(sound, ids::osc1Level, levels::knobFor(0.8f));
         addValue(sound, ids::osc2Wave, static_cast<float>(choices::OscWave::saw));
         addValue(sound, ids::osc2Octave, 1.0f);
         addValue(sound, ids::osc2Detune, 12.0f);
@@ -257,7 +258,7 @@ juce::ValueTree PresetManager::initialSound(choices::Element element) const
         // vibrato, a soft echo into a bright hall with a shimmer. Poly, up to 16 notes. The SEQ is
         // on with "Held": hold a chord and it plays; SEQ B and C rhythm it.
         addValue(sound, ids::osc1Wave, static_cast<float>(choices::OscWave::saw));
-        addValue(sound, ids::osc1Level, 0.75f);
+        addValue(sound, ids::osc1Level, levels::knobFor(0.75f));
         addValue(sound, ids::osc1PhaseReset, 0.0f);
         addValue(sound, ids::osc2Wave, static_cast<float>(choices::OscWave::saw));
         addValue(sound, ids::osc2Octave, 1.0f);
@@ -429,6 +430,22 @@ juce::String PresetManager::nextJamName() const
             return "Jam #" + juce::String(n);
 }
 
+namespace
+{
+const juce::Identifier jamFileProperty{"ui.jamFile"}; // with the project, never inside a jam
+juce::Identifier jamKeysProperty(int element)
+{
+    return juce::Identifier("jam.keys." + juce::String(element));
+}
+} // namespace
+
+juce::File PresetManager::currentJam() const
+{
+    const auto path = processor.getParameters().state.getProperty(jamFileProperty).toString();
+    const auto file = juce::File::isAbsolutePath(path) ? juce::File(path) : juce::File();
+    return file.existsAsFile() ? file : juce::File();
+}
+
 bool PresetManager::saveJam(const juce::String& name)
 {
     if (presets::PresetLibrary::cleanName(name).isEmpty())
@@ -443,7 +460,15 @@ bool PresetManager::saveJam(const juce::String& name)
     if (auto tempo = state.getChildWithProperty(idProperty, ids::internalTempo); tempo.isValid())
         state.removeChild(tempo, nullptr);
     processor.getPatternBank().writeTo(state);
-    return library.save(library.fileFor("Jams", name), state::wrap(state));
+    // rc.15 (Saar: the last arp state too): what each element plays from, so it comes back playing.
+    if (processor.isJamMode())
+        for (int e = 0; e < PluginProcessor::numElements; ++e)
+            state.setProperty(jamKeysProperty(e), processor.jamKeys(e), nullptr);
+    const auto file = library.fileFor("Jams", name);
+    if (!library.save(file, state::wrap(state)))
+        return false;
+    processor.getParameters().state.setProperty(jamFileProperty, file.getFullPathName(), nullptr);
+    return true;
 }
 
 bool PresetManager::loadJam(const juce::File& file)
@@ -466,7 +491,12 @@ bool PresetManager::loadJam(const juce::File& file)
         if (const auto key = loaded->getPropertyName(i); key.toString().startsWith("ui.jam."))
             state.setProperty(key, loaded->getProperty(key), nullptr);
     setCurrent({}, {}, false);
+    state.setProperty(jamFileProperty, file.getFullPathName(), nullptr);
     refreshJam();
+    // With Cubase playing the jam rests: its keys would only start when Cubase stops.
+    if (loaded->hasProperty(jamKeysProperty(0)) && !processor.isHostPlaying())
+        for (int e = 0; e < PluginProcessor::numElements; ++e)
+            processor.setJamKeys(e, loaded->getProperty(jamKeysProperty(e)).toString());
     processor.loadJamState();
     return true;
 }

@@ -47,6 +47,12 @@ public:
     void requestStop() noexcept { stopRequested.store(true); }
     void requestPlay() noexcept { playRequested.store(true); }
     bool isRunning() const noexcept { return running; }
+    // rc.15, Jam (Saar: save the last state too): the keys a latched pattern plays from, as text
+    // ("45:100 52:96"), for a saved jam; and back, kept as Latch keeps them. Empty: nothing plays.
+    // Message thread. An unticked element takes its keys when it is ticked.
+    juce::String heldKeys() const;
+    void requestKeys(const juce::String& keys);
+    bool hasKeysWaiting() const noexcept { return keysRequested.load(std::memory_order_acquire); }
     // v1.8.0-rc.4, Jam: on the shared clock's grid even with the host stopped (as with Cubase
     // playing), so an element started late joins where the loop is.
     void setGridLocked(bool locked) noexcept { gridLocked = locked; }
@@ -86,6 +92,7 @@ private:
 
     void advanceTo(Block& block, int endSample) noexcept;
     void triggerStep(Block& block, std::int64_t index, int sample) noexcept;
+    bool joinHeldStep(Block& block, std::int64_t index, int sample) noexcept;               // rc.15
     static double lengthAt(const EngineSettings& s, double beats, float velocity) noexcept; // v1.6
     void triggerChord(Block& block, std::int64_t index, int sample, const patterns::SeqStep& step,
                       int velocity, int unit, int length) noexcept;
@@ -131,6 +138,11 @@ private:
 
     bool running = false;
     bool gridLocked = false;
+    bool joining = false; // rc.15: just started (or jumped): a note the pattern holds now is joined
+    // Keys across threads, each packed as note | velocity << 8.
+    std::array<std::atomic<int>, maxHeld> shownKeys{}, wantedKeys{};
+    std::atomic<int> numShown{0}, numWanted{0};
+    std::atomic<bool> keysRequested{false};
     double anchor = 0.0; // grid origin in beats: 0 with the host, the first key when free-running
     std::int64_t lastStep = -1;
     int lastPlayedStep = -1;

@@ -79,7 +79,10 @@ void PluginProcessor::renderJam(juce::AudioBuffer<float>& main, const juce::Midi
     bool anyRunning = false;
     for (const auto& slot : jam)
         anyRunning = anyRunning || slot->player.isRunning();
-    if (!anyRunning)
+    if (!anyRunning &&
+        std::any_of(jam.begin(), jam.end(), [](const auto& slot) { return slot->player.hasKeysWaiting(); }))
+        jamOrigin = transport.ppqAtStart; // rc.15: a loaded jam plays from its bar 1, now
+    else if (!anyRunning)
         for (const auto metadata : keys)
             if (metadata.getMessage().isNoteOn())
             {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/Levels.h"
 #include "dsp/EngineSettings.h"
 #include "dsp/Envelope.h"
 #include "dsp/Filters.h"
@@ -39,17 +40,18 @@ struct VoiceContext
     float cutoffCeiling = 1.0f; // v1.6: where a per-note route on Cutoff tops out (the element's)
 };
 
-// Preserve the two knob levels at rest. In motion follow the original linear balance,
-// correcting the power dip between unrelated waves. Keep the old unity limit per oscillator.
-// A route can still open a pair with both level knobs down.
+// The two oscillators' gains (before each wave's trim, levels::waveTrim) from their Level knobs
+// and a route on Osc mix. At rest each knob's own taper. In motion the route moves both knobs in
+// opposite directions, and the pair keeps its power through the middle instead of dipping. A
+// route can still open a pair with both level knobs down.
 inline std::array<float, 2> oscillatorBalance(float a, float b, float offset) noexcept
 {
     if (juce::exactlyEqual(offset, 0.0f))
-        return {a, b};
-    const float x = juce::jlimit(0.0f, 1.0f, a - offset);
-    const float y = juce::jlimit(0.0f, 1.0f, b + offset);
+        return {levels::taper(a), levels::taper(b)};
+    const float x = levels::taper(a - offset);
+    const float y = levels::taper(b + offset);
     const float power = x * x + y * y;
-    const float original = a * a + b * b;
+    const float original = levels::taper(a) * levels::taper(a) + levels::taper(b) * levels::taper(b);
     if (power >= original || power < 1.0e-12f)
         return {x, y};
     const float scale = std::sqrt(original / power);
@@ -480,6 +482,9 @@ public:
         const float subRatio = subRatioFor(s);
         subSend.setTargetValue(s.subThroughFilter ? 1.0f : 0.0f);
         const auto subShape = toOscWave(s.subWave);
+        // rc.15: every wave as loud as a saw at the same Level.
+        const float trim1 = levels::waveTrim(s.osc1.wave), trim2 = levels::waveTrim(s.osc2.wave);
+        const float subTrim = levels::waveTrim(subShape);
         const bool glides = s.glideMs > 0.5f && (s.voiceMode != choices::VoiceMode::poly ||
                                                  s.element == choices::Element::lead); // v1.4: poly glide
         // v1.4: delayed vibrato. It waits Delay ms into the note, then fades in over half as long
@@ -655,7 +660,9 @@ public:
             // Oscillators, noise and filter run at twice the host rate, then are decimated:
             // neither the waveforms nor the filter's saturation fold back as aliasing.
             const float halfIncrement = 0.5f * 440.0f * std::exp2((pitch - 69.0f) / 12.0f) * invSampleRate;
-            const auto [level1, level2] = oscillatorBalance(levels[0], levels[1], oscMix);
+            const auto balance = oscillatorBalance(levels[0], levels[1], oscMix);
+            const float level1 = balance[0] * trim1, level2 = balance[1] * trim2;
+            const float subGain = levels::taper(levels[2]) * subTrim;
             const float send = subSend.getNextValue();
             // Noise at twice the rate spreads over twice the bandwidth: sqrt(2) keeps its level.
             const float noiseGain = juce::jlimit(0.0f, 1.0f, noiseLevel) * juce::MathConstants<float>::sqrt2;
@@ -668,7 +675,7 @@ public:
                 osc2.next(halfIncrement * osc2Ratio, width, osc2Left, osc2Right);
                 // v1.6: the sub goes through the filter, or (Saar) joins after it, so the lows stay
                 // solid while the filter sweeps the oscillators.
-                const float subNow = sub.next(subShape) * levels[2];
+                const float subNow = sub.next(subShape) * subGain;
                 const float centre = subNow * send + noise.next(s.noiseType) * noiseGain;
                 fastLeft[k] = osc1Left * level1 + osc2Left * level2 + centre;
                 fastRight[k] = osc1Right * level1 + osc2Right * level2 + centre;
