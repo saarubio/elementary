@@ -344,7 +344,13 @@ void TransportButton::paintButton(juce::Graphics& g, bool over, bool down)
     g.drawRect(box, static_cast<float>(sizes::rule));
     const auto icon = box.withSizeKeepingCentre(box.getHeight() * 0.36f, box.getHeight() * 0.36f);
     g.setColour(playing ? colours::ledOn : colours::ink.withAlpha(over ? 1.0f : 0.85f));
-    if (playing)
+    if (playing && pauses)
+    {
+        auto bars = icon;
+        g.fillRect(bars.removeFromLeft(icon.getWidth() * 0.34f));
+        g.fillRect(bars.removeFromRight(icon.getWidth() * 0.34f));
+    }
+    else if (playing)
         g.fillRect(icon); // stop
     else
     {

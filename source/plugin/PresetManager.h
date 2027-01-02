@@ -46,6 +46,12 @@ public:
     void refreshJam();
     // rc.3: JAM on or off. On: every element latches (Saar); off: everything stops.
     void setJamMode(bool on);
+    // rc.17 (Saar: back to the last jam after Jam off and on): pausing, or leaving Jam, remembers
+    // the keys every element played from, with the project; resuming plays them again from bar 1,
+    // turning Jam on when it is off.
+    void pauseJam();
+    void resumeJam();
+    bool canResumeJam() const;
     // Jams (Saar: "save global preset, all elements"): every element's sound, the patterns, the
     // kick and the jam's mix, in ~/Music/Elementary/Presets/Jams.
     juce::Array<juce::File> listJams() const { return library.list("Jams"); }
@@ -67,6 +73,7 @@ private:
     void setCurrent(const juce::File& file, const juce::String& fingerprint, bool withKick);
     bool skipped(const juce::String& parameterId, bool withKick = true) const;
 
+    void rememberJamKeys();
     juce::ValueTree jamLatched(juce::ValueTree sound) const; // rc.4
     PluginProcessor& processor;
     presets::PresetLibrary library;

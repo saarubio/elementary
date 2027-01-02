@@ -68,6 +68,7 @@ void PatternPlayer::prepare(double newSampleRate) noexcept
 void PatternPlayer::reset() noexcept
 {
     numHeld = 0;
+    numShown.store(0);
     tieEnd = -1.0;
     for (auto& s : sounding)
         s.note = -1;
@@ -739,10 +740,13 @@ void PatternPlayer::releaseAll(Block& block, int sample) noexcept
 
 juce::String PatternPlayer::heldKeys() const
 {
+    // Keys asked for and not taken yet (an unticked element) count as held.
+    const bool waiting = hasKeysWaiting();
+    const auto& from = waiting ? wantedKeys : shownKeys;
     juce::StringArray keys;
-    for (int i = 0; i < juce::jlimit(0, maxHeld, numShown.load()); ++i)
+    for (int i = 0; i < juce::jlimit(0, maxHeld, (waiting ? numWanted : numShown).load()); ++i)
     {
-        const int key = shownKeys[static_cast<size_t>(i)].load();
+        const int key = from[static_cast<size_t>(i)].load();
         keys.add(juce::String(key & 0x7f) + ":" + juce::String(key >> 8));
     }
     return keys.joinIntoString(" ");

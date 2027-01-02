@@ -2,6 +2,14 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
+## v1.8.0-rc.17 (back to the last jam)
+
+- **Play / pause on the JAM button.** Pause silences the jam and keeps it; play brings it back from
+  its first bar, every element on the keys it was playing. After Jam off it does the same in one
+  click: Jam on, and the last jam plays. The word JAM works as before (on starts silent).
+- The last jam is kept with the project, and a jam saved while paused keeps what it played.
+- In the app, the space bar pauses and plays the jam while Jam is on.
+
 ## v1.8.0-rc.16 (oscillator levels, smoother sound, jams that remember)
 
 rc.14 and rc.15 were not released; everything in them is here. From Saar's testing and an outside review (PRs #1, #2).

@@ -52,6 +52,7 @@ public:
     // Message thread. An unticked element takes its keys when it is ticked.
     juce::String heldKeys() const;
     void requestKeys(const juce::String& keys);
+    bool holdsKeys() const noexcept { return (hasKeysWaiting() ? numWanted : numShown).load() > 0; }
     bool hasKeysWaiting() const noexcept { return keysRequested.load(std::memory_order_acquire); }
     // v1.8.0-rc.4, Jam: on the shared clock's grid even with the host stopped (as with Cubase
     // playing), so an element started late joins where the loop is.
