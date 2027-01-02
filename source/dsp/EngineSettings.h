@@ -32,6 +32,7 @@ struct LfoSettings
 {
     choices::LfoShape shape = choices::LfoShape::sine;
     double beats = 4.0;
+    bool flow = false;      // interpolate the S&H steps
     bool retrigger = false; // v0.9: restart the cycle on every note instead of following the bar
     bool unipolar = false;  // v0.11: swing one way from the knob (up) instead of both ways
     float phase = 0.0f;     // 0..1 of a cycle
@@ -162,12 +163,13 @@ struct EngineSettings
     float accentSweep = 0.0f;  // v1.2: Acid's accent sweep, chained accents ramp up (0 = off)
     float evolveCutoff = 0.0f; // v1.2: Acid's Evolve on the cutoff and the filter decay (0 = off)
     float evolveDecay = 0.0f;
-    KickSettings kick;         // v1.7; v1.8: the Kick element (kick.on), its duck fields unused
-    KickSettings dip;          // v1.8, Bassline and Acid: the bass's lows dip on each beat (dip.on)
-    bool kickFromMidi = false; // v1.8, Kick: one kick per note, else one on every beat
-    bool kickBeat = false;     // rc.3, Kick: Beat (stopped: the pattern player plays every beat)
-    float padSweep = 0.0f;     // v1.5.0-rc.2: Pad's Movement, a looping sweep (0 = off)
-    double padSweepBars = 4.0; // its cycle
+    KickSettings kick;          // v1.7; v1.8: the Kick element (kick.on), its duck fields unused
+    KickSettings dip;           // v1.8, Bassline and Acid: the bass's lows dip on each beat (dip.on)
+    bool kickFromMidi = false;  // v1.8, Kick: one kick per note, else one on every beat
+    bool kickBeat = false;      // rc.3, Kick: Beat (stopped: the pattern player plays every beat)
+    float padSweep = 0.0f;      // v1.5.0-rc.2: Pad's Movement, a looping sweep (0 = off)
+    float padVowelSweep = 0.0f; // Movement with Vowel independently linked
+    double padSweepBars = 4.0;  // its cycle
 };
 
 // v1.6: a route the voices play, each by its own note: a velocity, or an envelope with NOTE on,
