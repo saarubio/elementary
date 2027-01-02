@@ -102,6 +102,55 @@ private:
     int writeIndex = 0, validSamples = 0;
 };
 
+// Move between two stationary read heads. A changing tempo or room size never
+// drags a head through the recording. During a fade the newest request waits
+// for the next pair, so automation cannot restart a fade at every block.
+struct TapChange
+{
+    void prepare(double rate) noexcept
+    {
+        duration = juce::jmax(1, juce::roundToInt(0.030 * rate));
+        reset();
+    }
+
+    void reset() noexcept
+    {
+        from = to = -1.0f;
+        remaining = 0;
+    }
+
+    void advance(float target) noexcept
+    {
+        if (remaining == 0)
+        {
+            if (to < 0.0f)
+                from = to = target;
+            else if (std::abs(target - to) > 0.000001f)
+            {
+                from = to;
+                to = target;
+                remaining = duration;
+            }
+        }
+        if (remaining > 0)
+        {
+            --remaining;
+            fade = static_cast<float>(remaining) / static_cast<float>(duration);
+        }
+    }
+
+    float read(const DelayLine& line, float scale = 1.0f, float offset = 0.0f) const noexcept
+    {
+        const float current = line.read(to * scale + offset);
+        if (remaining == 0)
+            return current;
+        return current + fade * (line.read(from * scale + offset) - current);
+    }
+
+    float from = -1.0f, to = -1.0f, fade = 0.0f;
+    int duration = 1, remaining = 0;
+};
+
 } // namespace space
 
 // Follows the dry signal and turns it into a gain for the effects (1 = no ducking).
@@ -146,8 +195,11 @@ public:
         const int length = static_cast<int>(maxSeconds * sampleRate);
         left.allocate(length);
         right.allocate(length);
-        timeSmoothing = static_cast<float>(1.0 - std::exp(-1.0 / (0.08 * sampleRate)));
-        lowCut.setCutoff(220.0, sampleRate);
+        time.prepare(sampleRate);
+        stereoToPing.reset(sampleRate, 0.010);
+        regeneration.reset(sampleRate, 0.010);
+        lowLeft.setCutoff(220.0, sampleRate);
+        lowRight.setCutoff(220.0, sampleRate);
         dampLeft.setCutoff(4500.0, sampleRate);
         dampRight.setCutoff(4500.0, sampleRate);
         reset();
@@ -157,11 +209,12 @@ public:
     {
         left.reset();
         right.reset();
-        lowCut.reset();
+        lowLeft.reset();
+        lowRight.reset();
         dampLeft.reset();
         dampRight.reset();
-        delaySamples = -1.0f;
-        feedbackLeft = feedbackRight = 0.0f;
+        time.reset();
+        first = true;
     }
 
     // Reads the dry signal (inLeft/inRight) and adds the echoes to out.
@@ -169,30 +222,36 @@ public:
                  float feedback, float mix, bool pingPong, const float* duck) noexcept
     {
         const auto target = static_cast<float>(delaySeconds * sampleRate);
-        if (delaySamples < 0.0f)
-            delaySamples = target;
         if (mix < 0.0005f)
             return;
+        const float mode = pingPong ? 1.0f : 0.0f;
+        const float amount = juce::jlimit(0.0f, 0.95f, feedback);
+        if (first)
+        {
+            stereoToPing.setCurrentAndTargetValue(mode);
+            regeneration.setCurrentAndTargetValue(amount);
+            first = false;
+        }
+        stereoToPing.setTargetValue(mode);
+        regeneration.setTargetValue(amount);
 
         for (int i = 0; i < num; ++i)
         {
-            delaySamples += (target - delaySamples) * timeSmoothing;
-            const float echoLeft = left.read(delaySamples);
-            const float echoRight = right.read(delaySamples);
+            time.advance(target);
+            const float echoLeft = time.read(left);
+            const float echoRight = time.read(right);
+            const float inputL = lowLeft.process(inLeft[i]);
+            const float inputR = lowRight.process(inRight[i]);
+            const float gain = regeneration.getNextValue();
+            const float backL = saturate(dampLeft.process(echoLeft)) * gain;
+            const float backR = saturate(dampRight.process(echoRight)) * gain;
 
-            const float input = lowCut.process(0.5f * (inLeft[i] + inRight[i]));
-            feedbackLeft = saturate(dampLeft.process(echoLeft)) * feedback;
-            feedbackRight = saturate(dampRight.process(echoRight)) * feedback;
-            if (pingPong)
-            {
-                left.write(input + feedbackRight);
-                right.write(feedbackLeft);
-            }
-            else
-            {
-                left.write(input + feedbackLeft);
-                right.write(input + feedbackRight);
-            }
+            // Straight repeats keep the entire stereo image. Ping-pong starts on
+            // the left with the mid signal. Both feedback matrices have unity norm.
+            const float ping = stereoToPing.getNextValue();
+            const float straight = 1.0f - ping;
+            left.write(straight * (inputL + backL) + ping * (0.5f * (inputL + inputR) + backR));
+            right.write(straight * (inputR + backR) + ping * backL);
 
             const float wet = mix * duck[i];
             l[i] += echoLeft * wet;
@@ -213,10 +272,11 @@ private:
 
     double sampleRate = 44100.0;
     space::DelayLine left, right;
-    space::LowCut lowCut;
+    space::LowCut lowLeft, lowRight;
     space::OnePoleLowPass dampLeft, dampRight;
-    float delaySamples = -1.0f, timeSmoothing = 0.001f;
-    float feedbackLeft = 0.0f, feedbackRight = 0.0f;
+    space::TapChange time;
+    juce::SmoothedValue<float> stereoToPing, regeneration;
+    bool first = true;
 };
 
 // Plate-style reverb: diffusers into an 8-line feedback delay network. Two slowly
@@ -233,17 +293,26 @@ public:
         const auto ms = [this](double milliseconds)
         { return static_cast<int>(milliseconds * 0.001 * sampleRate); };
         preDelay.allocate(ms(260.0));
+        sideDelay.allocate(ms(260.0));
+        initialTime.prepare(sampleRate);
+        roomScale.prepare(sampleRate);
+        shimmerSlew = static_cast<float>(1.0 - std::exp(-1.0 / (0.040 * sampleRate)));
         const float diffusion[] = {0.7f, 0.7f, 0.6f, 0.6f};
         for (size_t i = 0; i < diffusers.size(); ++i)
         {
             diffusers[i].line.allocate(ms(diffuserMs[i]) + 4);
             diffusers[i].length = static_cast<float>(diffuserMs[i] * 0.001 * sampleRate);
             diffusers[i].coefficient = diffusion[i];
+            sideDiffusers[i] = diffusers[i];
         }
         for (auto& line : lines)
             line.allocate(ms(maxLineMs * maxScale) + ms(2.0));
         lowCut.setCutoff(180.0, sampleRate);
         inputHighCut.setCutoff(9000.0, sampleRate);
+        sideLowCut.setCutoff(180.0, sampleRate);
+        sideHighCut.setCutoff(9000.0, sampleRate);
+        for (auto& gain : gains)
+            gain.reset(sampleRate, 0.030);
         shifter.prepare(sampleRate);
         shimmerTone.setCutoff(300.0, sampleRate);
         reset();
@@ -255,6 +324,14 @@ public:
     void reset() noexcept
     {
         preDelay.reset();
+        sideDelay.reset();
+        initialTime.reset();
+        roomScale.reset();
+        sideLowCut.reset();
+        sideHighCut.reset();
+        first = true;
+        for (auto& d : sideDiffusers)
+            d.line.reset();
         lowCut.reset();
         inputHighCut.reset();
         for (auto& d : diffusers)
@@ -281,12 +358,18 @@ public:
         const float shown = choices::reverbSeconds(size);
         const float seconds = shown * (1.0f + 0.04f * shown);
         const float scale = 0.7f + 0.6f * juce::jlimit(0.0f, 1.0f, size);
-        std::array<float, numLines> lengths{}, gains{};
+        std::array<float, numLines> lengths{};
         for (size_t k = 0; k < numLines; ++k)
         {
-            lengths[k] = static_cast<float>(lineMs[k] * 0.001 * sampleRate) * scale;
-            gains[k] = std::pow(10.0f, -3.0f * lengths[k] / (seconds * static_cast<float>(sampleRate)));
+            lengths[k] = static_cast<float>(lineMs[k] * 0.001 * sampleRate);
+            const float gain =
+                std::pow(10.0f, -3.0f * lengths[k] * scale / (seconds * static_cast<float>(sampleRate)));
+            if (first)
+                gains[k].setCurrentAndTargetValue(gain);
+            else
+                gains[k].setTargetValue(gain);
         }
+        first = false;
         const double cutoff =
             14000.0 * std::pow(0.12, static_cast<double>(juce::jlimit(0.0f, 1.0f, dampingAmount)));
         for (auto& d : damping)
@@ -298,22 +381,28 @@ public:
 
         for (int i = 0; i < num; ++i)
         {
-            // Input: mono, lows and harsh highs removed, pre-delayed, then smeared by the diffusers.
+            initialTime.advance(juce::jmax(1.0f, preDelaySamples));
+            roomScale.advance(scale);
+            const float side = 0.5f * (inLeft[i] - inRight[i]);
             float input = 0.5f * (inLeft[i] + inRight[i]);
             float sparkle = 0.0f;
             if (shimmer > 0.0f || shimmerLevel > 1.0e-6f)
             {
                 // The tail, an octave up, back into the input (lows off, gently limited): every
                 // pass climbs again until the input's 9 kHz high cut and the damping end it.
-                shimmerLevel += (shimmer - shimmerLevel) * 0.0005f;
+                shimmerLevel += (shimmer - shimmerLevel) * shimmerSlew;
                 const float shifted = shifter.process(0.5f * (state[0] + state[1]));
                 sparkle = shifted - shimmerTone.process(shifted);
                 input += std::tanh(0.55f * shimmerLevel * sparkle);
             }
             preDelay.write(inputHighCut.process(lowCut.process(input)));
-            float x = preDelay.read(juce::jmax(1.0f, preDelaySamples));
+            sideDelay.write(sideHighCut.process(sideLowCut.process(side)));
+            float x = initialTime.read(preDelay);
+            float y = initialTime.read(sideDelay);
             for (auto& d : diffusers)
                 x = d.process(x);
+            for (auto& d : sideDiffusers)
+                y = d.process(y);
 
             // The network: read every line, mix through a Hadamard matrix, feed back.
             modulationPhase += modulationStep;
@@ -323,17 +412,22 @@ public:
             std::array<float, numLines> out{};
             for (size_t k = 0; k < numLines; ++k)
             {
-                float length = lengths[k];
-                if (k == 0)
-                    length += modulationDepth * wobble;
-                else if (k == 5)
-                    length -= modulationDepth * wobble;
-                out[k] = damping[k].process(lines[k].read(length)) * gains[k];
+                const float shift = k == 0   ? modulationDepth * wobble
+                                    : k == 5 ? -modulationDepth * wobble
+                                             : 0.0f;
+                out[k] =
+                    damping[k].process(roomScale.read(lines[k], lengths[k], shift)) * gains[k].getNextValue();
             }
             state = out;
             hadamard(out);
             for (size_t k = 0; k < numLines; ++k)
-                lines[k].write(out[k] + (k % 2 == 0 ? x : -x) * 0.5f);
+            {
+                // Orthogonal sign patterns preserve the mono injection and send
+                // stereo differences into the room without raising loop gain.
+                const float midIn = (k & 1u) == 0 ? x : -x;
+                const float sideIn = (k & 2u) == 0 ? y : -y;
+                lines[k].write(out[k] + 0.5f * (midIn + sideIn));
+            }
 
             const float wetLeft = 0.35f * (state[0] + state[2] + state[4] + state[6]);
             const float wetRight = 0.35f * (state[1] + state[3] + state[5] + state[7]);
@@ -380,10 +474,14 @@ private:
     static constexpr std::array<double, 4> diffuserMs{4.71, 3.59, 12.73, 9.31};
 
     double sampleRate = 44100.0;
-    space::DelayLine preDelay;
-    space::LowCut lowCut;
-    space::OnePoleLowPass inputHighCut;
-    std::array<Allpass, 4> diffusers;
+    space::DelayLine preDelay, sideDelay;
+    space::TapChange initialTime, roomScale;
+    space::LowCut lowCut, sideLowCut;
+    space::OnePoleLowPass inputHighCut, sideHighCut;
+    std::array<Allpass, 4> diffusers, sideDiffusers;
+    std::array<juce::SmoothedValue<float>, numLines> gains;
+    bool first = true;
+    float shimmerSlew = 0.0f;
     std::array<space::DelayLine, numLines> lines;
     std::array<space::OnePoleLowPass, numLines> damping;
     std::array<float, numLines> state{};

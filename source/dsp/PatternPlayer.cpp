@@ -161,6 +161,23 @@ void PatternPlayer::process(const juce::MidiBuffer& in, juce::MidiBuffer& out, i
         start(block, 0);
     }
 
+    // rc.15: a loaded jam's keys, played from as if latched (none: the element stops).
+    if (keysRequested.load(std::memory_order_acquire))
+    {
+        if (active)
+            releaseAll(block, 0);
+        numHeld = active && settings.play.latch ? juce::jlimit(0, maxHeld, numWanted.load()) : 0;
+        for (int i = 0; i < numHeld; ++i)
+        {
+            const int key = wantedKeys[static_cast<size_t>(i)].load();
+            held[static_cast<size_t>(i)] = {key & 0x7f, key >> 8, ++pressCounter, false};
+        }
+        keysRequested.store(false, std::memory_order_release);
+        running = false;
+        if (numHeld > 0)
+            start(block, 0);
+    }
+
     // A jump in time (loop, locate, start or stop): end what sounds and re-lock to the grid.
     if (running && hasHistory &&
         (transport.playing != wasHostPlaying ||
@@ -174,6 +191,7 @@ void PatternPlayer::process(const juce::MidiBuffer& in, juce::MidiBuffer& out, i
             const auto index = fineIndexAt(g, transport.ppqAtStart);
             // Starting exactly on a step (Cubase start from a bar) plays that step.
             lastStep = fineStart(g, index) >= transport.ppqAtStart - 1.0e-9 ? index - 1 : index;
+            joining = !(transport.playing && lastStep == index && joinHeldStep(block, index, 0));
         }
         else
         {
@@ -231,6 +249,11 @@ void PatternPlayer::process(const juce::MidiBuffer& in, juce::MidiBuffer& out, i
         for (int i = 0; i < numHeld; ++i)
             memory.keys[static_cast<size_t>(i)] = held[static_cast<size_t>(i)];
     }
+
+    for (int i = 0; i < numHeld; ++i)
+        shownKeys[static_cast<size_t>(i)].store(held[static_cast<size_t>(i)].note |
+                                                held[static_cast<size_t>(i)].velocity << 8);
+    numShown.store(active ? numHeld : 0);
 
     hasHistory = true;
     expectedPpq = transport.ppqAtStart + numSamples * block.ppqPerSample;
@@ -302,7 +325,8 @@ double PatternPlayer::lengthAt(const EngineSettings& s, double beats, float velo
         if (modulator.type == modulation::Type::lfo)
         {
             const auto& lfo = modulator.lfo;
-            const float raw = Lfo::rawAt(lfo.retrigger ? 0.0 : beats, lfo.beats, lfo.shape, lfo.phase);
+            const float raw = Lfo::rawAt(lfo.retrigger ? 0.0 : beats, lfo.beats, lfo.shape, lfo.phase,
+                                         lfo.flow, static_cast<size_t>(route.source - 1));
             swing = lfo.unipolar ? 0.5f + 0.5f * raw : raw;
         }
         else if (modulator.type == modulation::Type::velocity)
@@ -377,7 +401,14 @@ void PatternPlayer::triggerStep(Block& block, std::int64_t index, int sample) no
         };
         const auto seqStep = stepAt(step);
         if (!seqStep.on)
-            return; // a rest, or a step a tie holds through: nothing new starts
+        {
+            // A rest, or a step a tie holds through: nothing new starts. Except for a key that
+            // came in the middle of the held note: it joins here.
+            if (joining)
+                joinHeldStep(block, index, sample);
+            return;
+        }
+        joining = false;
         if (s.element == choices::Element::pad)
         {
             triggerChord(block, index, sample, seqStep, velocity, unit, length);
@@ -632,6 +663,7 @@ void PatternPlayer::start(Block& block, int sample) noexcept
     {
         anchor = now; // free-running: the pattern starts on this key
         lastStep = -1;
+        joining = false;
         return;
     }
 
@@ -642,9 +674,50 @@ void PatternPlayer::start(Block& block, int sample) noexcept
     if (!block.hostPlaying && block.settings->play.latch) // rc.4, Jam latched: from the next step
     {
         lastStep = fineStart(g, index) >= now - 1.0e-9 ? index - 1 : index;
+        joining = true; // a held chord is joined on that step
         return;
     }
     lastStep = into < lateStartWindow ? index - 1 : index; // a little late still plays this step, now
+    joining = lastStep != index || !joinHeldStep(block, index, sample);
+}
+
+// rc.15 (Saar: silence for a bar or two in Cubase when I play the Pad): a pattern can hold one
+// note for a whole bar ("0~", or a tie). A key pressed after that note's own step waited for the
+// next one. Now it joins the note the pattern is holding, for what is left of it.
+bool PatternPlayer::joinHeldStep(Block& block, std::int64_t index, int sample) noexcept
+{
+    const auto& s = *block.settings;
+    if (!isSeq(s.play.pattern) || s.element == choices::Element::kick || bank == nullptr)
+        return true; // nothing is ever held
+    const int element = static_cast<int>(s.element), genre = static_cast<int>(s.genre);
+    const int slot = patternIndex(s.play.pattern);
+    const int length = bank->length(element, genre, slot);
+    const int unit = bank->isFine(element, genre, slot) ? 1 : 2;
+    const auto now = StepGrid::floorDiv(index, unit);
+    const auto wrap = [length](std::int64_t count)
+    { return static_cast<int>(count - StepGrid::floorDiv(count, length) * length); };
+    // Back to the last step that plays, as long as what lies between is held.
+    const bool pad = s.element == choices::Element::pad;
+    auto from = now;
+    while (now - from < length && !bank->step(element, genre, slot, wrap(from)).on)
+        --from;
+    const auto onset = bank->step(element, genre, slot, wrap(from));
+    if (!onset.on)
+        return false;
+    bool holds = pad && onset.slide;
+    if (!holds && wrap(from) <= wrap(now)) // a tie chain never wraps past the pattern's end
+    {
+        holds = true;
+        for (auto k = from; k < now; ++k)
+            holds = holds && bank->step(element, genre, slot, wrap(k)).tie;
+        holds = holds && from < now; // a short step already under way is not struck late
+    }
+    if (!holds)
+        return false;
+    joining = false;
+    triggerStep(block, from * unit, sample);
+    lastPlayedStep = wrap(now);
+    return true;
 }
 
 void PatternPlayer::stop(Block& block, int sample) noexcept
@@ -662,6 +735,33 @@ void PatternPlayer::releaseAll(Block& block, int sample) noexcept
             block.out->addEvent(juce::MidiMessage::noteOff(channel, s.note), sample);
             s.note = -1;
         }
+}
+
+juce::String PatternPlayer::heldKeys() const
+{
+    juce::StringArray keys;
+    for (int i = 0; i < juce::jlimit(0, maxHeld, numShown.load()); ++i)
+    {
+        const int key = shownKeys[static_cast<size_t>(i)].load();
+        keys.add(juce::String(key & 0x7f) + ":" + juce::String(key >> 8));
+    }
+    return keys.joinIntoString(" ");
+}
+
+void PatternPlayer::requestKeys(const juce::String& text)
+{
+    const auto keys = juce::StringArray::fromTokens(text, " ", "");
+    int count = 0;
+    for (const auto& key : keys)
+        if (key.containsChar(':') && count < maxHeld)
+        {
+            const int note = juce::jlimit(0, 127, key.upToFirstOccurrenceOf(":", false, false).getIntValue());
+            const int velocity =
+                juce::jlimit(1, 127, key.fromFirstOccurrenceOf(":", false, false).getIntValue());
+            wantedKeys[static_cast<size_t>(count++)].store(note | velocity << 8);
+        }
+    numWanted.store(count);
+    keysRequested.store(true, std::memory_order_release);
 }
 
 int PatternPlayer::collectTones(int* tones, int* played, bool impliedChord) const noexcept

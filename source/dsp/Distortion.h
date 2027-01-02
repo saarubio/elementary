@@ -42,6 +42,7 @@ public:
         tone.reset(sampleRate, 0.05);
         mix.reset(sampleRate, 0.05);
         alignment.reset(sampleRate, 0.005);
+        styleFade.reset(sampleRate, 0.015);
         reset();
     }
 
@@ -99,11 +100,38 @@ public:
             const float d = drive.getNextValue();
             drives[static_cast<size_t>(i)] = d; // v1.6: the make-up below uses each sample's own
             const float t = tone.getNextValue();
-            const Settings settings = settingsFor(type, d, t);
+            // Different circuits use the same poles for different jobs. Keep the
+            // outgoing circuit alive for 15 ms, then take the latest request. Only
+            // a transition pays for two shapers. Both share the 8x phase response.
+            if (first)
+            {
+                currentType = type;
+                first = false;
+            }
+            if (currentType != type && !styleFade.isSmoothing())
+            {
+                outgoingType = currentType;
+                outgoing = channels;
+                channels = {};
+                currentType = type;
+                styleFade.setCurrentAndTargetValue(0.0f);
+                styleFade.setTargetValue(1.0f);
+            }
+            const Settings settings = settingsFor(currentType, d, t);
+            const float fade = styleFade.getNextValue();
+            const Settings previous = fade < 1.0f ? settingsFor(outgoingType, d, t) : Settings{};
             for (int k = i * factor; k < i * factor + factor; ++k)
             {
-                wetLeft[k] = shape(channels[0], wetLeft[k], type, settings);
-                wetRight[k] = shape(channels[1], wetRight[k], type, settings);
+                const float l = wetLeft[k], r = wetRight[k];
+                wetLeft[k] = shape(channels[0], l, currentType, settings);
+                wetRight[k] = shape(channels[1], r, currentType, settings);
+                if (fade < 1.0f)
+                {
+                    const float oldLeft = shape(outgoing[0], l, outgoingType, previous);
+                    const float oldRight = shape(outgoing[1], r, outgoingType, previous);
+                    wetLeft[k] = oldLeft + fade * (wetLeft[k] - oldLeft);
+                    wetRight[k] = oldRight + fade * (wetRight[k] - oldRight);
+                }
             }
         }
         oversampler->processSamplesDown(block);
@@ -157,6 +185,8 @@ private:
         if (oversampler != nullptr)
             oversampler->reset();
         channels = {};
+        styleFade.setCurrentAndTargetValue(1.0f);
+        first = true;
         inputPower = wetPower = dryPower = 0.0f;
     }
 
@@ -174,7 +204,7 @@ private:
     {
         std::array<OnePole, 7> filters{};
         float held = 0.0f;
-        int counter = 0;
+        juce::uint32 counter = 0;
     };
     struct Settings
     {
@@ -287,7 +317,7 @@ private:
         case choices::DistType::bitcrush:
         {
             // Fewer bits and a lower rate (sample and hold): the lo-fi sampler grit.
-            if (c.counter++ % s.hold == 0)
+            if (c.counter++ % static_cast<juce::uint32>(s.hold) == 0)
             {
                 const float steps = std::exp2(s.bits - 1.0f);
                 c.held = std::round(juce::jlimit(-1.0f, 1.0f, x) * steps) / steps;
@@ -309,7 +339,10 @@ private:
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler;
     juce::AudioBuffer<float> work;
     std::vector<float> gains, drives; // per sample: the input gain, and Drive (v1.6)
-    std::array<Channel, 2> channels{};
+    std::array<Channel, 2> channels{}, outgoing{};
+    choices::DistType currentType{}, outgoingType{};
+    juce::SmoothedValue<float> styleFade;
+    bool first = true;
     float follow = 0.0f, inputPower = 0.0f, wetPower = 0.0f, dryPower = 0.0f;
     juce::SmoothedValue<float> drive, tone, mix, alignment;
 };

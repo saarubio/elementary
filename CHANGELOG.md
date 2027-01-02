@@ -2,19 +2,46 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
-## v1.8.0-rc.14 (the first note at full strength; PR #1)
+## v1.8.0-rc.15 (oscillator levels, smoother sound, jams that remember)
 
-From an outside review (PR #1), each claim measured again before the merge:
+rc.14 was not released; its fixes are here. From Saar's testing and an outside review (PRs #1, #2).
 
-- **The first note after loading was too quiet.** The gains faded in from zero on a fresh engine:
-  the first kick lost 18.5 dB in its first 10 ms, Acid 30 dB, Lead 38 dB. Now a cold start plays
-  the same attack as a warm one.
-- **Delay and Reverb no longer replay an old tail** when their Mix comes back from zero.
-- **Distortion's Mix** leaves and enters its bypass with a 5 ms crossfade instead of a click.
-- Everything else keeps its level within 0.2 dB.
-- **`tests/DspTransitions.cpp`**: a small offline check of exactly these, off by default
-  (`-DELEMENTARY_BUILD_DSP_TESTS=ON`, then `ctest`). Saar agreed to keep it in the repo.
-- The page's install steps: the installer is signed and notarized, so just double-click.
+**Mixing the oscillators and the Sub**
+
+- **Every wave is equally loud at the same Level.** A square was 4.8 dB louder than a saw, a sine
+  1.8 dB, so a second oscillator buried the first. Now a saw and a square at 100% are equals.
+- **Level is a fader**: 50% is 12 dB down (it was 6), so blending uses the whole knob.
+- The built-in sounds are rewritten for it and sound the same. **Presets and jams saved before
+  this version need their Osc 2 and Sub Levels raised** (a square at 34% is now about 77%).
+
+**Fixed**
+
+- **Pad in Cubase answers at once.** A key pressed in the middle of a held bar waited for the next
+  bar. It now joins the chord the pattern is holding, also after a locate or a loop.
+- **The first note after loading is at full strength** (the first kick lost 18.5 dB).
+- Delay and Reverb no longer replay an old tail when their Mix comes back from zero.
+
+**Jams**
+
+- **Save "Jam #1"** writes over the jam you loaded; **Save as...** makes a new one. The current jam
+  is ticked in the menu.
+- **A jam remembers what was playing**: the keys each element's Arp or sequence was running from.
+  Loading it with Cubase stopped plays it again.
+
+**Sound**
+
+- **Lead and Pad**: a stereo Chorus and Ensemble; stereo echoes and plate. Pad's vowel follows
+  Movement, a little behind the filter.
+- **FLOW** on a random (S&H) LFO glides between its values. Off by default.
+- Delay time, Reverb size, unison count, Osc mix, the Sub's filter switch and the Distortion type
+  change smoothly on held notes.
+- Acid's extreme settings stop softly at full scale and keep their loudness.
+
+**About**, in the preset menu: the version, the build, the format and host, the system, with a Copy
+button for a bug report.
+
+Also: `tests/DspTransitions.cpp`, a small optional check (README); the page says to double-click
+the signed installer.
 
 ## v1.8.0-rc.13 (signing really signs)
 

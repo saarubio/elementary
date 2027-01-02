@@ -121,6 +121,12 @@ public:
     bool isJamMode() const noexcept { return jamMode.load(); }
     void setJamFront(int element) noexcept { jamFront.store(element); }
     bool isJamOn(int element) const noexcept { return jamOn[static_cast<size_t>(element)].load(); }
+    // rc.15: the keys each element plays from, to keep with a saved jam, and back.
+    juce::String jamKeys(int element) const { return jam[static_cast<size_t>(element)]->player.heldKeys(); }
+    void setJamKeys(int element, const juce::String& keys)
+    {
+        jam[static_cast<size_t>(element)]->player.requestKeys(keys);
+    }
     bool isHostPlaying() const noexcept { return hostIsPlaying.load(); }
     // The jam's ticks, levels and octaves, kept with the project as "ui.jam.<what>.<element>"
     // properties (never inside an element's preset), into the audio thread.

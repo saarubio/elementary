@@ -20,11 +20,18 @@ public:
         smoothing = static_cast<float>(1.0 - std::exp(-1.0 / (0.002 * sampleRate))); // ~2 ms de-click
     }
 
+    void reset() noexcept
+    {
+        lastPosition = smoothed = 0.0f;
+        snap = true;
+    }
+
     // ppq: position in quarter notes; beats: cycle length; phase: offset, 0..1 of a cycle.
     // Returns -1..1.
-    float valueAt(double ppq, double beats, choices::LfoShape shape, double phase) noexcept
+    float valueAt(double ppq, double beats, choices::LfoShape shape, double phase, bool flow,
+                  size_t slot) noexcept
     {
-        const float raw = rawAt(ppq, beats, shape, phase, &lastPosition);
+        const float raw = rawAt(ppq, beats, shape, phase, flow, slot, &lastPosition);
         if (snap)
             smoothed = raw;
         snap = false;
@@ -32,14 +39,14 @@ public:
         return smoothed;
     }
 
-    // The next value starts the cycle cleanly instead of gliding from the old one (a retrigger
-    // happens at a note start, where the new note's own attack hides the step).
+    // A fresh phrase can snap. With other notes held, restart the phase but let
+    // the de-click filter bridge the change for those voices.
     void restart() noexcept { snap = true; }
 
     // The LFO's value at a song position, before the de-click smoothing (v1.6: the SEQ reads
     // Length with it at each step, exactly where the running LFO is).
-    static float rawAt(double ppq, double beats, choices::LfoShape shape, double phase,
-                       float* position = nullptr) noexcept
+    static float rawAt(double ppq, double beats, choices::LfoShape shape, double phase, bool flow = false,
+                       size_t slot = 0, float* position = nullptr) noexcept
     {
         const double cycles = ppq / beats + phase;
         const double whole = std::floor(cycles);
@@ -59,7 +66,17 @@ public:
         case choices::LfoShape::square:
             return at < 0.5f ? 1.0f : -1.0f;
         case choices::LfoShape::sampleAndHold:
-            return 2.0f * hash(static_cast<juce::int64>(whole)) - 1.0f;
+        {
+            // Keep original steps intact. Flow adds an independent, seekable stream
+            // per slot and meets the next point with zero slope on both sides.
+            const auto index = static_cast<juce::uint32>(static_cast<juce::int64>(whole));
+            if (!flow)
+                return 2.0f * hash(index) - 1.0f;
+            const auto key = index + static_cast<juce::uint32>(slot) * 0x85ebca6bu;
+            const float a = hash(key), b = hash(key + 1u);
+            const float t = at * at * (3.0f - 2.0f * at);
+            return 2.0f * (a + t * (b - a)) - 1.0f;
+        }
         }
         return 0.0f;
     }
@@ -68,7 +85,7 @@ public:
     float position() const noexcept { return lastPosition; }
 
     // One cycle's shape for drawing: the value at a position 0..1 (S&H: a fixed example).
-    static float shapeAt(choices::LfoShape shape, float position) noexcept
+    static float shapeAt(choices::LfoShape shape, float position, bool flow, size_t slot) noexcept
     {
         switch (shape)
         {
@@ -83,15 +100,15 @@ public:
         case choices::LfoShape::square:
             return position < 0.5f ? 1.0f : -1.0f;
         case choices::LfoShape::sampleAndHold:
-            return 2.0f * hash(static_cast<juce::int64>(position * 8.0f) + 3) - 1.0f;
+            return rawAt(3.0 + position * 8.0, 1.0, shape, 0.0, flow, slot);
         }
         return 0.0f;
     }
 
 private:
-    static float hash(juce::int64 n) noexcept
+    static float hash(juce::uint32 n) noexcept
     {
-        auto x = static_cast<juce::uint32>(n * 2654435761LL);
+        auto x = n * 2654435761u;
         x ^= x >> 15;
         x *= 0x2c1b3c6dU;
         x ^= x >> 12;

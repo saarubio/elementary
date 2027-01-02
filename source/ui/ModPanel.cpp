@@ -273,6 +273,9 @@ ModPanel::ModPanel(juce::AudioProcessorValueTreeState& parametersToUse)
         ledButton("RTRG", ids::slotLfoRetrigger(i),
                   "Retrigger: the cycle restarts on every note. Off: it follows the bar", slot.retrigger,
                   slot.retriggerAttachment);
+        ledButton("FLOW", ids::lfoFlow[i],
+                  "Glide between random values. Each slot has its own repeatable curve in song time.",
+                  slot.flow, slot.flowAttachment);
         ledButton("UNI", ids::slotLfoUnipolar(i),
                   "Unipolar: swings one way, up from the knob. Off: both ways around it", slot.unipolar,
                   slot.unipolarAttachment);
@@ -351,7 +354,8 @@ juce::String ModPanel::signature() const
 {
     juce::String text;
     for (int i = 0; i < modulation::numModulators; ++i)
-        text << static_cast<int>(typeOf(i)) << (isBypassed(i) ? "b" : "") << ",";
+        text << static_cast<int>(typeOf(i)) << (isBypassed(i) ? "b" : "")
+             << (slots[static_cast<size_t>(i)].flow->isVisible() ? "f" : "") << ",";
     for (int r = 0; r < modulation::numRoutes; ++r)
         text << routeValue(ids::routeSource, r) << ":" << routeValue(ids::routeTarget, r) << ":"
              << juce::roundToInt(depthOf(r) * 100.0f) << ",";
@@ -388,8 +392,9 @@ void ModPanel::addModulator(modulation::Type type)
             // A new modulator starts fresh, not with whatever this slot had last time.
             for (const char* id :
                  {ids::slotLfoShape(i), ids::slotLfoRate(i), ids::slotLfoRetrigger(i), ids::slotLfoPhase(i),
-                  ids::slotLfoUnipolar(i), ids::modEnvelopeAttack[i], ids::modEnvelopeDecay[i],
-                  ids::modEnvelopeSustain[i], ids::modEnvelopeRelease[i], ids::modPerNote[i]})
+                  ids::slotLfoUnipolar(i), ids::lfoFlow[i], ids::modEnvelopeAttack[i],
+                  ids::modEnvelopeDecay[i], ids::modEnvelopeSustain[i], ids::modEnvelopeRelease[i],
+                  ids::modPerNote[i]})
             {
                 auto& parameter = *parameters.getParameter(id);
                 setAsGesture(parameter, parameter.convertFrom0to1(parameter.getDefaultValue()));
@@ -547,6 +552,8 @@ void ModPanel::refresh(const Frame& frame, bool animate)
         if (type == modulation::Type::lfo)
         {
             slot.shape->refresh(frame);
+            slot.flow->setVisible(frame.effective.modulators[static_cast<size_t>(i)].lfo.shape ==
+                                  choices::LfoShape::sampleAndHold);
             slot.rate->refresh(frame);
             slot.phase->refresh(frame, animate);
         }
@@ -610,6 +617,9 @@ void ModPanel::layoutRows()
             c->setVisible(isLfo);
         for (auto& knob : slot.envelope)
             knob->setVisible(isEnvelope);
+        if (!isLfo)
+            slot.flow->setVisible(false);
+        slot.flow->setAlpha(isBypassed(i) ? 0.45f : 1.0f);
         slot.perNote->setVisible(isEnvelope);
         slot.perNote->setAlpha(isBypassed(i) ? 0.45f : 1.0f);
         const float alpha = isBypassed(i) ? 0.45f : 1.0f;
@@ -638,11 +648,12 @@ void ModPanel::layoutRows()
         line.removeFromLeft(6);
         slot.removeArea = line.removeFromRight(tagHeight).withSizeKeepingCentre(tagHeight, tagHeight);
         line.removeFromRight(4);
-        auto controls = line.removeFromLeft(controlsWidth);
+        const bool flowVisible = isLfo && slot.flow->isVisible();
+        auto controls = line.removeFromLeft(controlsWidth + (flowVisible ? 30 : 0));
         slot.controls = controls;
         if (isLfo)
         {
-            slot.shape->setBounds(controls.removeFromLeft(70));
+            slot.shape->setBounds(controls.removeFromLeft(flowVisible ? 50 : 70));
             controls.removeFromLeft(3);
             slot.rate->setBounds(controls.removeFromLeft(56));
             controls.removeFromLeft(3);
@@ -650,6 +661,8 @@ void ModPanel::layoutRows()
             controls.removeFromLeft(2);
             slot.retrigger->setBounds(controls.removeFromLeft(48).withSizeKeepingCentre(48, 26));
             controls.removeFromLeft(2);
+            if (flowVisible)
+                slot.flow->setBounds(controls.removeFromRight(50).withSizeKeepingCentre(48, 26));
             slot.phase->setBounds(controls);
         }
         else if (isEnvelope)

@@ -1,5 +1,7 @@
 #include "ui/PresetBar.h"
 
+#include "ui/About.h"
+
 namespace elementary::ui
 {
 namespace
@@ -196,6 +198,7 @@ void PresetBar::showMenu()
         deleteItem,
         initItem,
         folderItem,
+        aboutItem,
         firstPreset = 100
     };
     const auto files = presets.list();
@@ -217,6 +220,8 @@ void PresetBar::showMenu()
     menu.addSeparator();
     menu.addItem(initItem, "Init (the default " + presets.element() + " sound)");
     menu.addItem(folderItem, "Show the presets folder");
+    menu.addSeparator();
+    menu.addItem(aboutItem, "About " + juce::String(JucePlugin_Name) + "...");
 
     juce::Component::SafePointer<PresetBar> safe(this);
     menu.showMenuAsync(
@@ -242,6 +247,11 @@ void PresetBar::showMenu()
                 bar.openDeleting();
             else if (result == initItem)
                 bar.presets.loadInit();
+            else if (result == aboutItem)
+            {
+                showAbout(bar);
+                return;
+            }
             else if (result == folderItem)
             {
                 bar.presets.folder().createDirectory();

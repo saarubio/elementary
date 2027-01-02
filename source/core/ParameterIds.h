@@ -29,6 +29,7 @@ inline constexpr int introducedIn_1_4_1 = 106;
 inline constexpr int introducedIn_1_5 = 107;
 inline constexpr int introducedIn_1_6 = 108;
 inline constexpr int introducedIn_1_7 = 109;
+inline constexpr int introducedIn_1_9 = 110;
 
 // Master (v0.1)
 inline constexpr const char* masterGain = "master.gain";
@@ -292,6 +293,9 @@ inline const char* slotLfoUnipolar(int slot)
 inline constexpr const char* modPerNote[numModSlots] = {"mod1.perNote", "mod2.perNote", "mod3.perNote",
                                                         "mod4.perNote"};
 inline constexpr const char* subFilter = "sub.filter";
+
+// Keep the Shape choice count stable for normalized host automation.
+inline constexpr const char* lfoFlow[numModSlots] = {"mod1.flow", "mod2.flow", "mod3.flow", "mod4.flow"};
 
 // v1.7: the Kick (Bassline and Acid). It plays on every beat while a pattern plays, on output 2
 // when that output is on in the host, else mixed into output 1.

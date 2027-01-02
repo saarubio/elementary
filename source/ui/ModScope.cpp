@@ -247,7 +247,8 @@ void ModScope::sampleAt(float x, float& swing, float& raw) const
     if (modulator.type == modulation::Type::lfo)
     {
         raw = dsp::Lfo::shapeAt(modulator.lfo.shape,
-                                static_cast<float>(std::fmod(x + modulator.lfo.phase + 1.0f, 1.0f)));
+                                static_cast<float>(std::fmod(x + modulator.lfo.phase + 1.0f, 1.0f)),
+                                modulator.lfo.flow, static_cast<size_t>(slot));
         swing = modulator.lfo.unipolar ? 0.5f + 0.5f * raw : raw;
         return;
     }
@@ -319,9 +320,11 @@ void ModScope::paint(juce::Graphics& g)
     {
         const auto rateName = parameters.getParameter(ids::slotLfoRate(slot))->getCurrentValueAsText();
         const double ms = modulator.lfo.beats * 60000.0 / juce::jmax(20.0, frame->bpm);
-        header << choices::lfoShapeNames[static_cast<int>(modulator.lfo.shape)] << separator() << rateName
-               << " = " << timeText(ms) << separator() << hertzText(1000.0 / ms) << " at "
-               << juce::String(juce::roundToInt(frame->bpm)) << " BPM" << separator()
+        header << choices::lfoShapeNames[static_cast<int>(modulator.lfo.shape)];
+        if (modulator.lfo.shape == choices::LfoShape::sampleAndHold && modulator.lfo.flow)
+            header << " Flow";
+        header << separator() << rateName << " = " << timeText(ms) << separator() << hertzText(1000.0 / ms)
+               << " at " << juce::String(juce::roundToInt(frame->bpm)) << " BPM" << separator()
                << (modulator.lfo.unipolar ? "one way from the knob" : "both ways around the knob");
     }
     else if (isVelocity)
