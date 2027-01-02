@@ -140,23 +140,6 @@ inline double zeroCrossingPhase(choices::OscWave wave) noexcept
     return 0.0;
 }
 
-// Maps a sub-oscillator wave to the matching oscillator shape.
-inline choices::OscWave toOscWave(choices::SubWave wave) noexcept
-{
-    switch (wave)
-    {
-    case choices::SubWave::square:
-        return choices::OscWave::square;
-    case choices::SubWave::triangle:
-        return choices::OscWave::triangle;
-    case choices::SubWave::saw:
-        return choices::OscWave::saw;
-    case choices::SubWave::sine:
-        break;
-    }
-    return choices::OscWave::sine;
-}
-
 // White or pink noise with a one-pole high-pass, deterministic per voice.
 class NoiseSource
 {

@@ -2,17 +2,18 @@
 
 All notable changes, newest first. Versions follow SemVer.
 
-## v1.8.0-rc.15 (oscillator levels, smoother sound, jams that remember)
+## v1.8.0-rc.16 (oscillator levels, smoother sound, jams that remember)
 
-rc.14 was not released; its fixes are here. From Saar's testing and an outside review (PRs #1, #2).
+rc.14 and rc.15 were not released; everything in them is here. From Saar's testing and an outside review (PRs #1, #2).
 
 **Mixing the oscillators and the Sub**
 
 - **Every wave is equally loud at the same Level.** A square was 4.8 dB louder than a saw, a sine
   1.8 dB, so a second oscillator buried the first. Now a saw and a square at 100% are equals.
 - **Level is a fader**: 50% is 12 dB down (it was 6), so blending uses the whole knob.
-- The built-in sounds are rewritten for it and sound the same. **Presets and jams saved before
-  this version need their Osc 2 and Sub Levels raised** (a square at 34% is now about 77%).
+- The built-in sounds are rewritten for it and sound the same.
+- **Your saved jams, presets and projects keep their sound**: their Levels are converted as they
+  open (a square that read 34% reads 77%). The files aren't changed until you save.
 
 **Fixed**
 
